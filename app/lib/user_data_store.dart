@@ -167,10 +167,22 @@ abstract class UserDataStore {
 
 class FirestoreUserDataStore implements UserDataStore {
   FirestoreUserDataStore({required this.uid, FirebaseFirestore? firestore})
-      : _db = firestore ?? FirebaseFirestore.instance;
+      : _injected = firestore;
 
   final String uid;
-  final FirebaseFirestore _db;
+
+  /// Looked up on FIRST USE, not in the constructor.
+  ///
+  /// Constructing a store is not using one, and reaching for
+  /// `FirebaseFirestore.instance` eagerly meant it could not be built at
+  /// all without a live Firebase. That made the app's real composition
+  /// untestable: a test could never pump `DcfApp` as `main()` builds it,
+  /// so the one bug that lived in the composition - the shell being
+  /// handed no store factory and reading that as "this reader is a
+  /// guest" - had nowhere it could have been caught.
+  final FirebaseFirestore? _injected;
+
+  FirebaseFirestore get _db => _injected ?? FirebaseFirestore.instance;
 
   DocumentReference<Map<String, dynamic>> get _root => _db.doc('users/$uid');
 
