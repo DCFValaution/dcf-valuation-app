@@ -1869,18 +1869,17 @@ async def _ticker_of(request: Request) -> str | None:
     return str(value) if value else None
 
 
-async def _valuation_gate(request: Request) -> None:
-    """Refuse a caller who is out of free valuations. Otherwise say nothing.
+async def _read_allowance(request: Request):
+    """Who is asking, and how much of their allowance is left.
 
-    Attached to every /valuation route, including the Excel ones: exporting
-    a company already valued today is free because its marker exists, and
-    exporting one that was never valued is a valuation by any honest
-    reading.
+    READ ONLY. Nothing here counts a valuation, records an address or
+    writes a marker; it consults. Both the gate and `GET /allowance` go
+    through it, which is the point: a second copy of this would be a
+    second answer to "how many have I got left", and the two would
+    disagree on the day one of them was changed.
+
+    Returns (entitlement, address, used, degraded, current usage doc).
     """
-    ticker = await _ticker_of(request)
-    if not ticker:
-        return
-
     who = identity.identify(request.headers.get("authorization"))
     attestation = app_check.attest(request.headers.get(app_check.HEADER))
 
@@ -1926,6 +1925,22 @@ async def _valuation_gate(request: Request) -> None:
                 _note_degraded("firestore_error")
                 degraded = True
 
+    return allowed, address, used, degraded, current
+
+
+async def _valuation_gate(request: Request) -> None:
+    """Refuse a caller who is out of free valuations. Otherwise say nothing.
+
+    Attached to every /valuation route, including the Excel ones: exporting
+    a company already valued today is free because its marker exists, and
+    exporting one that was never valued is a valuation by any honest
+    reading.
+    """
+    ticker = await _ticker_of(request)
+    if not ticker:
+        return
+
+    allowed, address, used, degraded, current = await _read_allowance(request)
     allowance, refusal = gating.check(
         allowed, used=used, address=address, degraded=degraded)
 
@@ -2129,6 +2144,54 @@ def _build_commit() -> str:
 
 
 BUILD_COMMIT = _build_commit()
+
+
+@app.get("/allowance", tags=["meta"],
+         summary="What this caller may do, without spending any of it")
+async def allowance(request: Request, response: Response) -> dict:
+    """The free allowance, read and not spent.
+
+    WHY THIS EXISTS
+    ---------------
+    The count reached the app only on the headers of a metered response -
+    which is a valuation - so the first number a reader could ever see
+    was the one AFTER their first valuation. "Three free valuations" was
+    stated in the welcome copy and then first shown as two, and a
+    relaunch showed nothing at all until they spent another.
+
+    READ ONLY, and that is the whole contract. It goes through the same
+    `_read_allowance` the gate uses, so the number here is the number the
+    gate will act on; it does not set `request.state.meter`, so the
+    metering middleware never sees it and cannot count it; it records no
+    address and writes no marker. Calling it a hundred times costs a
+    reader nothing.
+
+    It does NOT refuse. A caller with nothing left gets a cheerful 200
+    saying zero - the refusal belongs to the thing being refused, and a
+    read that 403s would make the pill unable to report the one state it
+    most needs to.
+    """
+    allowed, _address, used, degraded, _current = await _read_allowance(request)
+    entitled = gating.Allowance(
+        plan=allowed.plan,
+        limit=allowed.valuations,
+        window=allowed.window,
+        remaining=allowed.remaining(used),
+        uid=allowed.uid,
+        degraded=degraded,
+    )
+    for name, value in entitled.headers().items():
+        response.headers[name] = value
+    # The headers are the contract - the same ones every metered response
+    # carries, read by the same client code. The body is for a human with
+    # curl, and for the test that proves the two agree.
+    return {
+        "plan": entitled.plan,
+        "window": entitled.window,
+        "limit": entitled.limit,
+        "remaining": entitled.remaining,
+        "degraded": entitled.degraded,
+    }
 
 
 @app.get("/health", tags=["meta"], summary="Liveness and configuration check")
