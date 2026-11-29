@@ -10,9 +10,12 @@
 /// pressed.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'account_service.dart';
+import 'release_log.dart';
 import 'sign_in_sheet.dart';
 import 'theme.dart';
 import 'user_data_store.dart';
@@ -21,7 +24,7 @@ import 'user_data_store.dart';
 /// back a fake without Firebase.
 typedef StoreFor = UserDataStore Function(Account account);
 
-class SaveActions extends StatelessWidget {
+class SaveActions extends StatefulWidget {
   const SaveActions({
     super.key,
     required this.ticker,
@@ -49,44 +52,148 @@ class SaveActions extends StatelessWidget {
   final bool busy;
 
   @override
+  State<SaveActions> createState() => _SaveActionsState();
+}
+
+class _SaveActionsState extends State<SaveActions> {
+  String get ticker => widget.ticker;
+  AccountService? get accounts => widget.accounts;
+  StoreFor get storeFor => widget.storeFor;
+  Map<String, double> get assumptions => widget.assumptions;
+  double? get value => widget.value;
+  String? get companyName => widget.companyName;
+
+  StreamSubscription<List<WatchlistEntry>>? _watch;
+  StreamSubscription<Account?>? _accountWatch;
+
+  /// Whether this company is on the watchlist, or null while unknown -
+  /// which is every guest, and a signed-in reader whose list has not
+  /// arrived yet. Null shows the neutral label rather than guessing "not
+  /// on it": a button that says "Add to watchlist" and flips to "On
+  /// watchlist" a second later has told the reader something false.
+  bool? _onWatchlist;
+
+  /// A confirmation, not a state. See [_save].
+  bool _justSaved = false;
+
+  /// Held so it can be cancelled. An uncancelled timer outlives the
+  /// widget - harmless here because of the mounted check, but it keeps
+  /// the test binding alive and would hide a real leak next to it.
+  Timer? _savedFor;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+    _accountWatch = accounts?.changes.listen((_) {
+      if (mounted) _listen();
+    });
+  }
+
+  @override
+  void didUpdateWidget(SaveActions old) {
+    super.didUpdateWidget(old);
+    if (old.ticker != widget.ticker) {
+      setState(() {
+        _onWatchlist = null;
+        _justSaved = false;
+      });
+      _listen();
+    }
+  }
+
+  /// Follow the watchlist, so the button says what is true now rather
+  /// than what was true when the valuation was built.
+  void _listen() {
+    _watch?.cancel();
+    _watch = null;
+    final account = (accounts?.signedIn ?? false) ? accounts!.current : null;
+    if (account == null) {
+      if (mounted) setState(() => _onWatchlist = null);
+      return;
+    }
+    _watch = storeFor(account).watchlist().listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() => _onWatchlist = rows.any((r) => r.ticker == ticker));
+      },
+      onError: (Object e) => logFailure('watchlist membership', e),
+    );
+  }
+
+  @override
+  void dispose() {
+    _savedFor?.cancel();
+    _watch?.cancel();
+    _accountWatch?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Row(
+    // COMPACT, and sized to its labels.
+    //
+    // Two full-width 48-high buttons were right at the foot of the page,
+    // where they were the last thing and had the room. Directly under
+    // the figure they would compete with it: the intrinsic value is the
+    // thing on this screen, and a pair of slabs immediately beneath it
+    // reads as the primary action rather than as two optional ones.
+    final watching = _onWatchlist ?? false;
+    // Wrap, not Row. "Add to watchlist" beside "Save" overflows a 320dp
+    // screen by 122 pixels, and the narrow-width harness says so rather
+    // than leaving it to be found on a phone. Wrapping lets the pair sit
+    // on one line wherever there is room and stack where there is not,
+    // which is better than shortening a label that had to grow to match
+    // the tab it fills.
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
       children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            key: const Key('add-to-watchlist'),
-            onPressed: busy ? null : () => _addToWatchlist(context),
-            icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-            label: const Text('Watch'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              side: BorderSide(color: context.colors.hairline),
-            ),
-          ),
+        _CompactAction(
+          actionKey: const Key('add-to-watchlist'),
+          icon:
+              watching ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
+          // Named for the place it puts things, so the button and the
+          // destination agree. "Watch" was a verb for a tab called
+          // Watchlist.
+          label: watching ? 'On watchlist' : 'Add to watchlist',
+          selected: watching,
+          onPressed: widget.busy ? null : () => _toggleWatchlist(context),
         ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: OutlinedButton.icon(
-            key: const Key('save-valuation'),
-            onPressed: busy ? null : () => _save(context),
-            icon: const Icon(Icons.save_outlined, size: 18),
-            label: const Text('Save'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              side: BorderSide(color: context.colors.hairline),
-            ),
-          ),
+        _CompactAction(
+          actionKey: const Key('save-valuation'),
+          icon: _justSaved ? Icons.check_rounded : Icons.save_outlined,
+          label: _justSaved ? 'Saved' : 'Save',
+          selected: _justSaved,
+          onPressed: widget.busy ? null : () => _save(context),
         ),
       ],
     );
   }
 
-  Future<void> _addToWatchlist(BuildContext context) async {
+  /// On and off, because being on a watchlist is a state and not an
+  /// event. The Watchlist tab can already remove; a button here that
+  /// could only ever add would make this the one place the state was
+  /// one-way.
+  Future<void> _toggleWatchlist(BuildContext context) async {
     final account = await requireAccount(context, accounts,
         reason: 'Add $ticker to your watchlist');
     if (account == null || !context.mounted) return;
-    await storeFor(account).addTicker(ticker);
-    if (context.mounted) _say(context, '$ticker is on your watchlist.');
+
+    final store = storeFor(account);
+    final wasOn = _onWatchlist ?? false;
+    if (wasOn) {
+      await store.removeTicker(ticker);
+      if (context.mounted) {
+        _say(context, '$ticker removed from your watchlist.');
+      }
+    } else {
+      await store.addTicker(ticker);
+      if (context.mounted) _say(context, '$ticker is on your watchlist.');
+    }
+    // The stream reports the truth. This only covers the gap before it
+    // arrives, and a store in a test that never emits.
+    if (mounted) setState(() => _onWatchlist = !wasOn);
   }
 
   Future<void> _save(BuildContext context) async {
@@ -104,6 +211,21 @@ class SaveActions extends StatelessWidget {
       savedValue: value,
     );
     if (context.mounted) _say(context, 'Saved as “$name”.');
+
+    // A CONFIRMATION, not a state, and deliberately not a toggle.
+    //
+    // Saving writes a NEW named save each time, so one company can have
+    // several: the derived model, and two arguments with it. There is no
+    // single "the save" for this button to turn off, and one that read
+    // "Saved" for ever would be claiming to describe something it cannot
+    // identify. Removing one belongs on the Saved tab, where the reader
+    // can see which.
+    if (!mounted) return;
+    setState(() => _justSaved = true);
+    _savedFor?.cancel();
+    _savedFor = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _justSaved = false);
+    });
   }
 
   /// A name, suggested rather than demanded.
@@ -194,6 +316,52 @@ class _SaveNameDialogState extends State<_SaveNameDialog> {
           child: const Text('Save'),
         ),
       ],
+    );
+  }
+}
+
+
+/// One of the two optional actions above the fold.
+///
+/// Sized to its label rather than stretched, and 40 high rather than 48:
+/// still a comfortable touch target, visibly lighter than the primary
+/// Value button, and short enough that the pair does not crowd the
+/// figure they sit under.
+class _CompactAction extends StatelessWidget {
+  const _CompactAction({
+    required this.actionKey,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.selected = false,
+  });
+
+  final Key actionKey;
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  /// Done, or on. Tinted rather than filled: these stay secondary to the
+  /// figure above them even when reporting success.
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      key: actionKey,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 17),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+        visualDensity: VisualDensity.compact,
+        foregroundColor: selected ? context.scheme.primary : null,
+        backgroundColor: selected ? context.colors.accentSurface : null,
+        side: BorderSide(
+          color: selected ? context.scheme.primary : context.colors.hairline,
+        ),
+      ),
     );
   }
 }

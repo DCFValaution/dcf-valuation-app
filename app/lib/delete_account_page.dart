@@ -16,6 +16,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'google_sign_in_button.dart';
 import 'theme.dart';
 
 /// Where the deletion page lives. Named once, because Play Console, the
@@ -129,10 +130,17 @@ class DeleteAccountPage extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           _consequences(context),
           const SizedBox(height: AppSpacing.xl),
-          FilledButton(
-            key: const Key('delete-sign-in'),
-            onPressed: onSignIn,
-            child: const Text('Continue with Google'),
+          // Google's own button here too. This page is reached from a
+          // privacy policy by somebody who may never have opened the app,
+          // so looking like the real thing matters more here than
+          // anywhere.
+          SizedBox(
+            width: double.infinity,
+            child: SignInWithGoogleButton(
+              key: const Key('delete-sign-in'),
+              onPressed: onSignIn,
+              label: 'Continue with Google',
+            ),
           ),
           // A sign-in that failed has to say so HERE, not only once the
           // deletion itself fails. Without this the button appeared to do

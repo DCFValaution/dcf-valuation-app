@@ -1704,6 +1704,18 @@ class _ValuationScreenState extends State<ValuationScreen> {
                                   ? null
                                   : _baselineValue,
                               correctionNote: _correctionNote,
+                              // Passed in rather than built there: the
+                              // card knows about a figure, not about who
+                              // is signed in.
+                              actions: SaveActions(
+                                ticker: result.ticker,
+                                companyName: result.companyName,
+                                assumptions: _activeOverrides,
+                                value: result.intrinsicValuePerShare,
+                                accounts: widget.accounts,
+                                storeFor: _storeFor,
+                                busy: _revaluing,
+                              ),
                             ),
                             // Market multiples, under the figure they are
                             // not part of. Both the DCF and the dividend
@@ -1730,19 +1742,6 @@ class _ValuationScreenState extends State<ValuationScreen> {
                               blockedReason: 'Set terminal growth below the discount rate before exporting.',
                               overrideCount: _activeOverrides.length,
                               onPressed: _exportExcel,
-                            ),
-                            // The only two places the sign-in sheet can
-                            // open from. Both are optional, and declining
-                            // leaves the figure above exactly as it is.
-                            const SizedBox(height: AppSpacing.md),
-                            SaveActions(
-                              ticker: result.ticker,
-                              companyName: result.companyName,
-                              assumptions: _activeOverrides,
-                              value: result.intrinsicValuePerShare,
-                              accounts: widget.accounts,
-                              storeFor: _storeFor,
-                              busy: _revaluing,
                             ),
                             // Advanced overrides: the shape of the model rather than its
                             // numbers. The standard DCF only - the dividend, speculative,
@@ -2172,7 +2171,14 @@ class _SuccessCard extends StatelessWidget {
     this.baselineValue,
     this.savedAtValue,
     this.correctionNote,
+    this.actions,
   });
+
+  /// Keep and follow, shown under the figure and its loudest caveat.
+  ///
+  /// A slot rather than something built here: this card knows about a
+  /// figure, not about who is signed in or where their saves live.
+  final Widget? actions;
 
   final ValuationSuccess result;
 
@@ -2384,6 +2390,18 @@ class _SuccessCard extends StatelessWidget {
           // An older backend that sends no severities.
           const SizedBox(height: AppSpacing.md),
           _MethodFitWarning(warnings: result.methodFitWarnings),
+        ],
+
+        // AFTER the caveats, deliberately.
+        //
+        // The loudest caveat sits directly under the number so that
+        // somebody about to act on the figure passes through it. Putting
+        // keep-and-follow above that would let them save a valuation
+        // before reading the warning attached to it - which is the one
+        // ordering this screen already decided it did not want.
+        if (actions != null) ...[
+          const SizedBox(height: AppSpacing.lg),
+          actions!,
         ],
 
         // An update to the figure, not a loss: amber for "notice this", so

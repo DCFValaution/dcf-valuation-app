@@ -16,6 +16,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'account_service.dart';
+import 'google_sign_in_button.dart';
 import 'release_log.dart';
 import 'theme.dart';
 
@@ -177,26 +178,29 @@ class _SignInSheetState extends State<_SignInSheet> {
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
+              // NOT "everything else works without an account" any more.
+              // That was true before the free allowance existed; with a
+              // three-valuation limit it is a promise the app does not
+              // keep, made at the exact moment somebody is deciding
+              // whether to trust it.
               'Signing in keeps your watchlist and your own assumptions on '
-              'every device. Everything else in the app works without an '
-              'account.',
+              'every device, and lifts the 3-valuation limit. It is free.',
               style: context.text.bodyMedium
                   ?.copyWith(color: colors.textSecondary, height: 1.5),
             ),
             const SizedBox(height: AppSpacing.xl),
-            FilledButton.icon(
-              key: const Key('sign-in-google'),
-              onPressed: _busy ? null : _signIn,
-              icon: _busy
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.login_rounded, size: 18),
-              label: Text(_busy ? 'Signing in…' : 'Continue with Google'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
+            // Google's own button, as at every other sign-in. This one
+            // was a FilledButton with a generic login icon, which is both
+            // off-brand and against Google's identity guidelines - and it
+            // made the most-used door the one that looked least like the
+            // others.
+            SizedBox(
+              width: double.infinity,
+              child: SignInWithGoogleButton(
+                key: const Key('sign-in-google'),
+                onPressed: _busy ? null : _signIn,
+                busy: _busy,
+                label: 'Continue with Google',
               ),
             ),
             if (_error != null) ...[

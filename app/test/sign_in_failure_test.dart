@@ -25,6 +25,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dcf_app/account_service.dart';
+import 'package:dcf_app/google_sign_in_button.dart';
 import 'package:dcf_app/delete_account_route.dart';
 import 'package:dcf_app/sign_in_sheet.dart';
 import 'package:dcf_app/theme.dart';
@@ -53,8 +54,12 @@ Future<void> pumpSheet(WidgetTester tester, AccountService service) async {
 
 final _google = find.byKey(const Key('sign-in-google'));
 
+/// The sheet now uses Google's own button, as every other sign-in does.
+/// It reports its in-flight state through `busy` and disables itself, so
+/// the question - is this button still spinning - is the same one asked
+/// of a different type.
 bool spinning(WidgetTester tester) =>
-    tester.widget<FilledButton>(_google).onPressed == null;
+    tester.widget<SignInWithGoogleButton>(_google).onPressed == null;
 
 void main() {
   group('the sheet always stops spinning', () {
