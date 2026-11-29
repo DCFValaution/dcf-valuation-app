@@ -1202,3 +1202,70 @@ class _SnapshotField extends StatelessWidget {
     );
   }
 }
+
+/// The app's mark: a four-point ascent over a grounding baseline.
+///
+/// Lives here rather than beside the screen that first used it,
+/// because the welcome screen needs it too and importing main.dart
+/// from a screen main.dart imports is a cycle.
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key, this.size = 28});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: BrandMarkPainter(context.scheme.primary)),
+    );
+  }
+}
+
+class BrandMarkPainter extends CustomPainter {
+  const BrandMarkPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.11
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // A four-point ascent: down, up, up - the shape of a recovery.
+    final path = Path()
+      ..moveTo(w * 0.14, h * 0.70)
+      ..lineTo(w * 0.38, h * 0.48)
+      ..lineTo(w * 0.56, h * 0.62)
+      ..lineTo(w * 0.86, h * 0.24);
+    canvas.drawPath(path, stroke);
+
+    canvas.drawCircle(
+      Offset(w * 0.86, h * 0.24),
+      w * 0.11,
+      Paint()..color = color,
+    );
+
+    // A grounding baseline, kept light so the ascent stays dominant.
+    canvas.drawLine(
+      Offset(w * 0.14, h * 0.86),
+      Offset(w * 0.86, h * 0.86),
+      Paint()
+        ..color = color.withValues(alpha: 0.35)
+        ..strokeWidth = w * 0.08
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(BrandMarkPainter oldDelegate) =>
+      oldDelegate.color != color;
+}

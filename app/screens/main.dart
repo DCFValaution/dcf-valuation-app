@@ -29,7 +29,10 @@ import 'package:dcf_app/free_valuations.dart';
 import 'package:dcf_app/google_sign_in_button.dart';
 import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/valuation_api.dart';
+import 'package:dcf_app/app_shell.dart';
+import 'package:dcf_app/user_data_store.dart';
 import 'package:dcf_app/valuation_gate.dart';
+import 'package:dcf_app/welcome_screen.dart';
 
 void main() => runApp(const ShotsApp());
 
@@ -84,9 +87,16 @@ class _ShotsAppState extends State<ShotsApp> {
   late int _screen =
       int.tryParse(Uri.base.queryParameters['s'] ?? '') ?? 0;
 
+  /// Which tab the shell opens on - `?tab=0..3` - and whether the reader
+  /// has an account - `?signed=1`. Both exist so the shell's eight states
+  /// (four tabs x guest/signed-in) are eight URLs rather than eight
+  /// entries in the list below.
+  final int _tab = int.tryParse(Uri.base.queryParameters['tab'] ?? '') ?? 0;
+  final bool _signed = Uri.base.queryParameters['signed'] == '1';
+
   static const _names = [
     'Account', 'Anon', 'Gate', 'Net', 'Fail', 'Offline', 'Counter',
-    'Button',
+    'Button', 'Welcome', 'Shell',
   ];
 
   @override
@@ -140,7 +150,21 @@ class _ShotsAppState extends State<ShotsApp> {
                 )..throwNextSignIn = const SocketException('connection reset'),
               ),
             6 => const _CounterPage(),
-            _ => const _ButtonPage(),
+            7 => const _ButtonPage(),
+            8 => WelcomeScreen(
+                accounts: anonymousService(),
+                onAnswered: () {},
+              ),
+            // The shipping shell, whole. A real ValuationApi, because
+            // localhost is an allowed origin on the live backend - so the
+            // Value tab here values a real company and shows the real
+            // allowance the server sent, rather than a number typed into
+            // a mock.
+            _ => _ShellPage(
+                key: ValueKey('shell-$_tab-$_signed'),
+                signedIn: _signed,
+                tab: _tab,
+              ),
           },
           bottomNavigationBar: _chrome(context),
         ),
@@ -312,4 +336,54 @@ class _ButtonPage extends StatelessWidget {
           ],
         ),
       );
+}
+
+
+/// The four-destination shell, seeded so no tab is empty for the sake of
+/// being empty.
+class _ShellPage extends StatefulWidget {
+  const _ShellPage({super.key, required this.signedIn, required this.tab});
+
+  final bool signedIn;
+  final int tab;
+
+  @override
+  State<_ShellPage> createState() => _ShellPageState();
+}
+
+class _ShellPageState extends State<_ShellPage> {
+  late final FakeUserDataStore _store = FakeUserDataStore();
+  bool _seeded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _seed();
+  }
+
+  /// A watchlist and a save, so the signed-in tabs photograph as a
+  /// reader would actually find them. An empty list is a real state and
+  /// it has its own screens; it is not the one being reviewed here.
+  Future<void> _seed() async {
+    await _store.addTicker('AAPL');
+    await _store.addTicker('MSFT');
+    await _store.addTicker('KO');
+    await _store.putSave(
+      name: 'Apple, lower growth',
+      ticker: 'AAPL',
+      assumptions: const {'revenue_growth': 0.04, 'operating_margin': 0.31},
+      savedValue: 182.40,
+    );
+    if (mounted) setState(() => _seeded = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_seeded) return const SizedBox.shrink();
+    return AppShell(
+      initialTab: widget.tab,
+      accounts: widget.signedIn ? signedInService() : anonymousService(),
+      storeFor: (_) => _store,
+    );
+  }
 }

@@ -89,15 +89,18 @@ final savedStore = FakeUserDataStore()
     ticker: 'AAPL',
   );
 
-/// Open the account area and switch to the Saved tab.
+/// Switch to the Saved destination.
+///
+/// Works against whichever navigation the window width selected - the
+/// 800x600 test window is above the rail breakpoint, so this finds the
+/// rail, but a narrower one would find the bar and the helper must not
+/// care which.
 Future<void> openSavedTab(WidgetTester tester) async {
-  // The account screen is taller than the 800x600 test
-  // window - which is shorter than any real phone - so the
-  // row has to be scrolled to before it can be tapped.
-  await tester.ensureVisible(find.byKey(const Key('account-button')));
-  await tester.tap(find.byKey(const Key('account-button')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('tab-saved')));
+  final rail = find.byKey(const Key('side-rail'));
+  final nav = rail.evaluate().isNotEmpty
+      ? rail
+      : find.byKey(const Key('bottom-nav'));
+  await tester.tap(find.descendant(of: nav, matching: find.text('Saved')));
   await tester.pumpAndSettle();
 }
 
@@ -201,14 +204,19 @@ void main() {
           reason: 'the figure and its buttons are exactly as they were');
     });
 
-    testWidgets('the account button is absent when Firebase did not start',
+    testWidgets('there is no navigation at all when Firebase did not start',
         (tester) async {
-      // A button that opens a page about a feature this build cannot
-      // offer is worse than no button.
+      // Watchlist, Saved and Account are all about having an account,
+      // and this build cannot offer one. A control that opens a page
+      // about a feature the build cannot offer is worse than no control,
+      // so there are no destinations and nothing to draw.
       await tester.pumpWidget(DcfApp(api: fakeApi(), accounts: null, path: '/'));
       await tester.pump();
 
-      expect(find.byKey(const Key('account-button')), findsNothing);
+      expect(find.byKey(const Key('bottom-nav')), findsNothing);
+      expect(find.byKey(const Key('side-rail')), findsNothing);
+      // The product still works. Valuing a company needs no account.
+      expect(find.widgetWithText(FilledButton, 'Value'), findsOneWidget);
     });
   });
 

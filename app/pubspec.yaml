@@ -40,6 +40,14 @@ dependencies:
   google_sign_in: ^7.2.0
   http: ^1.2.2
   path_provider: ^2.1.6
+
+  # One boolean: whether the welcome screen has been answered. It is the
+  # only thing in the app that has to survive a restart without a server,
+  # and it must work before any account exists - so it cannot live in
+  # Firestore, and keying it off "has an anonymous account" would conflate
+  # "has used the app" with "has chosen", and break when anonymous
+  # sign-in quietly fails.
+  shared_preferences: ^2.3.5
   share_plus: ^13.3.0
 
   # Browser APIs for the web build's file delivery (Web Share / download).

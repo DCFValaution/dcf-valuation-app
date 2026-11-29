@@ -333,6 +333,7 @@ class FakeUserDataStore implements UserDataStore {
 
   @override
   Stream<List<WatchlistEntry>> watchlist() async* {
+    calls.add('watchlist');
     yield [for (final t in _tickers) _rows[t] ?? WatchlistEntry(ticker: t)];
     yield* _watchlistChanges.stream;
   }
@@ -365,6 +366,7 @@ class FakeUserDataStore implements UserDataStore {
 
   @override
   Stream<List<SavedRef>> saves() async* {
+    calls.add('saves');
     yield [
       for (final e in _saves.entries)
         SavedRef(

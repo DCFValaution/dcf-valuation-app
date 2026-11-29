@@ -51,6 +51,16 @@ class Allowance {
   /// The last one. The only moment the count earns any emphasis.
   bool get onLastOne => showCount && remaining == 1;
 
+  /// None left.
+  ///
+  /// Worth its own state rather than folding into [onLastOne], because
+  /// what it has to say is different: the last one is a warning about a
+  /// valuation still to come, and this is an explanation of one that will
+  /// not. It is also reachable at LAUNCH now, before anything has been
+  /// tried, which is exactly when an unexplained refusal would be most
+  /// confusing.
+  bool get isUsedUp => showCount && remaining == 0;
+
   static const _plan = 'x-plan';
   static const _window = 'x-valuations-window';
   static const _limit = 'x-valuations-limit';

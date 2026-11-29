@@ -95,6 +95,28 @@ these are things that fail silently months later.
       "Data collection is optional" also flips to **No**: the anonymous
       identifier cannot be declined, because a per-installation free
       allowance is not possible without one.
+- [ ] **App access: credentials are required, and the guest option does
+      not excuse them.** OWNER STEP - nobody else does any part of this.
+
+      Play Console asks whether any functionality is access-restricted.
+      It is. "Continue as guest" opens *valuing*, which is the product,
+      but Watchlist and Saved need a Google sign-in and a reviewer who
+      cannot reach them will file the app as broken. So the form gets a
+      working account.
+
+      | | |
+      | --- | --- |
+      | The account | The dedicated test Google account. It exists; it is not the owner's own |
+      | 2-Step Verification | **Off.** A reviewer cannot pass a code sent to somebody else's phone |
+      | Seeded with | At least one watchlist company and one saved valuation, added on the live site before submission |
+      | Credentials go | Into the Play Console App access form, and nowhere else |
+      | Credentials never go | Into this repository, a commit message, an issue, a chat, or an agent's hands |
+
+      The seeding is what makes the credentials useful. An account that
+      signs in to two empty tabs demonstrates nothing a reviewer can
+      distinguish from a broken build, which is the thing the
+      declaration exists to prevent.
+
 - [ ] `flutter build appbundle --release` succeeds and is signed by the
       upload key (`key.properties` present).
 
@@ -710,11 +732,28 @@ Then open `http://localhost:8080` in a browser and check, in order:
    means the anonymous counter is being deleted before the sign-in has
    succeeded.
 
+7. **The welcome screen appears, on a fresh profile.** It is shown until
+   it is ANSWERED, not until it is seen, so the test is: open it, start
+   signing in, close the Google window, then reload. It must come back.
+   A welcome screen that disappears on sight drops a reader who chose
+   nothing into a guest session they never agreed to.
+8. **"Continue as guest" reaches a valuation**, and the pill still reads
+   the number it read before - three on a fresh profile. Signing in or
+   failing to sign in from the welcome screen must not change it.
+9. **Tab state survives switching.** Start a valuation, go to Watchlist
+   and back. The company and the result must still be there, not an
+   empty search box. Then open a company from Watchlist and a save from
+   Saved: each must land on the Value tab with the figure showing.
+10. **The navigation matches the width.** Narrow the window below 600px
+   and the bar is at the bottom; widen it and the rail is at the side,
+   with the content capped rather than stretched across the window.
+
 Steps 5 and 6 need a real Google account, so they cannot be scripted
 here and cannot be done by an agent - signing in means handling a
-password. They are the owner's to run.
+password. They are the owner's to run. Steps 7 to 10 need no account and
+can be driven by anyone, including an agent.
 
-Only then deploy the web build. Do the same six on the live site
+Only then deploy the web build. Do the same ten on the live site
 afterwards, because the live origin is not `localhost` and only the live
 origin proves the live allow-list.
 

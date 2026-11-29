@@ -23,6 +23,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 
 import 'account_service.dart';
+import 'app_shell.dart';
 import 'allowance.dart';
 import 'app_check_config.dart';
 import 'delete_account_page.dart';
@@ -30,17 +31,17 @@ import 'firebase_account_service.dart';
 import 'firebase_emulator.dart';
 import 'firebase_options.dart';
 import 'loading_states.dart';
-import 'account_screen.dart';
 import 'save_actions.dart';
-import 'saves_screen.dart';
 import 'user_data_store.dart';
 import 'valuation_gate.dart';
-import 'watchlist_screen.dart';
+import 'welcome_screen.dart';
+import 'welcome_state.dart';
 
 import 'delete_account_route.dart';
 import 'theme.dart';
 import 'ticker_search.dart';
 import 'valuation_api.dart';
+import 'valuation_requests.dart';
 
 /// Which analysis of a valued company is on screen.
 enum _Lens { intrinsic, relative }
@@ -219,7 +220,10 @@ Future<void> main() async {
     // nothing about Firebase to anyone who has not seen it before.
     logFailure('Firebase did not start; running signed out', error, stack);
   }
-  runApp(DcfApp(accounts: service));
+  // The welcome gate is composed in HERE and only here. DcfApp treats a
+  // null welcome state as "no gate", so this line is the whole of what
+  // makes the first run ask anything - and a test asserts it is present.
+  runApp(DcfApp(accounts: service, welcome: WelcomeState()));
 }
 
 class DcfApp extends StatelessWidget {
@@ -229,10 +233,21 @@ class DcfApp extends StatelessWidget {
     this.path,
     this.accounts,
     this.storeFor,
+    this.welcome,
   });
 
   /// Injected by tests; the app builds its own.
   final ValuationApi? api;
+
+  /// Whether the welcome screen has been answered.
+  ///
+  /// NULL MEANS NO WELCOME GATE, and that is deliberate. `main()` composes
+  /// one in; a test that pumps this app to reach a screen is testing the
+  /// screen, and making every one of those tests answer a first-run
+  /// question first would be noise in 167 places. The gate itself has its
+  /// own tests, which inject a [FakeWelcomeState] and exercise both
+  /// sides.
+  final WelcomeState? welcome;
 
   /// The path the app was opened at. Null means "ask the browser", which
   /// is what the real app does; a test passes one rather than arranging a
@@ -272,12 +287,114 @@ class DcfApp extends StatelessWidget {
     if (isDeleteRoute(path ?? Uri.base.path)) {
       return DeleteAccountRoute(service: accounts);
     }
-    return ValuationScreen(api: api, accounts: accounts, storeFor: storeFor);
+    final app = AppShell(api: api, accounts: accounts, storeFor: storeFor);
+    if (welcome == null) return app;
+    return WelcomeGate(welcome: welcome!, accounts: accounts, child: app);
+  }
+}
+
+/// Shows the welcome screen until it has been ANSWERED, then never again.
+///
+/// Separated from both screens so neither has to know about the flag.
+/// The welcome screen reports a choice; this decides what that means.
+///
+/// While the answer is being read there is no spinner. The read is a
+/// local key lookup, and a flash of loading chrome on every cold start
+/// costs more than the millisecond it covers - so the gate shows nothing
+/// until it knows, which on a real device is one frame.
+class WelcomeGate extends StatefulWidget {
+  const WelcomeGate({
+    super.key,
+    required this.child,
+    required this.welcome,
+    this.accounts,
+  });
+
+  final Widget child;
+  final WelcomeState welcome;
+  final AccountService? accounts;
+
+  @override
+  State<WelcomeGate> createState() => _WelcomeGateState();
+}
+
+class _WelcomeGateState extends State<WelcomeGate> {
+  WelcomeState get _welcome => widget.welcome;
+  bool? _answered;
+  StreamSubscription<Account?>? _watch;
+  bool _wasSignedIn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _welcome.answered().then((v) {
+      if (mounted) setState(() => _answered = v);
+    });
+
+    // Signing out puts the welcome screen back, so the next person on
+    // this device is asked rather than inheriting the last one's answer.
+    //
+    // Detected as a transition - signed in, then not - rather than from
+    // the sign-out button, because the button is three screens away and
+    // threading the flag down to it would put this decision somewhere
+    // nobody reading the gate would find it. Losing a Google session is
+    // the only way that transition happens in this app; an anonymous
+    // account appearing or disappearing never sets `signedIn`.
+    _wasSignedIn = widget.accounts?.signedIn ?? false;
+    _watch = widget.accounts?.changes.listen((_) async {
+      final now = widget.accounts?.signedIn ?? false;
+      final signedOut = _wasSignedIn && !now;
+      _wasSignedIn = now;
+      if (!signedOut) return;
+      await _welcome.clear();
+      if (mounted) setState(() => _answered = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _watch?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _record() async {
+    // Written when they CHOOSE, not when they are shown the screen. A
+    // reader who force-quits mid sign-in has chosen nothing and should be
+    // asked again rather than dropped into a guest session.
+    await _welcome.markAnswered();
+    if (mounted) setState(() => _answered = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_answered == null) return const SizedBox.shrink();
+    if (_answered!) return widget.child;
+    return WelcomeScreen(
+      accounts: widget.accounts ?? FakeAccountService(),
+      onAnswered: _record,
+    );
   }
 }
 
 class ValuationScreen extends StatefulWidget {
-  const ValuationScreen({super.key, this.api, this.accounts, this.storeFor});
+  const ValuationScreen({
+    super.key,
+    this.api,
+    this.accounts,
+    this.storeFor,
+    this.onOpenSaved,
+    this.requests,
+  });
+
+  /// How Watchlist and Saved ask this tab to value something. Supplied by
+  /// [AppShell]; null when this screen is rendered on its own, where
+  /// there are no sibling tabs to be asked by.
+  final ValuationRequests? requests;
+
+  /// Switches the shell to the Saved tab. Supplied by [AppShell]; null in
+  /// a test that renders this screen on its own, where there is no shell
+  /// to switch and the gate simply omits the button.
+  final VoidCallback? onOpenSaved;
 
   final ValuationApi? api;
 
@@ -315,6 +432,9 @@ class _ValuationScreenState extends State<ValuationScreen> {
   /// What the server last said about the free allowance, or null if it has
   /// not said anything yet. NEVER computed here - see allowance.dart.
   Allowance? _allowance;
+
+  /// Watches for a sign-in or sign-out, which changes the allowance.
+  StreamSubscription<Account?>? _accountWatch;
 
   void _onAllowance(Allowance allowance) {
     if (!mounted || _allowance == allowance) return;
@@ -455,7 +575,42 @@ class _ValuationScreenState extends State<ValuationScreen> {
     // a second origin has no business competing with that. Nothing ever waits
     // on this - it is fire-and-forget, and the screen is fully usable while a
     // sleeping server takes a minute to answer it.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _pingServer());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pingServer();
+      // The allowance, BEFORE the first valuation.
+      //
+      // It used to arrive only on the headers of a metered response - a
+      // valuation - so the first number a reader ever saw was the one
+      // after they had spent one. The welcome screen promises three and
+      // the pill's first appearance said two, and a relaunch showed
+      // nothing at all. GET /allowance counts nothing, so asking costs
+      // them none of it.
+      _api.refreshAllowance();
+    });
+
+    // Signing in or out changes the plan, and therefore the allowance.
+    // The server knows immediately; without this the pill would keep
+    // showing the old plan's number until the next valuation.
+    _accountWatch = widget.accounts?.changes.listen((_) {
+      if (mounted) _api.refreshAllowance();
+    });
+
+    widget.requests?.attach(
+      onCompany: (ticker) {
+        _controller.text = ticker;
+        _submit();
+      },
+      // The assumptions go on the sliders and the company is REVALUED
+      // against today's market data. A save is kept for the comparison,
+      // so recalling the stored figure would answer the wrong question.
+      onSave: (ref, loaded) {
+        _controller.text = ref.ticker;
+        _pendingSavedAssumptions = loaded.assumptions;
+        _savedAtValue = ref.savedValue;
+        _submit();
+      },
+      onRefreshAllowance: _api.refreshAllowance,
+    );
   }
 
   /// Start waking the server as soon as the app is on screen.
@@ -493,6 +648,8 @@ class _ValuationScreenState extends State<ValuationScreen> {
 
   @override
   void dispose() {
+    _accountWatch?.cancel();
+    widget.requests?.detach();
     _confirmTimer?.cancel();
     _wakingTimer?.cancel();
     _search.dispose();
@@ -951,110 +1108,6 @@ class _ValuationScreenState extends State<ValuationScreen> {
       widget.storeFor?.call(account) ??
       FirestoreUserDataStore(uid: account.uid);
 
-  /// The watchlist when signed in, the account screen when not.
-  ///
-  /// One button rather than two, because "Account" for somebody with no
-  /// account is a page about nothing, and a watchlist for somebody with
-  /// no watchlist is the same page with a different title.
-  Future<void> _openAccountArea() async {
-    final accounts = widget.accounts;
-    final account = (accounts?.signedIn ?? false) ? accounts!.current : null;
-    if (accounts == null || account == null) {
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => AccountScreen(
-          service: accounts ?? FakeAccountService(),
-          onSignedOut: () => Navigator.of(context).maybePop(),
-        ),
-      ));
-      return;
-    }
-    final store = _storeFor(account);
-    if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => DefaultTabController(
-        length: 2,
-        child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Yours'),
-          bottom: const TabBar(
-            tabs: [
-              Tab(key: Key('tab-watchlist'), text: 'Watchlist'),
-              Tab(key: Key('tab-saved'), text: 'Saved'),
-            ],
-          ),
-          actions: [
-            IconButton(
-              key: const Key('open-account'),
-              icon: const Icon(Icons.account_circle_outlined),
-              tooltip: 'Account',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  // The counts make the deletion copy count what it
-                  // removes - "your 3 watchlist companies and your 1
-                  // saved valuation" - rather than describing it.
-                  // The counts are a nicety, so a failure here shows
-                  // the screen with zeros rather than blocking the one
-                  // route to deleting an account. The error is logged,
-                  // because a denial means the rules are not what
-                  // anybody thinks they are.
-                  builder: (_) => StreamBuilder<List<WatchlistEntry>>(
-                    stream: store.watchlist(),
-                    builder: (context, watch) {
-                      if (watch.hasError) {
-                        logFailure('account watchlist count', watch.error!);
-                      }
-                      return StreamBuilder<List<SavedRef>>(
-                        stream: store.saves(),
-                        builder: (context, saves) {
-                          if (saves.hasError) {
-                            logFailure('account saves count', saves.error!);
-                          }
-                          return AccountScreen(
-                            service: accounts,
-                            watchlistCount: watch.data?.length ?? 0,
-                            savesCount: saves.data?.length ?? 0,
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        body: TabBarView(
-          children: [
-            WatchlistScreen(
-              store: store,
-              api: _api,
-              onOpenCompany: (ticker) {
-                Navigator.of(context).pop();
-                _controller.text = ticker;
-                _submit();
-              },
-            ),
-            SavesScreen(
-              store: store,
-              // Opening a save puts its assumptions on the sliders and
-              // revalues from today's market data: the point of a save is
-              // the comparison, so the figure has to be recomputed rather
-              // than recalled.
-              onOpen: (ref, loaded) {
-                Navigator.of(context).pop();
-                _controller.text = ref.ticker;
-                _pendingSavedAssumptions = loaded.assumptions;
-                _savedAtValue = ref.savedValue;
-                _submit();
-              },
-            ),
-          ],
-        ),
-      ),
-      ),
-    ));
-  }
-
   /// A save's assumptions, waiting for the valuation they belong to.
   ///
   /// They cannot be applied before `_submit()`, which resets the sliders
@@ -1322,7 +1375,7 @@ class _ValuationScreenState extends State<ValuationScreen> {
           title: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const _BrandMark(size: 26),
+              const BrandMark(size: 26),
               const SizedBox(width: AppSpacing.md),
               // On the narrowest phones the back arrow, the brand mark and
               // the info action together leave the title less room than the
@@ -1346,27 +1399,15 @@ class _ValuationScreenState extends State<ValuationScreen> {
                 padding: const EdgeInsets.only(right: AppSpacing.xs),
                 child: Center(child: FreeCountPill(allowance: _allowance!)),
               ),
-            // The only route into the accounts that is not a save. Hidden
-            // entirely when Firebase did not start, because a button that
-            // opens a page about a feature the build cannot offer is
-            // worse than no button.
-            if (widget.accounts != null)
-              IconButton(
-                key: const Key('account-button'),
-                icon: Icon(
-                  // `signedIn`, not `current != null`. Every installation
-                  // now has an anonymous account, so `current` is almost
-                  // never null and would make this icon say "signed in" to
-                  // somebody who has never signed in to anything.
-                  (widget.accounts?.signedIn ?? false)
-                      ? Icons.account_circle_rounded
-                      : Icons.account_circle_outlined,
-                ),
-                tooltip: (widget.accounts?.signedIn ?? false)
-                    ? 'Watchlist and account'
-                    : 'Account',
-                onPressed: _openAccountArea,
-              ),
+            // NO ACCOUNT BUTTON. Account is a destination in the shell's
+            // navigation now, and a second route to it from here would
+            // make the same page reachable two ways with no way to tell
+            // which one you came by - and would put a control on the
+            // Value tab that has nothing to do with valuing.
+            //
+            // The pill above stays, because it IS about valuing: it is a
+            // limit on the action this tab performs, and it would mean
+            // nothing on Watchlist or Saved.
             // Always reachable, including before the first valuation - the
             // disclaimer should not depend on having searched something.
             IconButton(
@@ -1475,6 +1516,23 @@ class _ValuationScreenState extends State<ValuationScreen> {
                     AppSpacing.lg,
                   ),
                   child: LastFreeValuationCard(
+                    onSignIn: widget.accounts == null ? null : _signInNow,
+                  ),
+                ),
+              // None left. Reachable at LAUNCH now that the count is read
+              // before the first valuation, which is the point: a reader
+              // who opens the app with none left used to find out by
+              // being turned down.
+              if ((_allowance?.isUsedUp ?? false) && !_hasResult)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    0,
+                    AppSpacing.xl,
+                    AppSpacing.lg,
+                  ),
+                  child: FreeValuationsUsedUpCard(
+                    limit: _allowance?.limit,
                     onSignIn: widget.accounts == null ? null : _signInNow,
                   ),
                 ),
@@ -1766,8 +1824,14 @@ class _ValuationScreenState extends State<ValuationScreen> {
             // Only to somebody who can HAVE saved work. An anonymous
             // installation cannot keep a save - the rules refuse it - so
             // the button would lead to an empty screen.
-            onOpenSaved:
-                (widget.accounts?.signedIn ?? false) ? _openAccountArea : null,
+            // Switches the shell to the Saved tab rather than pushing a
+            // copy of it. Only offered to somebody who can HAVE saved
+            // work: an anonymous installation cannot keep a save - the
+            // rules refuse it - so the button would lead to an empty
+            // screen.
+            onOpenSaved: (widget.accounts?.signedIn ?? false)
+                ? widget.onOpenSaved
+                : null,
             onBack: _goHome,
           ),
 
@@ -1794,68 +1858,6 @@ class UpperCaseFormatter extends TextInputFormatter {
 ///
 /// Drawn rather than shipped as an asset so it stays crisp at any size and
 /// picks up the accent colour of whichever theme is active.
-class _BrandMark extends StatelessWidget {
-  const _BrandMark({this.size = 28});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(painter: _BrandMarkPainter(context.scheme.primary)),
-    );
-  }
-}
-
-class _BrandMarkPainter extends CustomPainter {
-  const _BrandMarkPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.11
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // A four-point ascent: down, up, up - the shape of a recovery.
-    final path = Path()
-      ..moveTo(w * 0.14, h * 0.70)
-      ..lineTo(w * 0.38, h * 0.48)
-      ..lineTo(w * 0.56, h * 0.62)
-      ..lineTo(w * 0.86, h * 0.24);
-    canvas.drawPath(path, stroke);
-
-    canvas.drawCircle(
-      Offset(w * 0.86, h * 0.24),
-      w * 0.11,
-      Paint()..color = color,
-    );
-
-    // A grounding baseline, kept light so the ascent stays dominant.
-    canvas.drawLine(
-      Offset(w * 0.14, h * 0.86),
-      Offset(w * 0.86, h * 0.86),
-      Paint()
-        ..color = color.withValues(alpha: 0.35)
-        ..strokeWidth = w * 0.08
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_BrandMarkPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
 /// First-run state: explains what the app does before any search, rather than
 /// leaving an empty screen with a lone icon.
 class _EmptyState extends StatelessWidget {
@@ -1886,7 +1888,7 @@ class _EmptyState extends StatelessWidget {
               color: colors.accentSurface,
               borderRadius: BorderRadius.circular(AppRadius.control + 4),
             ),
-            child: const Center(child: _BrandMark(size: 32)),
+            child: const Center(child: BrandMark(size: 32)),
           ),
           const SizedBox(height: AppSpacing.xl),
           Text('Value any listed company', style: context.text.headlineMedium),
@@ -2881,185 +2883,6 @@ class _DividendBasisCard extends StatelessWidget {
 /// styled like an error is one people learn to dismiss; this needs to be
 /// read once and remembered, and it sits next to the number it qualifies.
 /// Tapping opens the full text.
-class DisclaimerLine extends StatelessWidget {
-  const DisclaimerLine({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return InkWell(
-      onTap: () => showDisclaimerSheet(context),
-      borderRadius: BorderRadius.circular(AppRadius.control),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: AppSpacing.sm,
-          horizontal: AppSpacing.xs,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Text(
-                'Educational estimate, not investment advice. '
-                'Do your own research or speak to a licensed professional.',
-                style: context.text.labelSmall?.copyWith(
-                  color: colors.textSecondary,
-                  height: 1.45,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 16,
-              color: colors.textSecondary,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The full disclaimer, as a bottom sheet.
-///
-/// Reachable from the header on every screen and from the line under each
-/// valuation, so it is never more than one tap away.
-Future<void> showDisclaimerSheet(BuildContext context) {
-  final colors = context.colors;
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (context) => SafeArea(
-      child: SingleChildScrollView(
-        // The text is long enough to overflow a short viewport - a small
-        // phone in landscape, or a device with a large font scale - and an
-        // unscrollable sheet would simply cut the disclaimer off.
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.xxl,
-          0,
-          AppSpacing.xxl,
-          AppSpacing.xxl,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'About these valuations',
-              style: context.text.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            _DisclaimerParagraph(
-              'Every figure here is an educational estimate produced by a '
-              'discounted cash flow model from assumptions you can change. '
-              'It is not investment advice, a recommendation, or an offer to '
-              'buy or sell anything.',
-            ),
-            _DisclaimerParagraph(
-              'The model derives its assumptions from the company’s own '
-              'published financials, but a valuation is only ever as good as '
-              'those assumptions. Move a slider and the answer moves with it '
-              '— often a great deal. Treat the output as one view among '
-              'many, not a fact about the company.',
-            ),
-            _DisclaimerParagraph(
-              'Market data comes from a third party and may be delayed, '
-              'incomplete or wrong. Nothing here has been reviewed by a '
-              'financial adviser.',
-            ),
-            // Attribution, not a courtesy. The ECB permits free use of its
-            // published rates on the condition that it is cited as the
-            // source wherever they are reproduced, so this paragraph is
-            // part of what makes the exchange rates usable at all. The US
-            // Treasury asks for nothing and is named for symmetry — a
-            // reader deserves to know which figures come from an
-            // institution and which from an aggregator.
-            _DisclaimerParagraph(
-              'Interest rates come from the US Treasury’s daily par yield '
-              'curve, and exchange rates from the European Central Bank’s '
-              'euro foreign exchange reference rates. Rates between two '
-              'currencies that are not the euro are cross-rates calculated '
-              'from two ECB quotes rather than figures the ECB published. '
-              'The equity risk premium and the industry betas are Aswath '
-              'Damodaran’s published data, used with his permission.',
-            ),
-            _DisclaimerParagraph(
-              'Do your own research, and consider speaking to a licensed '
-              'financial professional before making any investment decision. '
-              'You are responsible for what you do with these numbers.',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              decoration: BoxDecoration(
-                color: context.scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(AppRadius.control),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.school_outlined,
-                    size: 18,
-                    color: colors.textSecondary,
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Text(
-                      'Built to make the mechanics of a DCF visible and '
-                      'arguable — that is the point of it.',
-                      style: context.text.bodySmall?.copyWith(
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            // The two documents a free, account-less app actually owes its
-            // users: what happens to what they type, and what they are and
-            // are not being promised. Both live in this one sheet rather
-            // than behind a link to somewhere else, because a legal page
-            // nobody can find has not been provided.
-            TextButton.icon(
-              onPressed: () => showPrivacySheet(context),
-              icon: const Icon(Icons.lock_outline_rounded, size: 18),
-              label: const Text('Privacy'),
-            ),
-            TextButton.icon(
-              onPressed: () => showTermsSheet(context),
-              icon: const Icon(Icons.gavel_rounded, size: 18),
-              label: const Text('Terms of use'),
-            ),
-            // Attribution, which is an obligation rather than a courtesy.
-            // Almost everything this app is built on is BSD-3-Clause, and
-            // that licence asks for the copyright notice to be reproduced
-            // in the materials shipped with the binary. Flutter collects
-            // every bundled package's licence itself; this is the door to
-            // it, and without the door the obligation is unmet.
-            TextButton.icon(
-              onPressed: () => showLicensePage(
-                context: context,
-                applicationName: 'Intrinsic',
-                applicationLegalese:
-                    'Valuations are educational estimates, not investment '
-                    'advice.',
-              ),
-              icon: const Icon(Icons.article_outlined, size: 18),
-              label: const Text('Open-source licences'),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 /// What happens to what the user types, which is: nothing.
 ///
 /// Written to be true rather than reassuring. The gstatic paragraph is the
@@ -3697,4 +3520,184 @@ class _FailureCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class DisclaimerLine extends StatelessWidget {
+  const DisclaimerLine({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return InkWell(
+      onTap: () => showDisclaimerSheet(context),
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          vertical: AppSpacing.sm,
+          horizontal: AppSpacing.xs,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                'Educational estimate, not investment advice. '
+                'Do your own research or speak to a licensed professional.',
+                style: context.text.labelSmall?.copyWith(
+                  color: colors.textSecondary,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 16,
+              color: colors.textSecondary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The full disclaimer, as a bottom sheet.
+///
+/// Reachable from the header on every screen and from the line under each
+/// valuation, so it is never more than one tap away.
+
+Future<void> showDisclaimerSheet(BuildContext context) {
+  final colors = context.colors;
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        // The text is long enough to overflow a short viewport - a small
+        // phone in landscape, or a device with a large font scale - and an
+        // unscrollable sheet would simply cut the disclaimer off.
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xxl,
+          0,
+          AppSpacing.xxl,
+          AppSpacing.xxl,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'About these valuations',
+              style: context.text.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            _DisclaimerParagraph(
+              'Every figure here is an educational estimate produced by a '
+              'discounted cash flow model from assumptions you can change. '
+              'It is not investment advice, a recommendation, or an offer to '
+              'buy or sell anything.',
+            ),
+            _DisclaimerParagraph(
+              'The model derives its assumptions from the company’s own '
+              'published financials, but a valuation is only ever as good as '
+              'those assumptions. Move a slider and the answer moves with it '
+              '— often a great deal. Treat the output as one view among '
+              'many, not a fact about the company.',
+            ),
+            _DisclaimerParagraph(
+              'Market data comes from a third party and may be delayed, '
+              'incomplete or wrong. Nothing here has been reviewed by a '
+              'financial adviser.',
+            ),
+            // Attribution, not a courtesy. The ECB permits free use of its
+            // published rates on the condition that it is cited as the
+            // source wherever they are reproduced, so this paragraph is
+            // part of what makes the exchange rates usable at all. The US
+            // Treasury asks for nothing and is named for symmetry — a
+            // reader deserves to know which figures come from an
+            // institution and which from an aggregator.
+            _DisclaimerParagraph(
+              'Interest rates come from the US Treasury’s daily par yield '
+              'curve, and exchange rates from the European Central Bank’s '
+              'euro foreign exchange reference rates. Rates between two '
+              'currencies that are not the euro are cross-rates calculated '
+              'from two ECB quotes rather than figures the ECB published. '
+              'The equity risk premium and the industry betas are Aswath '
+              'Damodaran’s published data, used with his permission.',
+            ),
+            _DisclaimerParagraph(
+              'Do your own research, and consider speaking to a licensed '
+              'financial professional before making any investment decision. '
+              'You are responsible for what you do with these numbers.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              decoration: BoxDecoration(
+                color: context.scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(AppRadius.control),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.school_outlined,
+                    size: 18,
+                    color: colors.textSecondary,
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Text(
+                      'Built to make the mechanics of a DCF visible and '
+                      'arguable — that is the point of it.',
+                      style: context.text.bodySmall?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            // The two documents a free, account-less app actually owes its
+            // users: what happens to what they type, and what they are and
+            // are not being promised. Both live in this one sheet rather
+            // than behind a link to somewhere else, because a legal page
+            // nobody can find has not been provided.
+            TextButton.icon(
+              onPressed: () => showPrivacySheet(context),
+              icon: const Icon(Icons.lock_outline_rounded, size: 18),
+              label: const Text('Privacy'),
+            ),
+            TextButton.icon(
+              onPressed: () => showTermsSheet(context),
+              icon: const Icon(Icons.gavel_rounded, size: 18),
+              label: const Text('Terms of use'),
+            ),
+            // Attribution, which is an obligation rather than a courtesy.
+            // Almost everything this app is built on is BSD-3-Clause, and
+            // that licence asks for the copyright notice to be reproduced
+            // in the materials shipped with the binary. Flutter collects
+            // every bundled package's licence itself; this is the door to
+            // it, and without the door the obligation is unmet.
+            TextButton.icon(
+              onPressed: () => showLicensePage(
+                context: context,
+                applicationName: 'Intrinsic',
+                applicationLegalese:
+                    'Valuations are educational estimates, not investment '
+                    'advice.',
+              ),
+              icon: const Icon(Icons.article_outlined, size: 18),
+              label: const Text('Open-source licences'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

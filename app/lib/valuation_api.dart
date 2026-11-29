@@ -2043,6 +2043,25 @@ class ValuationApi {
     }
   }
 
+  /// Ask what the allowance is, without spending any of it.
+  ///
+  /// Nothing is returned. The answer arrives on the response headers,
+  /// which `AuthedClient` already reads on every response and hands to
+  /// the allowance listener - so this is a request made for its headers,
+  /// and threading a return value through would be a second path to the
+  /// same place.
+  ///
+  /// Silent on failure. The count is a courtesy; a reader whose network
+  /// hiccuped should see the last number they were given, not an error
+  /// about a request they never made.
+  Future<void> refreshAllowance() async {
+    try {
+      await _client.get(Uri.parse('$baseUrl/allowance')).timeout(_timeout);
+    } catch (_) {
+      // Deliberately nothing.
+    }
+  }
+
   /// Value [ticker], optionally overriding assumptions.
   ///
   /// With no overrides this is a plain GET and every assumption is the

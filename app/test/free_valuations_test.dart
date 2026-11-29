@@ -29,6 +29,7 @@ Future<void> pump(WidgetTester tester, Widget child) =>
     ));
 
 void main() {
+  _usedUp();
   group('the invariant', () {
     test('the card appears only when exactly one is left', () {
       for (var n = 0; n <= 5; n++) {
@@ -94,6 +95,64 @@ void main() {
       expect(find.byKey(const Key('last-free-sign-in')), findsNothing);
       expect(find.text('One free valuation left'), findsOneWidget,
           reason: 'it still says what is happening');
+    });
+  });
+}
+
+/// Nothing left, and said BEFORE they tap.
+///
+/// The gate already explains itself when a valuation is refused. This
+/// card is for the moment before: now that the count is read at launch,
+/// a reader who opens the app with none left can be told, rather than
+/// finding out by being turned down.
+void _usedUp() {
+  group('none left', () {
+    test('is its own state, not the last-one state', () {
+      expect(left(0).isUsedUp, isTrue);
+      expect(left(0).onLastOne, isFalse,
+          reason: 'the last one is a warning about a valuation still to '
+              'come; none left is an explanation of one that will not');
+      expect(left(1).isUsedUp, isFalse);
+      expect(left(2).isUsedUp, isFalse);
+    });
+
+    test('is not claimed when the count could not be read', () {
+      // A guess shown as a fact is worse than no card. Degraded means
+      // the counter could not be consulted, so zero is not known.
+      expect(left(0, degraded: true).isUsedUp, isFalse);
+    });
+
+    testWidgets('counts what was spent rather than asserting a number',
+        (tester) async {
+      await pump(tester, const FreeValuationsUsedUpCard(limit: 3));
+      expect(find.textContaining("You've used your 3 free valuations"),
+          findsOneWidget);
+    });
+
+    testWidgets('says the limit is liftable and free', (tester) async {
+      await pump(tester, const FreeValuationsUsedUpCard(limit: 3));
+      expect(find.textContaining('free and lifts the limit'), findsOneWidget);
+    });
+
+    testWidgets('says re-opening a company today still costs nothing',
+        (tester) async {
+      // Because the Value button is deliberately NOT disabled: a
+      // company already valued today is not counted twice, so a card
+      // that implied otherwise would be wrong in the direction that
+      // makes the app look more restrictive than it is.
+      await pump(tester, const FreeValuationsUsedUpCard(limit: 3));
+      expect(find.textContaining('already valued today still costs nothing'),
+          findsOneWidget);
+    });
+
+    testWidgets('offers sign-in, and offers nothing when there is no account '
+        'system', (tester) async {
+      await pump(tester,
+          FreeValuationsUsedUpCard(limit: 3, onSignIn: () {}));
+      expect(find.byKey(const Key('used-up-sign-in')), findsOneWidget);
+
+      await pump(tester, const FreeValuationsUsedUpCard(limit: 3));
+      expect(find.byKey(const Key('used-up-sign-in')), findsNothing);
     });
   });
 }
