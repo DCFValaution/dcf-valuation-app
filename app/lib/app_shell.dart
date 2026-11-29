@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'account_screen.dart';
@@ -66,6 +68,11 @@ class _AppShellState extends State<AppShell> {
   /// what knows both that a company was asked for and which tab shows it.
   final _requests = ValuationRequests();
 
+  /// Held so it can be cancelled; an un-cancelled listener on a
+  /// broadcast stream outlives the widget and calls setState on a
+  /// dead State.
+  StreamSubscription<Account?>? _watch;
+
   /// Ask the Value tab for a company, then go and watch it happen.
   ///
   /// The order matters: the request is made first so the valuation is
@@ -105,7 +112,7 @@ class _AppShellState extends State<AppShell> {
     // tabs, and it can happen from any of them - the gate, a guest tab,
     // the account screen. Listening here is what makes the other tabs
     // correct by the time the reader reaches them.
-    _accounts?.changes.listen((_) {
+    _watch = _accounts?.changes.listen((_) {
       if (mounted) setState(() {});
     });
   }
@@ -145,6 +152,12 @@ class _AppShellState extends State<AppShell> {
       onOpen: (SavedRef ref, LoadedSave loaded) =>
           _showValue(() => _requests.openSave(ref, loaded)),
     );
+  }
+
+  @override
+  void dispose() {
+    _watch?.cancel();
+    super.dispose();
   }
 
   @override

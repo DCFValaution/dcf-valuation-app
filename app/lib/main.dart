@@ -592,7 +592,13 @@ class _ValuationScreenState extends State<ValuationScreen> {
     // The server knows immediately; without this the pill would keep
     // showing the old plan's number until the next valuation.
     _accountWatch = widget.accounts?.changes.listen((_) {
-      if (mounted) _api.refreshAllowance();
+      if (!mounted) return;
+      // Rebuild AS WELL AS refresh. The allowance refresh only repaints
+      // if the NUMBER changed, and signing in changes more than the
+      // number: the gate, the last-free and used-up cards and the
+      // sign-in affordances all read `signedIn` when they build.
+      setState(() {});
+      _api.refreshAllowance();
     });
 
     widget.requests?.attach(

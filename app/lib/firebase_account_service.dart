@@ -48,7 +48,27 @@ class FirebaseAccountService implements AccountService {
     FirebaseFirestore? firestore,
   })  : _auth = auth ?? fb.FirebaseAuth.instance,
         _db = firestore ?? FirebaseFirestore.instance {
-    _subscription = _auth.authStateChanges().listen((user) {
+    // `userChanges`, NOT `authStateChanges`, and the difference is a bug
+    // that shipped.
+    //
+    // Signing in from the anonymous account LINKS it: same User, same
+    // uid, a Google provider added. Firebase treats that as a profile
+    // change, so `authStateChanges` never fires - it reports signing in
+    // and signing out, and by its reckoning neither happened. The cached
+    // account stayed anonymous, `signedIn` stayed false everywhere, and
+    // the Watchlist and Saved tabs went on showing a guest their
+    // "sign in to keep your work" placeholder while the Account tab -
+    // rebuilt by its own sign-in flow - correctly showed them signed in.
+    //
+    // It only ever bit the LINK path. A reader whose Google account
+    // already existed here takes the other branch, which signs in to a
+    // different uid, which IS an auth-state change - so the bug was
+    // invisible to anyone testing with an account they had used before.
+    //
+    // `userChanges` is `authStateChanges` plus token refreshes plus
+    // profile updates, which is exactly the set of things that can make
+    // `signedIn` change its answer.
+    _subscription = _auth.userChanges().listen((user) {
       _current = _toAccount(user);
       _controller.add(_current);
 
