@@ -76,6 +76,7 @@ class _Db implements FirebaseFirestore {
 }
 
 void main() {
+  _tokenRefresh();
   late _Auth auth;
   late FirebaseAccountService service;
 
@@ -136,5 +137,82 @@ void main() {
 
     expect(seen.last, isNull);
     expect(service.signedIn, isFalse);
+  });
+}
+
+/// `userChanges` is a superset in BOTH directions.
+///
+/// It carries the link, which is why it is used - and it also fires on
+/// every ID-token refresh, which Firebase does roughly hourly, for ever,
+/// in the background. Those carry no news: the uid, the email and the
+/// anonymity are all unchanged.
+///
+/// Letting them through would rebuild the shell every hour. Rebuilding
+/// hands Watchlist and Saved a newly constructed store, so their
+/// StreamBuilders would see a different stream and resubscribe to
+/// Firestore - on every installation, hourly, for nothing - and the
+/// allowance would be refetched on the same schedule.
+void _tokenRefresh() {
+  group('an ID-token refresh', () {
+    late _Auth auth;
+    late FirebaseAccountService service;
+
+    setUp(() {
+      auth = _Auth();
+      service = FirebaseAccountService(auth: auth, firestore: _Db());
+    });
+
+    test('reaches nobody, because nothing about the account changed',
+        () async {
+      final seen = <Account?>[];
+      service.changes.listen(seen.add);
+
+      auth.user.add(_User(uid: 'uid-1', email: 'a@example.com'));
+      await pumpEventQueue();
+      expect(seen, hasLength(1), reason: 'fixture sanity: the sign-in');
+
+      // Three hours of refreshes. Same user, same everything.
+      for (var i = 0; i < 3; i++) {
+        auth.user.add(_User(uid: 'uid-1', email: 'a@example.com'));
+        await pumpEventQueue();
+      }
+
+      expect(seen, hasLength(1),
+          reason: 'every one of these would have rebuilt the shell and '
+              'resubscribed Watchlist and Saved to Firestore');
+    });
+
+    test('does not hide a real change that follows it', () async {
+      // distinct() compares with the LAST emitted value, so a refresh
+      // must not swallow the sign-out after it.
+      final seen = <Account?>[];
+      service.changes.listen(seen.add);
+
+      auth.user.add(_User(uid: 'anon-1', isAnonymous: true));
+      await pumpEventQueue();
+      auth.user.add(_User(uid: 'anon-1', isAnonymous: true));
+      await pumpEventQueue();
+      auth.user.add(_User(uid: 'anon-1', email: 'a@example.com'));
+      await pumpEventQueue();
+
+      expect(seen, hasLength(2),
+          reason: 'the refresh is dropped and the link is not');
+      expect(seen.last!.isAnonymous, isFalse);
+      expect(service.signedIn, isTrue);
+    });
+
+    test('a changed email IS news, because the account screen shows it',
+        () async {
+      final seen = <Account?>[];
+      service.changes.listen(seen.add);
+
+      auth.user.add(_User(uid: 'uid-1', email: 'a@example.com'));
+      await pumpEventQueue();
+      auth.user.add(_User(uid: 'uid-1', email: 'b@example.com'));
+      await pumpEventQueue();
+
+      expect(seen, hasLength(2));
+      expect(seen.last!.email, 'b@example.com');
+    });
   });
 }

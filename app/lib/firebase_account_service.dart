@@ -68,8 +68,25 @@ class FirebaseAccountService implements AccountService {
     // `userChanges` is `authStateChanges` plus token refreshes plus
     // profile updates, which is exactly the set of things that can make
     // `signedIn` change its answer.
-    _subscription = _auth.userChanges().listen((user) {
-      _current = _toAccount(user);
+    //
+    // AND `distinct`, because `userChanges` is a superset in the other
+    // direction too: it fires on every ID-token refresh, which Firebase
+    // does roughly hourly, for ever, in the background. Without this the
+    // shell would rebuild on each one - and rebuilding hands Watchlist
+    // and Saved a NEWLY CONSTRUCTED store, so their StreamBuilders would
+    // see a different stream and resubscribe to Firestore every hour, on
+    // every installation, for nothing. The allowance would be refetched
+    // on the same schedule.
+    //
+    // `Account` compares by uid, email and anonymity - which is exactly
+    // the set that can change what any screen shows. A token refresh
+    // changes none of them, so it stops here.
+    _subscription = _auth
+        .userChanges()
+        .map(_toAccount)
+        .distinct()
+        .listen((account) {
+      _current = account;
       _controller.add(_current);
 
       // NOBODY SIGNED IN IS NOT A STATE THIS APP STAYS IN.
@@ -82,7 +99,7 @@ class FirebaseAccountService implements AccountService {
       //
       // This cannot loop: a successful anonymous sign-in makes `user`
       // non-null, and a failed one produces no auth change at all.
-      if (user == null) {
+      if (account == null) {
         unawaited(_anonymouslyQuietly());
       }
     });
@@ -92,7 +109,7 @@ class FirebaseAccountService implements AccountService {
   final fb.FirebaseAuth _auth;
   final FirebaseFirestore _db;
   final _controller = StreamController<Account?>.broadcast();
-  StreamSubscription<fb.User?>? _subscription;
+  StreamSubscription<Account?>? _subscription;
   Account? _current;
 
   static Account? _toAccount(fb.User? user) => user == null
