@@ -2010,8 +2010,16 @@ class _TickerHint extends StatelessWidget {
         child: Container(
           // 44 high, because it is a touch target on a phone and was
           // previously sized only by its text.
+          // NO `alignment` HERE, and that is the whole fix.
+          //
+          // A Container with an alignment expands to fill bounded
+          // constraints rather than hugging its child, and a Wrap offers
+          // its full width. So these were four full-width bars stacked
+          // vertically - on a phone as well, where it was easy to read as
+          // a deliberate list, and obvious only on a wide window.
+          //
+          // The Row does the centring the alignment used to, and hugs.
           constraints: const BoxConstraints(minHeight: 44),
-          alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.lg,
             vertical: AppSpacing.sm,
@@ -2020,13 +2028,18 @@ class _TickerHint extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.chip),
             border: Border.all(color: colors.hairline),
           ),
-          child: Text(
-            ticker,
-            style: context.text.labelSmall?.copyWith(
-              color: colors.textSecondary,
-              letterSpacing: 1.0,
-              fontWeight: FontWeight.w600,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                ticker,
+                style: context.text.labelSmall?.copyWith(
+                  color: colors.textSecondary,
+                  letterSpacing: 1.0,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ),
       ),
