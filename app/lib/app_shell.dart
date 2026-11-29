@@ -37,7 +37,7 @@ class AppShell extends StatefulWidget {
     super.key,
     this.api,
     this.accounts,
-    this.storeFor,
+    required this.storeFor,
     this.initialTab = 0,
   });
 
@@ -55,7 +55,20 @@ class AppShell extends StatefulWidget {
   /// because valuing a company is the product and needs no account.
   final AccountService? accounts;
 
-  final UserDataStore Function(Account)? storeFor;
+  /// Builds the store for a signed-in account.
+  ///
+  /// NOT nullable, and that is the fix for a bug rather than a style.
+  /// It used to be, and the tab builders read `storeFor == null` as part
+  /// of "is this reader a guest" - so when the app composed the shell
+  /// WITHOUT one, every installation got the guest placeholder on
+  /// Watchlist and Saved whether they were signed in or not, for ever,
+  /// through refreshes. Every test passed because every test injects a
+  /// store.
+  ///
+  /// Having a way to build a store is not a fact about the reader. The
+  /// type now says so: there is no shell without one, and the guest
+  /// decision has nothing left to read but the account.
+  final UserDataStore Function(Account) storeFor;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -119,7 +132,7 @@ class _AppShellState extends State<AppShell> {
 
   Widget _watchlistTab() {
     final account = _signedIn ? _accounts!.current : null;
-    if (account == null || widget.storeFor == null) {
+    if (account == null) {
       return GuestTab(
         accounts: _accounts ?? FakeAccountService(),
         icon: Icons.visibility_outlined,
@@ -129,7 +142,7 @@ class _AppShellState extends State<AppShell> {
       );
     }
     return WatchlistScreen(
-      store: widget.storeFor!(account),
+      store: widget.storeFor(account),
       api: widget.api ?? ValuationApi(),
       onOpenCompany: (ticker) =>
           _showValue(() => _requests.openCompany(ticker)),
@@ -138,7 +151,7 @@ class _AppShellState extends State<AppShell> {
 
   Widget _savedTab() {
     final account = _signedIn ? _accounts!.current : null;
-    if (account == null || widget.storeFor == null) {
+    if (account == null) {
       return GuestTab(
         accounts: _accounts ?? FakeAccountService(),
         icon: Icons.bookmark_border_rounded,
@@ -148,7 +161,7 @@ class _AppShellState extends State<AppShell> {
       );
     }
     return SavesScreen(
-      store: widget.storeFor!(account),
+      store: widget.storeFor(account),
       onOpen: (SavedRef ref, LoadedSave loaded) =>
           _showValue(() => _requests.openSave(ref, loaded)),
     );

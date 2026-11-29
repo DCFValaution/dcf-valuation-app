@@ -16,6 +16,7 @@ library;
 import 'package:dcf_app/account_service.dart';
 import 'package:dcf_app/main.dart';
 import 'package:dcf_app/welcome_screen.dart';
+import 'package:dcf_app/user_data_store.dart';
 import 'package:dcf_app/welcome_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,10 @@ import 'accounts_test.dart' show fakeApi;
 Widget appWith(WelcomeState welcome, AccountService accounts) => DcfApp(
       api: fakeApi(),
       accounts: accounts,
+      // The app's own default builds a FirestoreUserDataStore, which
+      // needs a live Firebase. A test that signs in would construct one
+      // the moment the Saved tab is built.
+      storeFor: (_) => FakeUserDataStore(),
       welcome: welcome,
       path: '/',
     );

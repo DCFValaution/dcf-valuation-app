@@ -287,7 +287,19 @@ class DcfApp extends StatelessWidget {
     if (isDeleteRoute(path ?? Uri.base.path)) {
       return DeleteAccountRoute(service: accounts);
     }
-    final app = AppShell(api: api, accounts: accounts, storeFor: storeFor);
+    // The default is HERE, not inside the shell, and never absent.
+    //
+    // `storeFor` is documented as "injected by tests; the app uses
+    // Firestore" - and the app was not supplying the Firestore one, so
+    // the shell received null and read that as "this reader is a guest".
+    // Watchlist and Saved showed the placeholder to everybody, signed in
+    // or not, through refreshes, on every installation.
+    final app = AppShell(
+      api: api,
+      accounts: accounts,
+      storeFor: storeFor ??
+          (account) => FirestoreUserDataStore(uid: account.uid),
+    );
     if (welcome == null) return app;
     return WelcomeGate(welcome: welcome!, accounts: accounts, child: app);
   }

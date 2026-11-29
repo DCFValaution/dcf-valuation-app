@@ -56,7 +56,12 @@ Widget app({
       home: AppShell(
         api: fakeApi(),
         accounts: accounts ?? FakeAccountService(),
-        storeFor: store == null ? null : (_) => store,
+        // ALWAYS a store, as production now always has one. Passing
+        // null used to make the guest tabs appear for that reason
+        // rather than because the reader was a guest - so these tests
+        // were green for the wrong reason, which is how the shipped
+        // bug got past them.
+        storeFor: (_) => store ?? FakeUserDataStore(),
       ),
     ),
   );
@@ -296,7 +301,11 @@ void main() {
         (tester) async {
       await tester.pumpWidget(MaterialApp(
         theme: buildLightTheme(),
-        home: AppShell(api: fakeApi(), accounts: null),
+        home: AppShell(
+          api: fakeApi(),
+          accounts: null,
+          storeFor: (_) => FakeUserDataStore(),
+        ),
       ));
       await tester.pump();
 

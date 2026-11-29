@@ -748,12 +748,20 @@ Then open `http://localhost:8080` in a browser and check, in order:
    and the bar is at the bottom; widen it and the rail is at the side,
    with the content capped rather than stretched across the window.
 
-Steps 5 and 6 need a real Google account, so they cannot be scripted
-here and cannot be done by an agent - signing in means handling a
-password. They are the owner's to run. Steps 7 to 10 need no account and
+11. **Signed in, look at Watchlist and Saved.** They must show your
+   lists, not the "sign in to keep your work" placeholder. This shipped
+   broken: the shell was composed without a store factory and read its
+   absence as "this reader is a guest", so every signed-in reader saw
+   the placeholder, through refreshes, on every installation. Saving
+   still worked, which is what made it look like a display quirk rather
+   than the whole tab being wrong.
+
+Steps 5, 6 and 11 need a real Google account, so they cannot be
+scripted here and cannot be done by an agent - signing in means handling
+a password. They are the owner's to run. Steps 7 to 10 need no account and
 can be driven by anyone, including an agent.
 
-Only then deploy the web build. Do the same ten on the live site
+Only then deploy the web build. Do the same eleven on the live site
 afterwards, because the live origin is not `localhost` and only the live
 origin proves the live allow-list.
 

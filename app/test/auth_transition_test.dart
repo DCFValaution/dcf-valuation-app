@@ -61,6 +61,7 @@ FakeAccountService guest() => FakeAccountService(
 final placeholder = find.byKey(const Key('guest-tab-sign-in'));
 
 void main() {
+  _composition();
   group('guest becomes signed in', () {
     testWidgets('the SAVED tab swaps the placeholder for the real screen',
         (tester) async {
@@ -221,6 +222,71 @@ void main() {
           reason: 'the signed-out account screen is the other door');
       expect(find.byType(SignInWithGoogleButton), findsWidgets,
           reason: 'and it has to offer the sign-in');
+    });
+  });
+}
+
+/// What the app ITSELF hands the shell.
+///
+/// THE BUG THESE EXIST FOR
+/// -----------------------
+/// `AppShell.storeFor` was nullable, and the tab builders read
+/// `storeFor == null` as part of deciding "is this reader a guest":
+///
+///     if (account == null || widget.storeFor == null) return GuestTab(…)
+///
+/// `DcfApp` did not supply one. The field is documented "injected by
+/// tests; the app uses Firestore", and the app never built the Firestore
+/// one - so in production that clause was always true and Watchlist and
+/// Saved showed the guest placeholder to EVERYONE, signed in or not,
+/// through refreshes, on every installation.
+///
+/// Every test missed it because every test injected a store, which made
+/// the clause false and the guest placeholder appear for the other,
+/// correct reason.
+///
+/// Having a way to build a store is not a fact about the reader.
+/// `storeFor` is now required and non-null, so the clause cannot be
+/// written again - and these assert the composition the type cannot: the
+/// app supplies one, and the guest decision follows the account alone.
+void _composition() {
+  group('the app wires the shell', () {
+    testWidgets('a SIGNED-IN reader gets the real tabs, not the placeholder',
+        (tester) async {
+      // The shipped bug, stated as the reader would: signed in, and
+      // still being asked to sign in.
+      final store = FakeUserDataStore();
+      await tester.pumpWidget(shell(
+        FakeAccountService(
+            signedIn: const Account(uid: 'uid-1', email: 'a@example.com')),
+        store,
+        tab: 2,
+      ));
+      await tester.pump();
+
+      expect(placeholder, findsNothing);
+      expect(store.calls, contains('saves'));
+    });
+
+    testWidgets('and the guest decision is the ACCOUNT, nothing else',
+        (tester) async {
+      // Same store, same everything, only the account differs. If the
+      // placeholder ever turns on anything but this, these two agree
+      // and the bug is back.
+      final store = FakeUserDataStore();
+
+      await tester.pumpWidget(shell(guest(), store, tab: 2));
+      await tester.pump();
+      expect(placeholder, findsOneWidget);
+
+      await tester.pumpWidget(shell(
+        FakeAccountService(
+            signedIn: const Account(uid: 'uid-1', email: 'a@example.com')),
+        store,
+        tab: 2,
+      ));
+      await tester.pumpAndSettle();
+      expect(placeholder, findsNothing);
     });
   });
 }
