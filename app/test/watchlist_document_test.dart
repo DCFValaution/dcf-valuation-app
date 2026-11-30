@@ -20,6 +20,7 @@ library;
 
 import 'dart:async';
 
+import 'package:dcf_app/removal.dart';
 import 'package:dcf_app/saved_valuation.dart';
 import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/user_data_store.dart';
@@ -310,6 +311,72 @@ void main() {
           reason: 'the list changed while the removal refresh was in the air');
       expect(api.asked.last.split(',')..sort(), ['AAPL', 'KO', 'MSFT'],
           reason: 'the last thing it asked for has to be the list on screen');
+    });
+  });
+
+  group('the only company on the list', () {
+    // The reported case, and it is not the same path as a row among
+    // others: removing the last one empties the list, and the builder
+    // returns the empty state WITHOUT calling _maybeRefresh - so
+    // _lastRefreshed still names the company that just went, and the
+    // screen has no record of showing nothing.
+    Map<String, dynamic> justMsft() => {
+          'tickers': ['MSFT'],
+          'rows': {
+            'MSFT': {
+              'name': 'Microsoft Corporation',
+              'value': 468.12,
+              'price': 429.80,
+              'as_of': DateTime.utc(2026, 11, 29, 16).toIso8601String(),
+            },
+          },
+        };
+
+    testWidgets('comes back with its figures, not bare', (tester) async {
+      final store = _DocumentStore(justMsft());
+      final api = _SlowApi(threeCompanies);
+      await _pump(tester, store, api);
+      expect(find.text('\$468.12'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('remove-MSFT')));
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing on your watchlist yet'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('MSFT'), findsOneWidget);
+      expect(find.text('Microsoft Corporation'), findsOneWidget,
+          reason: 'it came back as a bare MSFT on the live site');
+      expect(find.text('\$468.12'), findsOneWidget);
+      expect(find.text('\$429.80'), findsOneWidget);
+      expect(find.text('Not valued yet'), findsNothing,
+          reason: 'one row with no date is the whole list with no date');
+      expect(find.text('—'), findsNothing);
+
+      await tester.pump(kUndoWindow + const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('and the same when the refresh is still in the air',
+        (tester) async {
+      final store = _DocumentStore(justMsft());
+      final api = _SlowApi.scripted(
+        [threeCompanies, '{"rows":[]}'],
+        delays: const [Duration.zero, Duration(seconds: 12)],
+      );
+      await _pump(tester, store, api);
+
+      await tester.tap(find.byKey(const Key('remove-MSFT')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('\$468.12'), findsOneWidget);
+      expect(find.text('Not valued yet'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
     });
   });
 
