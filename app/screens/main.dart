@@ -21,6 +21,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import 'package:dcf_app/account_screen.dart';
 import 'package:dcf_app/account_service.dart';
@@ -368,11 +369,41 @@ class _ShellPageState extends State<_ShellPage> {
     await _store.addTicker('AAPL');
     await _store.addTicker('MSFT');
     await _store.addTicker('KO');
+    // WITH their figures. Adding a ticker alone leaves a row reading
+    // "Not valued yet", which is the state of a company added seconds
+    // ago and not the state the rows are being reviewed in.
+    final asOf = DateTime.now().subtract(const Duration(hours: 5));
+    await _store.cacheRows([
+      WatchlistEntry(
+          ticker: 'AAPL',
+          name: 'Apple Inc.',
+          lastValue: 194.99,
+          lastPrice: 231.40,
+          asOf: asOf),
+      WatchlistEntry(
+          ticker: 'MSFT',
+          name: 'Microsoft Corporation',
+          lastValue: 468.12,
+          lastPrice: 429.80,
+          asOf: asOf),
+      WatchlistEntry(
+          ticker: 'KO',
+          name: 'The Coca-Cola Company',
+          lastValue: 61.05,
+          lastPrice: 70.22,
+          asOf: asOf),
+    ]);
     await _store.putSave(
       name: 'Apple, lower growth',
       ticker: 'AAPL',
       assumptions: const {'revenue_growth': 0.04, 'operating_margin': 0.31},
       savedValue: 182.40,
+    );
+    await _store.putSave(
+      name: 'Coca-Cola, my own margin',
+      ticker: 'KO',
+      assumptions: const {'revenue_growth': 0.03, 'operating_margin': 0.29},
+      savedValue: 58.10,
     );
     if (mounted) setState(() => _seeded = true);
   }
@@ -382,8 +413,24 @@ class _ShellPageState extends State<_ShellPage> {
     if (!_seeded) return const SizedBox.shrink();
     return AppShell(
       initialTab: widget.tab,
+      api: ValuationApi(client: _NeverAnswers()),
       accounts: widget.signedIn ? signedInService() : anonymousService(),
       storeFor: (_) => _store,
     );
   }
+}
+
+/// An HTTP client that never answers.
+///
+/// The Watchlist tab asks the API for today's figures as soon as it has
+/// rows. Against the live backend that spends a real allowance every time
+/// a screenshot is taken; against a closed port it fails, and the status
+/// line turns amber with "Could not refresh just now" over every shot.
+/// Neither is the state being photographed. A request that simply never
+/// returns leaves the seeded rows on screen under a quiet "Refreshing…",
+/// which is a true description of what the screen is doing.
+class _NeverAnswers extends http.BaseClient {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      Future.any([]);
 }
