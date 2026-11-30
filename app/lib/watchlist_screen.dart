@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 
 import 'formatting.dart';
 import 'loading_states.dart';
+import 'removal.dart';
 import 'theme.dart';
 import 'user_data_store.dart';
 import 'valuation_api.dart';
@@ -164,11 +165,30 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
               key: Key('watchlist-row-${rows[i].ticker}'),
               entry: rows[i],
               onTap: () => widget.onOpenCompany?.call(rows[i].ticker),
-              onRemove: () => widget.store.removeTicker(rows[i].ticker),
+              onRemove: () => _remove(context, rows[i], i),
             ),
           ),
         ),
       ],
+    );
+  }
+
+  /// Remove, and keep hold of the row in case they did not mean it.
+  ///
+  /// The entry is captured BEFORE the write, because removing drops the
+  /// cached figure along with the ticker and there is nothing to read it
+  /// back from afterwards. So is the messenger: the row goes the moment
+  /// the stream reports the new list, and its context with it. See
+  /// `restoreTicker` and `showUndoBar`.
+  Future<void> _remove(
+      BuildContext context, WatchlistEntry entry, int at) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await widget.store.removeTicker(entry.ticker);
+    showUndoBar(
+      messenger,
+      message: '${entry.ticker} removed from your watchlist.',
+      what: 'watchlist removal',
+      onUndo: () => widget.store.restoreTicker(entry, at: at),
     );
   }
 
@@ -218,19 +238,9 @@ class _Row extends StatelessWidget {
     final colors = context.colors;
     final upside = entry.upside;
 
-    return Dismissible(
-      key: Key('dismiss-${entry.ticker}'),
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => onRemove?.call(),
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: AppSpacing.xl),
-        decoration: BoxDecoration(
-          color: colors.negativeSurface,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-        child: Icon(Icons.delete_outline_rounded, color: colors.negative),
-      ),
+    return SwipeToRemove(
+      removalKey: Key('dismiss-${entry.ticker}'),
+      onRemove: () => onRemove?.call(),
       child: Material(
         color: colors.accentSurface.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(AppRadius.control),
@@ -287,6 +297,11 @@ class _Row extends StatelessWidget {
                     ),
                     const SizedBox(width: AppSpacing.md),
                     _Chip(entry: entry, upside: upside),
+                    RemoveButton(
+                      key: Key('remove-${entry.ticker}'),
+                      tooltip: 'Remove ${entry.ticker} from your watchlist',
+                      onPressed: () => onRemove?.call(),
+                    ),
                   ],
                 ),
                 if (entry.refused) ...[

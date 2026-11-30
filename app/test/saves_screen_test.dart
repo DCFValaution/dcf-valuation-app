@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dcf_app/saved_valuation.dart';
+import 'package:dcf_app/removal.dart';
 import 'package:dcf_app/saves_screen.dart';
 import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/user_data_store.dart';
@@ -238,7 +239,13 @@ void main() {
   });
 
   group('delete', () {
-    testWidgets('asks first, and says what goes', (tester) async {
+    // It used to ask, through a dialog, and could not be undone. That
+    // taxed every deliberate delete two taps to protect the rare
+    // accident, and made this tab behave unlike the Watchlist tab, which
+    // asked nothing and also could not be undone. Both now remove at once
+    // and offer the record back. removal_test.dart holds the rest,
+    // including that the restore does not restamp the schema version.
+    testWidgets('removes at once, with no dialog', (tester) async {
       final store = await withCurrentSave();
       await tester.pumpWidget(wrap(store));
       await tester.pumpAndSettle();
@@ -248,17 +255,15 @@ void main() {
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('The company itself is unaffected'),
-          findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('save-delete-confirm')));
-      await tester.pumpAndSettle();
-
+      expect(find.byKey(const Key('save-delete-confirm')), findsNothing);
       expect(store.calls, contains('deleteSave:s1'));
       expect(find.byKey(const Key('saves-empty')), findsOneWidget);
+
+      await tester.pump(kUndoWindow + const Duration(seconds: 1));
+      await tester.pumpAndSettle();
     });
 
-    testWidgets('cancelling keeps it', (tester) async {
+    testWidgets('undo keeps it, which cancelling used to', (tester) async {
       final store = await withCurrentSave();
       await tester.pumpWidget(wrap(store));
       await tester.pumpAndSettle();
@@ -267,11 +272,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
       await tester.pumpAndSettle();
 
-      expect(store.calls, isNot(contains('deleteSave:s1')));
       expect(find.text('NVDA — Damodaran growth path'), findsOneWidget);
+      expect(find.byKey(const Key('saves-empty')), findsNothing);
+
+      await tester.pump(kUndoWindow + const Duration(seconds: 1));
+      await tester.pumpAndSettle();
     });
   });
 }

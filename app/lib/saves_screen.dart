@@ -23,6 +23,7 @@ import 'package:flutter/material.dart';
 
 import 'formatting.dart';
 import 'loading_states.dart';
+import 'removal.dart';
 import 'saved_valuation.dart';
 import 'theme.dart';
 import 'user_data_store.dart';
@@ -53,11 +54,15 @@ class SavesScreen extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.xl),
           itemCount: saves.length,
           separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-          itemBuilder: (context, i) => _SaveTile(
-            key: Key('save-${saves[i].id}'),
-            save: saves[i],
-            store: store,
-            onOpen: onOpen,
+          itemBuilder: (context, i) => SwipeToRemove(
+            removalKey: Key('dismiss-save-${saves[i].id}'),
+            onRemove: () => deleteSave(context, store, saves[i]),
+            child: _SaveTile(
+              key: Key('save-${saves[i].id}'),
+              save: saves[i],
+              store: store,
+              onOpen: onOpen,
+            ),
           ),
         );
       },
@@ -205,7 +210,7 @@ class _SaveTile extends StatelessWidget {
         tooltip: 'Rename or delete',
         onSelected: (choice) {
           if (choice == 'rename') _rename(context);
-          if (choice == 'delete') _delete(context);
+          if (choice == 'delete') deleteSave(context, store, save);
         },
         itemBuilder: (_) => const [
           PopupMenuItem(value: 'rename', child: Text('Rename')),
@@ -237,29 +242,43 @@ class _SaveTile extends StatelessWidget {
     await store.renameSave(save.id, name);
   }
 
-  Future<void> _delete(BuildContext context) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Delete “${save.name}”?'),
-        content: const Text(
-            'The assumptions you saved go with it. The company itself is '
-            'unaffected, and you can value it again at any time.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('save-delete-confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (sure == true) await store.deleteSave(save.id);
-  }
+}
+
+/// Delete a save, with the document kept back so it can be put again.
+///
+/// WHY NOT A CONFIRMATION DIALOG
+/// -----------------------------
+/// It used to ask. A dialog taxes every deliberate delete two taps to
+/// protect the rare accident, and asks the reader to decide against prose
+/// rather than see what happens. Undo is the other way round: one gesture
+/// to remove, one tap to repair, and the list shows the result either
+/// way. The Watchlist tab removes the same way, which it did not before -
+/// it asked nothing and offered nothing back.
+///
+/// RESTORED RAW, NOT RE-SAVED
+/// --------------------------
+/// `putSave` stamps the current schema version on every write. Undoing
+/// through it would hand back a save marked as today's shape, dropping
+/// the "saved under an older model" badge from a save the reader never
+/// opened - the same reason renaming does not go through `putSave`. The
+/// document is read first and written back exactly as it was.
+///
+/// File-level rather than a method on the tile, so the menu and the swipe
+/// cannot drift into deleting in two different ways.
+Future<void> deleteSave(
+    BuildContext context, UserDataStore store, SavedRef save) async {
+  // Both before the write: the tile goes the moment the stream reports
+  // the new list, and its context with it. See `showUndoBar`.
+  final messenger = ScaffoldMessenger.of(context);
+  final raw = await store.rawSave(save.id);
+  await store.deleteSave(save.id);
+  if (raw == null) return;
+  showUndoBar(
+    messenger,
+    message: '“${save.name}” deleted.',
+    what: 'save deletion',
+    onUndo: () => store.restoreSave(save.id, raw),
+  );
 }
 
 /// What the migration had to do, before the figure is shown.
