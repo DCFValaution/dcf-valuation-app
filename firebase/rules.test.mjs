@@ -338,6 +338,22 @@ describe('a saved valuation', () => {
     );
   });
 
+  it('ACCEPTS AN OLDER SCHEMA VERSION BEING PUT BACK', async () => {
+    // Undoing a delete restores the document exactly as it was, old
+    // schema version and all - otherwise the save would come back marked
+    // as today's shape, dropping the "saved under an older model" badge
+    // from a save the reader never opened and never accepted.
+    //
+    // So the rule has to be `>= 1` rather than `== the current version`.
+    // If it is ever tightened to the current version, undo starts failing
+    // in production on exactly the saves whose badge matters, and nothing
+    // in the app's own test suite would notice: it writes to a fake.
+    await assertSucceeds(
+      setDoc(doc(asAlice(), `users/${ALICE}/saves/s1`),
+        save({ schema_version: 1 })),
+    );
+  });
+
   it('refuses assumptions that are not a map', async () => {
     await assertFails(
       setDoc(doc(asAlice(), `users/${ALICE}/saves/s1`),
