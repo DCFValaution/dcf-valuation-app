@@ -36,8 +36,18 @@ String _perShare(double value) {
 /// about a date in a filing. The year appears only once it matters.
 String _asOf(DateTime when) {
   const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
   final now = DateTime.now();
   final stamp = '${when.day} ${months[when.month - 1]}';
@@ -92,14 +102,15 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   /// would trigger itself forever.
   void _maybeRefresh(List<WatchlistEntry> rows) {
     final tickers = rows.map((r) => r.ticker).toList();
+    _showing = tickers;
     if (_refreshing || _sameAs(tickers, _lastRefreshed)) return;
     _lastRefreshed = tickers;
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh(tickers));
   }
 
   static bool _sameAs(List<String> a, List<String> b) =>
-      a.length == b.length && List.generate(a.length, (i) => a[i] == b[i])
-          .every((same) => same);
+      a.length == b.length &&
+      List.generate(a.length, (i) => a[i] == b[i]).every((same) => same);
 
   Future<void> _refresh(List<String> tickers) async {
     if (tickers.isEmpty) return;
@@ -118,10 +129,32 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       if (mounted) {
         setState(() {
           _refreshing = false;
-          _refreshError = 'Could not refresh just now.';
+          _refreshError = "Couldn't update.";
         });
       }
     }
+  }
+
+  /// The tickers the screen is currently painting, as of the last build.
+  ///
+  /// Kept for [_retry], which has to ask about what is on screen rather
+  /// than about whatever list the failed attempt was for.
+  ///
+  /// There is deliberately NO separate catch-up for a list that changed
+  /// while a refresh was running - a company put back by Undo, say.
+  /// `_maybeRefresh` gives up while one is in flight, but the refresh
+  /// ends with a `setState`, that rebuilds, and `_maybeRefresh` runs from
+  /// `build` and picks the change up there. A second mechanism was
+  /// written for this and removed again: mutation testing showed nothing
+  /// could tell whether it was there.
+  List<String>? _showing;
+
+  /// Ask again, by hand, after a failure.
+  void _retry() {
+    final showing = _showing;
+    if (showing == null || showing.isEmpty) return;
+    _lastRefreshed = showing;
+    _refresh(showing);
   }
 
   Widget _empty(BuildContext context) {
@@ -132,7 +165,10 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.bookmark_border_rounded, size: 40, color: colors.neutral),
+            // The eye, which is the Watchlist tab's own icon. It used to be
+            // the bookmark - Saved's icon - so the one screen that had to
+            // say which empty list this was showed the other list's mark.
+            Icon(Icons.visibility_outlined, size: 40, color: colors.neutral),
             const SizedBox(height: AppSpacing.lg),
             Text('Nothing on your watchlist yet',
                 style: context.text.titleMedium
@@ -141,8 +177,8 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
             Text(
               'Value a company, then add it from the valuation screen.',
               textAlign: TextAlign.center,
-              style: context.text.bodySmall
-                  ?.copyWith(color: colors.textSecondary),
+              style:
+                  context.text.bodySmall?.copyWith(color: colors.textSecondary),
             ),
           ],
         ),
@@ -199,14 +235,54 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         .whereType<DateTime>()
         .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
 
+    // A FAILED REFRESH SAYS SO, AND OFFERS TO TRY AGAIN.
+    //
+    // It used to fall through to whatever else was true, which on a list
+    // nothing had successfully priced yet was "Not valued yet" - a
+    // sentence about the companies, describing a request that did not
+    // come back. There was nothing to press and nothing that would ever
+    // change it short of leaving the tab and returning.
+    if (_refreshError != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl, AppSpacing.md, AppSpacing.xl, AppSpacing.lg),
+        child: Row(
+          children: [
+            Flexible(
+              child: Text(
+                newest == null
+                    ? "Couldn't update."
+                    : "Couldn't update. Showing what you last saw.",
+                key: const Key('watchlist-status'),
+                style: context.text.labelSmall?.copyWith(color: colors.caution),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            TextButton(
+              key: const Key('watchlist-retry'),
+              onPressed: _retry,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm, vertical: 0),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: context.text.labelSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              child: const Text('Tap to retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
     final String line;
     if (_refreshing) {
-      line = 'Refreshing…';
-    } else if (_refreshError != null) {
-      line = newest == null
-          ? '$_refreshError'
-          : '$_refreshError Showing what you last saw.';
+      line = newest == null ? 'Getting today’s figures…' : 'Refreshing…';
     } else if (newest == null) {
+      // Only now does this describe the companies rather than the
+      // network: nothing failed, nothing is in flight, and no row has
+      // ever carried a date.
       line = 'Not valued yet';
     } else {
       line = 'Updated ${_asOf(newest)}';
@@ -218,9 +294,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       child: Text(
         line,
         key: const Key('watchlist-status'),
-        style: context.text.labelSmall?.copyWith(
-          color: _refreshError != null ? colors.caution : colors.textSecondary,
-        ),
+        style: context.text.labelSmall?.copyWith(color: colors.textSecondary),
       ),
     );
   }

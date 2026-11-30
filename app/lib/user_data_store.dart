@@ -126,6 +126,89 @@ List<WatchlistEntry> watchlistFromDocument(Map<String, dynamic>? data) {
   ];
 }
 
+/// What the watchlist document becomes when [ticker] is removed.
+///
+/// WHY THESE ARE FREE FUNCTIONS, like [watchlistFromDocument]
+/// ----------------------------------------------------------
+/// They used to be the bodies of transactions, reachable only through a
+/// live Firestore, so no test ran them: every watchlist test drove the
+/// in-memory store, which keeps rows in a separate map and is more
+/// forgiving than the document ever is. A whole class of bug - one that
+/// only exists in the shape of the stored document - had nowhere to be
+/// caught. Out here they are ordinary functions over a map, and a test
+/// can put a document through remove-then-restore and read the result
+/// back with [watchlistFromDocument], which is what the screen does.
+///
+/// `rows` IS REBUILT WHOLE AND WRITTEN WITHOUT MERGE, and that is the
+/// fix for a real bug rather than a style. Firestore's `merge: true`
+/// writes leaf paths: it adds and overwrites keys and can never delete
+/// one. Removing a company therefore left its cached row in the document
+/// for ever - invisible, because nothing lists `rows` except by ticker,
+/// and growing for as long as the account lives.
+Map<String, Object?> watchlistAfterRemove(
+    Map<String, dynamic>? data, String ticker) {
+  final doc = data ?? const {};
+  final clean = ticker.trim().toUpperCase();
+  final current = (doc['tickers'] as List?)?.cast<String>() ?? const <String>[];
+  final rows = Map<String, Object?>.from((doc['rows'] as Map?) ?? const {})
+    ..remove(clean);
+  return {
+    'tickers': current.where((t) => t != clean).toList(),
+    'rows': rows,
+  };
+}
+
+/// What the document becomes when [entry] is put back at [at].
+Map<String, Object?> watchlistAfterRestore(
+    Map<String, dynamic>? data, WatchlistEntry entry, int? at) {
+  final doc = data ?? const {};
+  final clean = entry.ticker.trim().toUpperCase();
+  final current = (doc['tickers'] as List?)?.cast<String>() ?? const <String>[];
+  final rows = Map<String, Object?>.from((doc['rows'] as Map?) ?? const {})
+    ..[clean] = entry.toJson();
+  return {
+    'tickers': _putBack(current, clean, at),
+    'rows': rows,
+  };
+}
+
+/// What the document becomes when [ticker] is added.
+Map<String, Object?>? watchlistAfterAdd(
+    Map<String, dynamic>? data, String ticker) {
+  final doc = data ?? const {};
+  final clean = ticker.trim().toUpperCase();
+  if (clean.isEmpty) return null;
+  final current = (doc['tickers'] as List?)?.cast<String>() ?? const <String>[];
+  if (current.contains(clean)) return null;
+  return {
+    'tickers': [...current, clean],
+    'rows': Map<String, Object?>.from((doc['rows'] as Map?) ?? const {}),
+  };
+}
+
+/// What the document becomes when today's figures arrive.
+///
+/// The incoming rows REPLACE the cached ones for the tickers they cover
+/// and leave the rest alone, so a refresh that could only price some of
+/// the list does not blank the others.
+///
+/// This is the one watchlist write where `merge: true` says exactly the
+/// right thing - overwrite these keys, touch nothing else - so the store
+/// still uses a merged write and this function describes its result for
+/// anything reading the document directly.
+Map<String, Object?> watchlistAfterCache(
+    Map<String, dynamic>? data, List<WatchlistEntry> fresh) {
+  final doc = data ?? const {};
+  final rows = Map<String, Object?>.from((doc['rows'] as Map?) ?? const {});
+  for (final r in fresh) {
+    rows[r.ticker] = r.toJson();
+  }
+  return {
+    'tickers': (doc['tickers'] as List?)?.cast<String>() ?? const <String>[],
+    'rows': rows,
+  };
+}
+
 /// Put [ticker] back at [at], or on the end when that index no longer
 /// exists - the list may have changed while the undo bar was up.
 List<String> _putBack(List<String> current, String ticker, int? at) {
@@ -245,55 +328,41 @@ class FirestoreUserDataStore implements UserDataStore {
 
   @override
   Future<void> addTicker(String ticker) async {
-    final clean = ticker.trim().toUpperCase();
-    if (clean.isEmpty) return;
     await _db.runTransaction((tx) async {
       final snap = await tx.get(_watchlistDoc);
-      final current =
-          (snap.data()?['tickers'] as List?)?.cast<String>() ?? <String>[];
-      if (current.contains(clean)) return;
-      tx.set(_watchlistDoc, {
-        'tickers': [...current, clean],
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      final next = watchlistAfterAdd(snap.data(), ticker);
+      if (next == null) return;
+      tx.set(_watchlistDoc, _stamped(next));
     });
   }
 
   @override
   Future<void> removeTicker(String ticker) async {
-    final clean = ticker.trim().toUpperCase();
     await _db.runTransaction((tx) async {
       final snap = await tx.get(_watchlistDoc);
-      final data = snap.data() ?? const {};
-      final current = (data['tickers'] as List?)?.cast<String>() ?? <String>[];
-      if (!current.contains(clean)) return;
-      final rows = Map<String, Object?>.from((data['rows'] as Map?) ?? {})
-        ..remove(clean);
-      tx.set(_watchlistDoc, {
-        'tickers': current.where((t) => t != clean).toList(),
-        'rows': rows,
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      tx.set(_watchlistDoc, _stamped(watchlistAfterRemove(snap.data(), ticker)));
     });
   }
 
   @override
   Future<void> restoreTicker(WatchlistEntry entry, {int? at}) async {
-    final clean = entry.ticker.trim().toUpperCase();
-    if (clean.isEmpty) return;
+    if (entry.ticker.trim().isEmpty) return;
     await _db.runTransaction((tx) async {
       final snap = await tx.get(_watchlistDoc);
-      final data = snap.data() ?? const {};
-      final current = (data['tickers'] as List?)?.cast<String>() ?? <String>[];
-      final rows = Map<String, Object?>.from((data['rows'] as Map?) ?? {})
-        ..[clean] = entry.toJson();
-      tx.set(_watchlistDoc, {
-        'tickers': _putBack(current, clean, at),
-        'rows': rows,
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      tx.set(
+          _watchlistDoc, _stamped(watchlistAfterRestore(snap.data(), entry, at)));
     });
   }
+
+  /// Every watchlist write carries its date, and none of them merge.
+  ///
+  /// See [watchlistAfterRemove]: a merged write cannot delete a key, so
+  /// the whole document is written each time and the transforms above are
+  /// responsible for carrying forward what should survive.
+  Map<String, Object?> _stamped(Map<String, Object?> doc) => {
+        ...doc,
+        'updated_at': FieldValue.serverTimestamp(),
+      };
 
   @override
   Future<void> cacheRows(List<WatchlistEntry> rows) async {
