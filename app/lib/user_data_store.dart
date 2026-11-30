@@ -126,12 +126,40 @@ List<WatchlistEntry> watchlistFromDocument(Map<String, dynamic>? data) {
   ];
 }
 
+/// Put [ticker] back at [at], or on the end when that index no longer
+/// exists - the list may have changed while the undo bar was up.
+List<String> _putBack(List<String> current, String ticker, int? at) {
+  if (current.contains(ticker)) return current;
+  final out = [...current];
+  if (at != null && at >= 0 && at <= out.length) {
+    out.insert(at, ticker);
+  } else {
+    out.add(ticker);
+  }
+  return out;
+}
+
 abstract class UserDataStore {
   /// The watchlist, and every change to it.
   Stream<List<WatchlistEntry>> watchlist();
 
   Future<void> addTicker(String ticker);
   Future<void> removeTicker(String ticker);
+
+  /// Put a removed company back the way it was, figure included.
+  ///
+  /// Deliberately not [addTicker]: removing drops the cached row along
+  /// with the ticker, so adding the ticker again would restore a company
+  /// with no figure beside it - "Not valued yet" - until a refresh
+  /// landed, which took 19.4 seconds against a cold instance when it was
+  /// measured. Undo has to give the reader back the row they were looking
+  /// at, in one write, so the list does not flicker through a blank state
+  /// on the way.
+  ///
+  /// [at] is where it sat. Undo that appends puts a row removed by
+  /// accident from the middle of a list at the bottom of it, which is not
+  /// the list the reader had.
+  Future<void> restoreTicker(WatchlistEntry entry, {int? at});
 
   /// Store what the screen now says, so the next open paints instantly.
   Future<void> cacheRows(List<WatchlistEntry> rows);
@@ -157,6 +185,18 @@ abstract class UserDataStore {
   /// save the reader has not reopened, quietly claiming they accepted a
   /// shape they have never seen. Renaming is not accepting.
   Future<void> renameSave(String id, String name);
+
+  /// The stored document, exactly as it is, for putting back.
+  ///
+  /// Read before a delete so the delete can be undone. Deliberately raw:
+  /// a save restored through [putSave] would be stamped with today's
+  /// schema version, claiming the reader had accepted a shape they have
+  /// never seen - the same reason [renameSave] exists. Undo returns a
+  /// save to what it was, not to what it would be if written today.
+  Future<Map<String, Object?>?> rawSave(String id);
+
+  /// Put a document back exactly as [rawSave] handed it over.
+  Future<void> restoreSave(String id, Map<String, Object?> raw);
 
   Future<void> deleteSave(String id);
 }
@@ -238,6 +278,24 @@ class FirestoreUserDataStore implements UserDataStore {
   }
 
   @override
+  Future<void> restoreTicker(WatchlistEntry entry, {int? at}) async {
+    final clean = entry.ticker.trim().toUpperCase();
+    if (clean.isEmpty) return;
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(_watchlistDoc);
+      final data = snap.data() ?? const {};
+      final current = (data['tickers'] as List?)?.cast<String>() ?? <String>[];
+      final rows = Map<String, Object?>.from((data['rows'] as Map?) ?? {})
+        ..[clean] = entry.toJson();
+      tx.set(_watchlistDoc, {
+        'tickers': _putBack(current, clean, at),
+        'rows': rows,
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    });
+  }
+
+  @override
   Future<void> cacheRows(List<WatchlistEntry> rows) async {
     if (rows.isEmpty) return;
     await _watchlistDoc.set({
@@ -290,6 +348,17 @@ class FirestoreUserDataStore implements UserDataStore {
   }
 
   @override
+  Future<Map<String, Object?>?> rawSave(String id) async {
+    final snap = await _saves.doc(id).get();
+    final data = snap.data();
+    return data == null ? null : Map<String, Object?>.from(data);
+  }
+
+  @override
+  Future<void> restoreSave(String id, Map<String, Object?> raw) =>
+      _saves.doc(id).set(raw);
+
+  @override
   Future<LoadedSave> openSave(String id) async {
     final snap = await _saves.doc(id).get();
     final data = snap.data() ?? const {};
@@ -326,6 +395,22 @@ class FakeUserDataStore implements UserDataStore {
 
   /// Every call, in order, so a test can prove what the screen asked for.
   final List<String> calls = [];
+
+  /// How long a write takes to come back.
+  ///
+  /// Zero is convenient and dishonest. A real write goes to Firestore and
+  /// back, and the stream it feeds delivers the NEW list - repainting the
+  /// screen, and disposing the row that was removed - long before the
+  /// write's own future completes. With no delay the two land in the same
+  /// microtask and a removed row's BuildContext is still mounted
+  /// afterwards, so a screen that looked something up through it AFTER
+  /// the write passed every test and did nothing in the app. Set this to
+  /// model the gap.
+  Duration writeDelay = Duration.zero;
+
+  Future<void> _settle() => writeDelay == Duration.zero
+      ? Future.value()
+      : Future.delayed(writeDelay);
 
   void _emit() {
     _watchlistChanges.add(
@@ -364,6 +449,20 @@ class FakeUserDataStore implements UserDataStore {
     calls.add('removeTicker:$ticker');
     _tickers.remove(ticker.trim().toUpperCase());
     _rows.remove(ticker.trim().toUpperCase());
+    _emit();
+    await _settle();
+  }
+
+  @override
+  Future<void> restoreTicker(WatchlistEntry entry, {int? at}) async {
+    calls.add('restoreTicker:${entry.ticker}');
+    final clean = entry.ticker.trim().toUpperCase();
+    if (clean.isEmpty) return;
+    final put = _putBack(_tickers, clean, at);
+    _tickers
+      ..clear()
+      ..addAll(put);
+    _rows[clean] = entry;
     _emit();
   }
 
@@ -450,6 +549,21 @@ class FakeUserDataStore implements UserDataStore {
   Future<void> deleteSave(String id) async {
     calls.add('deleteSave:$id');
     _saves.remove(id);
+    _emit();
+    await _settle();
+  }
+
+  @override
+  Future<Map<String, Object?>?> rawSave(String id) async {
+    calls.add('rawSave:$id');
+    final doc = _saves[id];
+    return doc == null ? null : Map<String, Object?>.from(doc);
+  }
+
+  @override
+  Future<void> restoreSave(String id, Map<String, Object?> raw) async {
+    calls.add('restoreSave:$id');
+    _saves[id] = Map<String, Object?>.from(raw);
     _emit();
   }
 

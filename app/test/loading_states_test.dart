@@ -57,6 +57,12 @@ class DeniedStore implements UserDataStore {
   @override
   Future<void> removeTicker(String ticker) async {}
   @override
+  Future<void> restoreTicker(WatchlistEntry entry, {int? at}) async {}
+  @override
+  Future<Map<String, Object?>?> rawSave(String id) async => null;
+  @override
+  Future<void> restoreSave(String id, Map<String, Object?> raw) async {}
+  @override
   Future<void> cacheRows(List<WatchlistEntry> rows) async {}
   @override
   Future<String> putSave({
