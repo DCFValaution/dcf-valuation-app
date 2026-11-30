@@ -756,12 +756,50 @@ Then open `http://localhost:8080` in a browser and check, in order:
    still worked, which is what made it look like a display quirk rather
    than the whole tab being wrong.
 
-Steps 5, 6 and 11 need a real Google account, so they cannot be
-scripted here and cannot be done by an agent - signing in means handling
-a password. They are the owner's to run. Steps 7 to 10 need no account and
-can be driven by anyone, including an agent.
+12. **Signed in, remove something and take it back.** Removing is one
+   gesture now, with an undo bar instead of a confirmation, so the undo
+   has to be real and has to be reachable.
 
-Only then deploy the web build. Do the same eleven on the live site
+   On **Watchlist**: remove a company that is NOT the last in the list,
+   with the x. An undo bar appears **above the navigation bar**, not
+   over it - if it covers the tabs, a reader cannot leave the screen for
+   six seconds. Press Undo. The company comes back **in the position it
+   left**, with **the same figure and price** beside it, not a row
+   reading "Not valued yet". Then remove the LAST company in the list
+   and check the bar appears for that one too: that is the case where
+   the row's context is destroyed rather than recycled, and where the
+   bar silently did not appear in the first build of this.
+
+   On **Saved**: delete a save through the "..." menu. No dialog - it
+   goes at once, with an undo bar. Press Undo. If that save carried a
+   **"Saved under an older model" badge, the badge is still on it**. A
+   save restored through the normal write path would be stamped with
+   today's schema version and come back looking accepted, which is the
+   one thing an undo must never do.
+
+   Both lists also swipe right-to-left on a touch screen, with the same
+   bar.
+
+13. **The Watchlist status line settles.** The line above the rows reads
+   "Refreshing..." while today's figures are being fetched and then
+   becomes **"Updated <date>"**. It does not vanish - a figure without
+   its date is a claim about now that nobody checked - and it must not
+   still say "Refreshing..." once the rows are showing today's numbers.
+   On a cold instance this can take up to twenty seconds, which is the
+   wake, not a hang. "Could not refresh just now. Showing what you last
+   saw." is the honest failure and is not a gate failure; a line stuck
+   on "Refreshing..." with figures beside it is.
+
+   Expect it to say "Refreshing..." again for a moment after an undo:
+   putting a company back changes the set of tickers, so the screen asks
+   for its figures again. That is correct.
+
+Steps 5, 6, 11 and 12 need a real Google account, so they cannot be
+scripted here and cannot be done by an agent - signing in means handling
+a password. They are the owner's to run. Steps 7 to 10 and 13 need no
+account and can be driven by anyone, including an agent.
+
+Only then deploy the web build. Do the same thirteen on the live site
 afterwards, because the live origin is not `localhost` and only the live
 origin proves the live allow-list.
 
