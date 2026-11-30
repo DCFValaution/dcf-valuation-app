@@ -794,10 +794,13 @@ Then open `http://localhost:8080` in a browser and check, in order:
    putting a company back changes the set of tickers, so the screen asks
    for its figures again. That is correct.
 
-Steps 5, 6, 11 and 12 need a real Google account, so they cannot be
+Steps 5, 6, 11, 12 and 13 need a real Google account, so they cannot be
 scripted here and cannot be done by an agent - signing in means handling
-a password. They are the owner's to run. Steps 7 to 10 and 13 need no
-account and can be driven by anyone, including an agent.
+a password. They are the owner's to run. Step 13 is on the list because
+the Watchlist has no rows for a signed-out reader at all: it shows the
+"sign in to keep your work" placeholder, so there is no status line to
+watch. Steps 7 to 10 need no account and can be driven by anyone,
+including an agent.
 
 Only then deploy the web build. Do the same thirteen on the live site
 afterwards, because the live origin is not `localhost` and only the live
