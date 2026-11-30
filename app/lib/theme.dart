@@ -498,6 +498,19 @@ ThemeData _build({
       contentTextStyle: text.bodySmall?.copyWith(
         color: isDark ? textPrimary : Colors.white,
       ),
+      // NOT the Material default, which is `inversePrimary` and is the
+      // reason the Undo on an undo bar was almost unreadable.
+      //
+      // The bar is dark in BOTH themes - #1B2231 in light, surfaceMuted
+      // in dark - so a colour derived from the scheme's own primary is
+      // dark-on-dark in dark mode and barely better in light. Measured
+      // against the bar: inversePrimary gives 2.79:1 in light and 2.83:1
+      // in dark, below AA's 4.5 and below even the 3.0 allowed for large
+      // text. The light accent gives 6.87:1 and 6.97:1.
+      //
+      // The same colour in both themes, because the bar is the same
+      // darkness in both. That is not an oversight.
+      actionTextColor: _accentDark,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.control),
       ),
