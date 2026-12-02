@@ -77,6 +77,27 @@ from market_data import (CompanyFinancials, fetch_risk_free_rate, num,
 
 # --- Global defaults ------------------------------------------------------
 DEFAULT_WACC = 0.085             # only used when WACC derivation fails
+
+# The least equity a real listed company can be financed by, at market
+# value, before the figure is better explained by a missing market cap
+# than by leverage.
+#
+# THIS IS A DATA GUARD, NOT A VIEW ABOUT LEVERAGE.
+#
+# Production served valuations for several days with `equity_value` of
+# exactly zero: the market cap was absent from the profile feed and the
+# price-times-shares fallback was absent with it. Nothing refused. The
+# weights came out 0% equity and 100% debt, so WACC collapsed to the
+# after-tax cost of debt - 2.94% for Apple against a cost of equity of
+# 9.66% - and every figure built on it was inflated accordingly.
+# Microsoft came out at $1,134 against a $475 price.
+#
+# One per cent is deliberately far below anything a real balance sheet
+# reaches. The most levered listed companies sit nearer 10%, and a
+# company genuinely at 1% would be in distress loud enough for the other
+# guards. The point is to catch an absent number, not to judge a
+# borrower.
+MIN_EQUITY_WEIGHT = 0.01
 # NOT long-run nominal GDP growth, whatever this comment used to say - the
 # Fed's own longer-run projections put that at about 4.0% (see
 # LONG_RUN_NOMINAL_GROWTH below). This is a conservative stand-in growth
@@ -964,6 +985,24 @@ def _derive_wacc(fin: CompanyFinancials, tax_rate: float,
 
     if capital <= 0:
         return None, "market value of equity and debt could not be established", components
+
+    # NO EQUITY VALUE MEANS NO WEIGHTS, NOT A DEBT-ONLY WACC.
+    #
+    # The test above only caught equity and debt BOTH being absent. With
+    # debt alone the sum stayed positive, the weights came out 0% equity
+    # against 100% debt, and WACC silently became the after-tax cost of
+    # debt - a third of the right rate, with the cost of equity computed
+    # and then discarded. See MIN_EQUITY_WEIGHT.
+    #
+    # `assess_suitability` refuses this outright, which is the behaviour a
+    # reader meets. This is here as well because the speculative and
+    # hypothetical paths derive assumptions without going through it, and
+    # a rate this wrong should not survive anywhere.
+    if equity_value <= 0 or equity_value / capital < MIN_EQUITY_WEIGHT:
+        return (None,
+                "market value of equity could not be established, so the "
+                "capital structure weights are unknown",
+                components)
 
     weight_equity = equity_value / capital
     weight_debt = debt_value / capital

@@ -1,0 +1,147 @@
+"""No market cap, no discount rate, no figure.
+
+THE BUG THIS EXISTS FOR
+-----------------------
+Production served inflated valuations for several days and nothing said
+so. The profile feed stopped carrying `marketCap`, the price-times-shares
+fallback did not fire either, and `capital_values` returned equity of
+exactly zero. The only check was `capital <= 0`, and debt alone kept the
+sum positive - so the weights came out 0% equity against 100% debt, and
+WACC became the after-tax cost of debt with the cost of equity computed
+and then thrown away.
+
+Measured on production, 2 December 2026:
+
+    AAPL   cost of equity  9.66%   WACC 2.94%   $235.50 vs $351 price
+    AMZN                  10.92%   WACC 3.32%    $78.11 vs $262
+    TSLA                  11.70%   WACC 4.07%    $30.70 vs $424
+    MSFT                   9.67%   WACC 4.49%   $1,134   vs $475
+
+Microsoft at $1,134 against a $475 price is the one that should have
+been impossible to miss. Every per-share figure was discounted at about
+a third of the right rate.
+
+WHY REFUSE RATHER THAN FALL BACK
+--------------------------------
+There is a DEFAULT_WACC, and 8.5% would have been far closer than 2.94%.
+But a discount rate invented for a company whose market data is missing
+is a figure nobody can check, offered at the exact moment the inputs are
+known to be unreliable. Refusing says something true and stops; a wrong
+number says something false and persists.
+"""
+
+import pytest
+
+import analysis as An
+import assumptions as Asm
+from assumptions import MIN_EQUITY_WEIGHT
+from test_warning_tiers import _fin
+
+
+MESSAGE = ("Market data for this company isn't available right now, so the "
+           "discount rate can't be worked out. Try again later.")
+
+
+def _valued(monkeypatch, *, market_cap, debt=1_000e6, price=0.0,
+            shares=1_000e6):
+    """Market cap absent, and the price-times-shares fallback absent with
+    it - which is production's shape, not a contrived one. The crumb-free
+    profile carries a price from the chart endpoint, but
+    `capital_values` reads `profile["price"]`, which that path does not
+    populate."""
+    fin = _fin()
+    fin.profile["marketCap"] = market_cap
+    fin.profile["price"] = price
+    for row in fin.balance:
+        row["longTermDebt"] = debt
+        row["shortTermDebt"] = 0.0
+    for row in fin.income:
+        row["weightedAverageShsOutDil"] = shares
+    monkeypatch.setattr(Asm, "fetch_risk_free_rate",
+                        lambda tenor="year10": (0.0507, "pinned"))
+    monkeypatch.setattr(An, "fetch_financials", lambda t, **k: fin)
+    return An.value_company("TEST")
+
+
+class TestItRefuses:
+    def test_when_the_market_cap_is_absent(self, monkeypatch):
+        r = _valued(monkeypatch, market_cap=0)
+        assert not r.suitable
+        assert "market_data_unavailable" in r.suitability.codes
+        assert MESSAGE in r.suitability.reasons
+
+    def test_when_there_is_no_debt_either(self, monkeypatch):
+        """A debt-free company with no market cap has no capital structure
+        at all. The implausible-weight test cannot see it - there is
+        nothing to take a share of - so the absent equity value has to be
+        caught on its own terms."""
+        r = _valued(monkeypatch, market_cap=0, debt=0.0)
+        assert not r.suitable
+        assert "market_data_unavailable" in r.suitability.codes
+
+    def test_when_the_market_cap_is_negative(self, monkeypatch):
+        r = _valued(monkeypatch, market_cap=-1.0)
+        assert "market_data_unavailable" in r.suitability.codes
+
+    def test_when_the_equity_weight_is_implausibly_small(self, monkeypatch):
+        """Not a view about leverage. A listed company financed 0.1% by
+        equity at market value is a missing number, not a borrower."""
+        r = _valued(monkeypatch, market_cap=1e6, debt=10_000e6)
+        assert "market_data_unavailable" in r.suitability.codes
+
+    def test_the_message_says_what_to_do(self, monkeypatch):
+        r = _valued(monkeypatch, market_cap=0)
+        reason = next(x for x in r.suitability.reasons if "available" in x)
+        assert "Try again later" in reason
+        # Not the model's vocabulary, and no blame on the company: this is
+        # our feed, and it is temporary.
+        for word in ("WACC", "capital structure", "equity weight",
+                     "loss", "unsuitable"):
+            assert word not in reason
+
+    def test_no_figure_is_produced_at_all(self, monkeypatch):
+        r = _valued(monkeypatch, market_cap=0)
+        assert r.result is None, (
+            "a refusal must not carry a number computed on the inputs "
+            "that caused it")
+
+
+class TestItDoesNotOverreach:
+    def test_a_normal_company_is_untouched(self, monkeypatch):
+        r = _valued(monkeypatch, market_cap=1_000_000e6, debt=1_000e6)
+        assert "market_data_unavailable" not in r.suitability.codes
+
+    def test_a_heavily_borrowed_company_is_still_valued(self, monkeypatch):
+        """Ten per cent equity at market value is real and not rare. The
+        floor sits far below it on purpose."""
+        r = _valued(monkeypatch, market_cap=1_000e6, debt=9_000e6)
+        assert "market_data_unavailable" not in r.suitability.codes
+
+    def test_the_floor_is_far_below_any_real_balance_sheet(self):
+        assert MIN_EQUITY_WEIGHT == pytest.approx(0.01)
+
+
+class TestTheRateItself:
+    """The refusal is what a reader meets. This is the second line, for
+    the speculative and hypothetical paths, which derive assumptions
+    without going through `assess_suitability`."""
+
+    def test_wacc_derivation_refuses_rather_than_weighting_debt_alone(
+            self, monkeypatch):
+        monkeypatch.setattr(Asm, "fetch_risk_free_rate",
+                            lambda tenor="year10": (0.0507, "pinned"))
+        fin = _fin()
+        fin.profile["marketCap"] = 0
+        fin.profile["price"] = 0.0
+        for row in fin.balance:
+            row["longTermDebt"] = 1_000e6
+            row["shortTermDebt"] = 0.0
+
+        wacc, detail, components = Asm._derive_wacc(fin, 0.21, lambda *a, **k: a[1])
+        assert wacc is None, (
+            "it used to return the after-tax cost of debt, with the cost "
+            "of equity computed and discarded")
+        assert "equity" in detail
+        # The pieces are still reported, so a diagnostic can show what was
+        # known at the point it gave up.
+        assert components["cost_of_equity"] > 0

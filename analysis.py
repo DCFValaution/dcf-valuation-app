@@ -23,7 +23,9 @@ from statistics import median
 # answer: Meta's whole figure turns on 23 of them.
 CAPEX_FADE_DISCLOSE = 0.10
 
-from assumptions import (DAMODARAN_ERP_AS_OF, DAMODARAN_IMPLIED_ERP,
+from assumptions import (
+    capital_values,
+    MIN_EQUITY_WEIGHT,DAMODARAN_ERP_AS_OF, DAMODARAN_IMPLIED_ERP,
                          LONG_RUN_GROWTH_AS_OF, LONG_RUN_NOMINAL_GROWTH,
                          MARGIN_TREND_DISCLOSE,
                          DerivedAssumptions, derive_assumptions,
@@ -1047,6 +1049,38 @@ def assess_suitability(fin: CompanyFinancials, derived: DerivedAssumptions,
             f"Only {_count(fin.years_available, 'year')} of financial history "
             f"{'is' if fin.years_available == 1 else 'are'} available. At least "
             f"{MIN_HISTORY_YEARS} are needed to see a trend."
+        )
+
+    # --- Blocking: the market data needed for a discount rate is absent ----
+    #
+    # FIRST, because everything after it is arithmetic on a discount rate.
+    #
+    # This shipped broken and ran in production for days. The profile feed
+    # stopped carrying `marketCap`, the price-times-shares fallback did not
+    # fire either, and `capital_values` returned equity of exactly zero.
+    # Nothing checked. The weights came out 0% equity against 100% debt, so
+    # WACC became the after-tax cost of debt alone - 2.94% for Apple, whose
+    # cost of equity was 9.66% - and the model discounted ten years of cash
+    # flow at a third of the right rate. Microsoft came out at $1,134
+    # against a $475 price. No warning was raised, because none existed:
+    # the only test was `capital <= 0`, and debt alone kept the sum
+    # positive.
+    #
+    # A refusal rather than a fallback, deliberately. There is a default
+    # WACC and it would have been far closer than 2.94%, but a discount
+    # rate invented for a company whose market data is missing is a figure
+    # nobody can check, offered at exactly the moment the inputs are known
+    # to be unreliable. Saying so and stopping is the honest move, and it
+    # is temporary in a way a wrong number is not.
+    equity_value, debt_value = capital_values(fin)
+    capital = equity_value + debt_value
+    if equity_value <= 0 or (
+            debt_value > 0 and capital > 0
+            and equity_value / capital < MIN_EQUITY_WEIGHT):
+        codes.append("market_data_unavailable")
+        reasons.append(
+            "Market data for this company isn't available right now, so the "
+            "discount rate can't be worked out. Try again later."
         )
 
     # --- Blocking: no revenue ---------------------------------------------

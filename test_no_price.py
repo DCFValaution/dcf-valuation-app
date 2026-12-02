@@ -114,14 +114,42 @@ class TestTheWarning:
         assert "unaffected" in got.headline or "unaffected" in str(got)
 
     def test_it_reaches_a_real_valuation(self, monkeypatch):
-        """End to end, not just the warning builder."""
+        """End to end, not just the warning builder.
+
+        A MISSING PRICE IS NOT A MISSING MARKET CAP, and this test used to
+        conflate them. The fixture zeroed both, so what it actually proved
+        was that a company with NO equity value still reached a figure -
+        and that figure was discounted at the after-tax cost of debt,
+        because the weights had collapsed to 0% equity. It was asserting
+        the bug. See MIN_EQUITY_WEIGHT.
+
+        The feature it was meant to protect is real and is kept: no price
+        means no upside comparison, not no valuation. So the market cap is
+        supplied here, which is the case the feature is for.
+        """
         fin = _fin(price=None)
+        fin.profile["marketCap"] = 1_000_000e6
         monkeypatch.setattr(An, "fetch_financials", lambda t, **k: fin)
         report = An.value_company("TEST")
         assert report.suitable
         assert report.result.upside_downside is None
         kinds = {w.kind for w in report.suitability.warnings}
         assert "price_unavailable" in kinds
+
+    def test_no_price_AND_no_market_cap_is_refused(self, monkeypatch):
+        """The two arrive together from the same endpoint, so this is what
+        production actually meets when the quote call fails. Without an
+        equity value there is no capital structure, and without that there
+        is no discount rate worth quoting."""
+        fin = _fin(price=None)
+        assert fin.profile["marketCap"] == 0, "fixture sanity"
+        monkeypatch.setattr(An, "fetch_financials", lambda t, **k: fin)
+        report = An.value_company("TEST")
+
+        assert not report.suitable
+        assert "market_data_unavailable" in report.suitability.codes
+        assert any("isn't available right now" in r
+                   for r in report.suitability.reasons)
 
 
 # --- The crumb-free profile -----------------------------------------------
