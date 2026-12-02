@@ -2727,11 +2727,21 @@ class _TerminalValueBar extends StatelessWidget {
     final forecastPercent = (forecast * 100).round();
 
     return Semantics(
+      // SPOKEN IN THE SAME WORDS AS THE TEXT AROUND IT.
+      //
+      // This said "the terminal value is N per cent of enterprise value".
+      // Both terms name parts of a model rather than anything about the
+      // company, and this is the one surface where a reader cannot skim
+      // past them to the picture: it is what a screen reader says instead
+      // of the bar. The sighted reader stopped being shown that
+      // vocabulary when the refusal and the caveat above were rewritten;
+      // this is the same sentence for everybody else.
       label: forecast <= 0
-          ? 'The forecast years contribute nothing; the terminal value is '
-                '$terminalPercent per cent of enterprise value.'
-          : 'The forecast years are $forecastPercent per cent of enterprise '
-                'value and the terminal value $terminalPercent per cent.',
+          ? 'The forecast years are worth less than nothing, so everything '
+                'beyond them comes to more than the whole company is worth.'
+          : 'The forecast years are $forecastPercent per cent of what the '
+                'company is worth, and everything beyond them '
+                '$terminalPercent per cent.',
       child: ClipRRect(
         borderRadius: BorderRadius.circular(_height / 2),
         child: SizedBox(
