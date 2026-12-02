@@ -298,3 +298,72 @@ class TestGrowthCannotMeetTheDiscountRate:
         assert r.pv_terminal_value > 0, (
             "a negative denominator produces a confident negative terminal "
             "value, which is the failure this guard exists for")
+
+
+# --- Saying which source the rate came from ---------------------------
+
+class TestTheFallbackSaysSo:
+    """For three days every valuation used the aggregator's index quote
+    instead of Treasury's own curve, because the curve's URL had 404ed
+    since they rebuilt the page. The two agreed to six basis points, so
+    no figure was wrong - which is exactly why nobody noticed."""
+
+    class _Prov:
+        def __init__(self, value, source, detail):
+            self.value = value
+            self.source = source
+            self.detail = detail
+
+    def test_the_treasury_curve_says_nothing(self):
+        from analysis import secondary_rate_source_warning
+        from public_data import TREASURY_PAR_ATTRIBUTION
+
+        prov = self._Prov(0.0506, "derived",
+                          f"US Treasury 10-year par yield as of 2026-12-01 "
+                          f"({TREASURY_PAR_ATTRIBUTION})")
+        assert secondary_rate_source_warning({"risk_free_rate": prov}) is None
+
+    def test_the_backup_quote_is_named_with_its_date(self):
+        from analysis import secondary_rate_source_warning
+
+        prov = self._Prov(0.05054, "derived",
+                          "US Treasury 10-year (^TNX) as of 2026-12-01")
+        w = secondary_rate_source_warning({"risk_free_rate": prov})
+
+        assert w is not None, "this is the fallback that ran silently"
+        assert "^TNX" in str(w)
+        assert "2026-12-01" in str(w)
+        assert "5.05%" in str(w)
+
+    def test_it_qualifies_the_input_without_doubting_the_answer(self):
+        """INFO, not a caution. The two sources normally agree; the reader
+        needs to be able to tell, not to worry."""
+        from analysis import SEVERITY_INFO, secondary_rate_source_warning
+
+        prov = self._Prov(0.05054, "derived",
+                          "US Treasury 10-year (^TNX) as of 2026-12-01")
+        w = secondary_rate_source_warning({"risk_free_rate": prov})
+        assert w.severity == SEVERITY_INFO
+        assert "not that the figure is wrong" in str(w)
+
+    def test_the_stored_rate_keeps_its_louder_warning(self):
+        """A stored rate goes out of date on its own and already has a
+        tier of its own. This must not quietly replace it."""
+        from analysis import secondary_rate_source_warning
+
+        prov = self._Prov(0.0484, "default", "stored rate")
+        assert secondary_rate_source_warning({"risk_free_rate": prov}) is None
+
+    def test_it_reaches_a_real_valuation(self, pinned):
+        """Not just the builder: the note has to arrive on the report."""
+        import assumptions as A3
+
+        fin = production_shape()
+        pinned.setattr(A3, "fetch_risk_free_rate",
+                       lambda tenor="year10": (
+                           0.05054, "US Treasury 10-year (^TNX) as of 2026-12-01"))
+        pinned.setattr(An, "fetch_financials", lambda t, **k: fin)
+        report = An.value_company("TEST")
+
+        kinds = {getattr(w, "kind", "") for w in report.suitability.warnings}
+        assert "risk_free_secondary_source" in kinds, sorted(kinds)

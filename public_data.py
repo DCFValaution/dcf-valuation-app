@@ -197,6 +197,17 @@ TREASURY_COLUMNS = {
 SANE_YIELD = (0.0, 0.25)
 
 
+# How the primary source signs its work, so a caller can tell the curve
+# from the fallback without reading prose. Same pattern as
+# ECB_ATTRIBUTION below.
+#
+# The distinction is not cosmetic. Both sources are live, and on the day
+# the primary one broke they agreed to within six basis points - so a
+# reader could have the figure either way. What they could not have, for
+# three days, was any idea which one they were looking at.
+TREASURY_PAR_ATTRIBUTION = "Daily Treasury Par Yield Curve Rates"
+
+
 def _parse_treasury(body: str, column: str) -> tuple[float, str] | None:
     """The newest non-blank value of *column*, as (percent, iso date)."""
     rows = list(csv.DictReader(io.StringIO(body)))
@@ -259,7 +270,7 @@ def treasury_par_yield(tenor: str, *, today: date | None = None
                         "band; refusing it", tenor, percent)
             return None
         return rate, (f"US Treasury {label} par yield as of {as_of} "
-                      f"(Daily Treasury Par Yield Curve Rates)")
+                      f"({TREASURY_PAR_ATTRIBUTION})")
     return None
 
 

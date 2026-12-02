@@ -31,6 +31,7 @@ from assumptions import (
                          DerivedAssumptions, derive_assumptions,
                          erp_age_days, erp_is_stale, risk_free_as_of_text,
                          risk_free_is_stale, sep_age_days, sep_is_stale)
+from public_data import TREASURY_PAR_ATTRIBUTION
 from roic import CapitalReturns, compute as roic_diagnostic
 from plain_language import (clamp_warning, dividend_growth_default_warning,
                             growth_below_terminal_warning, signed_pct,
@@ -477,6 +478,10 @@ def input_source_warnings(derived, *, dcf: bool,
         prov = store.get(name)
         return prov if prov is not None and prov.source == "default" else None
 
+    secondary = secondary_rate_source_warning(store)
+    if secondary is not None:
+        out.append(secondary)
+
     stored_rate = stored_rate_warning(store)
     if stored_rate is not None:
         out.append(stored_rate)
@@ -746,6 +751,47 @@ def input_source_warnings(derived, *, dcf: bool,
                       "been refreshed. It is what set the ceiling here.")))
 
     return out
+
+
+def secondary_rate_source_warning(inputs: dict) -> "Warning | None":
+    """A note when the rate is live but not from the source we prefer.
+
+    THE SILENT FALLBACK.
+
+    Treasury's own curve is the primary source and the aggregator's index
+    quote is the fallback. For three days in December 2026 the primary one
+    returned 404 for every year - they had rebuilt the page around a
+    JavaScript download widget and the old path was dead - and every
+    valuation quietly used the fallback instead. `_get` logged a warning
+    nobody reads and returned None, and nothing on the screen said which
+    source the number came from.
+
+    The two agreed to six basis points that day, so no figure was wrong.
+    That is precisely why it went unnoticed, and why this is INFO rather
+    than a caution: it qualifies an input without casting doubt on the
+    answer. The point is that a reader can tell, not that they should
+    worry.
+
+    Returns None in the ordinary case, where the curve answered.
+    """
+    prov = (inputs or {}).get("risk_free_rate")
+    if prov is None or getattr(prov, "source", "") == "default":
+        # The stored-rate case is louder and has its own warning.
+        return None
+    detail = str(getattr(prov, "detail", "") or "")
+    if TREASURY_PAR_ATTRIBUTION in detail:
+        return None
+
+    return Warning(
+        f"The interest rate underneath this valuation, {prov.value:.2%}, "
+        f"came from a secondary source rather than the US Treasury's own "
+        f"published curve: {detail}. The two normally agree closely; this "
+        f"says which one produced the figure, not that the figure is "
+        f"wrong.",
+        severity=SEVERITY_INFO, kind="risk_free_secondary_source",
+        detail={"risk_free_rate": prov.value, "source": detail},
+        headline=(f"The {prov.value:.2%} interest rate came from a backup "
+                  f"source, not the Treasury curve."))
 
 
 def stored_rate_warning(inputs: dict) -> "Warning | None":
