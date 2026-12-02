@@ -109,6 +109,15 @@ MIN_EQUITY_WEIGHT = 0.01
 # they share a number only by history. Changing it moves all five.
 DEFAULT_TERMINAL_GROWTH = 0.025
 DEFAULT_PROJECTION_YEARS = 10
+# The longest forecast on offer. Twenty is where the backend already
+# stopped; what changes is that ten is now the FLOOR rather than the only
+# value.
+MAX_PROJECTION_YEARS = 20
+
+# Assumptions measured in years rather than as a rate, so a range error
+# about them reads as a count.
+_COUNTED_IN_YEARS = frozenset({"projection_years", "years_to_profitability",
+                               "margin_convergence_year"})
 
 # How far below the discount rate the derived terminal growth is held.
 #
@@ -1180,13 +1189,24 @@ def derive_assumptions(fin: CompanyFinancials,
             # that is about to go negative. A caller that asks for that has
             # asked for a number no one should act on, so it is refused
             # rather than served.
+            # Years are not a percentage. Every ranged assumption was a
+            # rate until the forecast horizon became adjustable, and the
+            # message formatted them all as one: asking for a five-year
+            # forecast was refused with "must be at least 1000.0000%; got
+            # 500.0000%", which tells a caller nothing about what to send
+            # instead.
+            def _as_text(number: float) -> str:
+                return (f"{int(round(number))}" if name in _COUNTED_IN_YEARS
+                        else f"{number:.4%}")
+
             if low is not None and supplied < low - _RANGE_TOLERANCE:
                 raise ValueError(
-                    f"{name} must be at least {low:.4%}; got {supplied:.4%}")
+                    f"{name} must be at least {_as_text(low)}; "
+                    f"got {_as_text(supplied)}")
             if high is not None and supplied > high + _RANGE_TOLERANCE:
                 raise ValueError(
-                    f"{name} must be at most {high:.4%} for this company; "
-                    f"got {supplied:.4%}")
+                    f"{name} must be at most {_as_text(high)} for this "
+                    f"company; got {_as_text(supplied)}")
             store[name] = Provenance(
                 name, supplied, "override",
                 f"supplied by caller (would have been {value:.4g} from {source})",
@@ -1668,10 +1688,25 @@ def derive_assumptions(fin: CompanyFinancials,
     # was five or ten depending on growth, which made the SHAPE of the model
     # depend on the figure being modelled; and a shorter forecast only moves
     # value into the perpetuity, which is the part nobody can check.
+    # LENGTHEN ONLY, and the comment above is the reason.
+    #
+    # A shorter forecast moves value into the perpetuity, which is the one
+    # part of the model nobody can check - and it is the direction someone
+    # reaches for when they do not like a refusal. Amazon measured $54.99
+    # at five years against $35.38 at ten, and nothing about shortening
+    # the forecast makes the larger figure more true.
+    #
+    # Lengthening does the opposite: more of the answer comes from years
+    # that are forecast rather than assumed. Apple runs $190.25 at ten
+    # years to $224.84 at twenty, with the terminal share falling from
+    # 54.8% to 32.8%. That is a reader taking on more of the model, not
+    # less, so it is offered.
     projection_years = record(
         "projection_years", DEFAULT_PROJECTION_YEARS, "default",
-        f"{DEFAULT_PROJECTION_YEARS} years, for every company: a shorter "
-        f"forecast only moves value into the perpetuity")
+        f"{DEFAULT_PROJECTION_YEARS} years by default: a shorter forecast "
+        f"only moves value into the perpetuity, so it can be lengthened to "
+        f"{MAX_PROJECTION_YEARS} but not shortened",
+        allowed_min=DEFAULT_PROJECTION_YEARS, allowed_max=MAX_PROJECTION_YEARS)
 
     # Years two to five hold the measured trend rather than the latest year,
     # which may be a single good or bad twelve months. Derived first,

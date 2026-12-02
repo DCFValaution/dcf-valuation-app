@@ -36,6 +36,7 @@ import math
 from dataclasses import dataclass, field
 
 from assumptions import (CLAMP_REVENUE_GROWTH, DEFAULT_PROJECTION_YEARS,
+                         MAX_PROJECTION_YEARS,
                          DEFAULT_TERMINAL_GROWTH, FALLBACK_TAX_RATE, Provenance,
                          _clamp, derive_assumptions)
 from dcf import BaseYearData
@@ -62,7 +63,9 @@ SPECULATIVE_ASSUMPTION_NAMES = (
 # Inputs to the DCF's own discount-rate build-up, passed through to it.
 DISCOUNT_INPUT_NAMES = ("risk_free_rate", "equity_risk_premium", "beta", "cost_of_debt")
 
-_WHOLE_NUMBER_BOUNDS = {"years_to_profitability": (1, 15), "projection_years": (1, 20)}
+_WHOLE_NUMBER_BOUNDS = {"years_to_profitability": (1, 15),
+                        "projection_years": (DEFAULT_PROJECTION_YEARS,
+                                             MAX_PROJECTION_YEARS)}
 
 
 @dataclass
@@ -278,9 +281,18 @@ def derive_speculative_assumptions(fin: CompanyFinancials, base: BaseYearData,
 
     terminal = record("terminal_growth", DEFAULT_TERMINAL_GROWTH, "default",
                       "conservative long-run default; adjustable")
+    # Same rule as the standard path, and it matters more here than it
+    # looks. For a company whose burn dominates, lengthening this barely
+    # moves the figure - Rivian ran 1.9% across the whole range. For one
+    # that reaches profitability quickly it moves it enormously: Snowflake
+    # ran $40.09 at five years to $98.98 at twenty, NIO $7.04 to $11.92.
     projection = record("projection_years", DEFAULT_PROJECTION_YEARS, "default",
-                        "years of mature-company forecast after profitability, before "
-                        "the terminal value")
+                        f"{DEFAULT_PROJECTION_YEARS} years of mature-company "
+                        "forecast after profitability, before the terminal "
+                        f"value; can be lengthened to {MAX_PROJECTION_YEARS} "
+                        "but not shortened",
+                        allowed_min=DEFAULT_PROJECTION_YEARS,
+                        allowed_max=MAX_PROJECTION_YEARS)
 
     return DerivedSpeculativeAssumptions(
         assumptions=SpeculativeAssumptions(

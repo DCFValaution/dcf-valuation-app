@@ -90,7 +90,13 @@ class SpeculativeAssumptions:
     tax_rate: float
     wacc: float
     terminal_growth: float
-    projection_years: int = 5           # the DCF's forecast after year N
+    # REQUIRED, and it used to default to 5 with a comment saying so.
+    #
+    # The derivation always records 10 (assumptions.DEFAULT_PROJECTION_YEARS),
+    # so the default was dead - but anyone reading the engine to find out
+    # how long the forecast runs after profitability got 5, and the answer
+    # is N + 10 years before the perpetuity.
+    projection_years: int
     # Depreciation once mature, as a share of revenue.
     #
     # None keeps the old rule, which is the right one when capex was DERIVED:

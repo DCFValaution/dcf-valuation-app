@@ -388,7 +388,12 @@ def test_excel_endpoints_appear_in_the_openapi_schema(client):
 # the PV sum spans exactly the columns that exist.
 # ---------------------------------------------------------------------------
 
-HORIZONS = [5, 6, 7, 8, 9, 10]
+# The lengths a reader can actually choose. The horizon is lengthen-only
+# now - ten years is the floor, because a shorter forecast only moves
+# value into the perpetuity - so a grid at five years is a grid nothing
+# can ask for. The point of these is that the sheet matches whatever
+# length it was given, which holds as well going up as it did going down.
+HORIZONS = [10, 12, 15, 18, 20]
 
 
 @pytest.fixture(params=HORIZONS)

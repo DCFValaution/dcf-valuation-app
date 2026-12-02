@@ -798,3 +798,40 @@ investment than the forecast charges, the forecast's cash flows are too high
 and the terminal's too low; the perpetuity dominates, which the serious
 warning at 100% of enterprise value reports, and above 150% the company is
 refused outright rather than valued.
+
+---
+
+## Terminal return on capital is not reachable on the speculative path
+
+**What it is.** The standard DCF derives a `terminal_roic` - roughly halfway
+from the return a company earns now to its cost of capital, capped at 25% -
+and the perpetuity reinvests `g / roic` of its cash flow accordingly. A
+company that earns more than its cost of capital therefore creates value by
+growing.
+
+The speculative path has no such lever. `terminal_roic` is not among the
+overrides it accepts (the list is beta, cost_of_debt, equity_risk_premium,
+mature_capex_pct, mature_da_pct, mature_nwc_pct, post_profitability_growth,
+projection_years, risk_free_rate, speculative_revenue_growth,
+target_operating_margin, tax_rate, terminal_growth, wacc and
+years_to_profitability), so the DCF that takes over after profitability runs
+at the default: return on capital equal to the discount rate, which says
+growth after profitability adds no value at all.
+
+**Why it is parked rather than fixed.** It errs conservative, and in the one
+direction that matters here. These are companies that do not yet earn a
+profit; assuming the one they eventually reach also compounds above its cost
+of capital, forever, is a second speculation stacked on the first. The
+current rule makes the figure depend on reaching the target margin and
+nothing more, which is the claim the screen actually makes.
+
+**What closing it would need.** Not a UI control. The asymmetry is in the
+engine - the after-profitability stage would have to derive a terminal return
+the way the standard path does, from a company that has no history of earning
+one. Exposing the existing default as a slider would offer a reader a lever
+over an assumption the model has no basis for, which is worse than not
+offering it.
+
+**What must stay true while it is parked.** The glossary says so plainly for
+speculative companies: growth after profitability adds no value in this
+model, because the return on capital is assumed to equal the cost of it.

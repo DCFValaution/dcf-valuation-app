@@ -23,14 +23,14 @@ from statistics import median
 # answer: Meta's whole figure turns on 23 of them.
 CAPEX_FADE_DISCLOSE = 0.10
 
-from assumptions import (
-    capital_values,
-    MIN_EQUITY_WEIGHT,DAMODARAN_ERP_AS_OF, DAMODARAN_IMPLIED_ERP,
-                         LONG_RUN_GROWTH_AS_OF, LONG_RUN_NOMINAL_GROWTH,
-                         MARGIN_TREND_DISCLOSE,
-                         DerivedAssumptions, derive_assumptions,
-                         erp_age_days, erp_is_stale, risk_free_as_of_text,
-                         risk_free_is_stale, sep_age_days, sep_is_stale)
+from assumptions import (DAMODARAN_ERP_AS_OF, DAMODARAN_IMPLIED_ERP,
+                         DEFAULT_PROJECTION_YEARS, LONG_RUN_GROWTH_AS_OF,
+                         LONG_RUN_NOMINAL_GROWTH, MARGIN_TREND_DISCLOSE,
+                         MAX_PROJECTION_YEARS, MIN_EQUITY_WEIGHT,
+                         DerivedAssumptions, capital_values,
+                         derive_assumptions, erp_age_days, erp_is_stale,
+                         risk_free_as_of_text, risk_free_is_stale,
+                         sep_age_days, sep_is_stale)
 from public_data import TREASURY_PAR_ATTRIBUTION
 from roic import CapitalReturns, compute as roic_diagnostic
 from plain_language import (clamp_warning, dividend_growth_default_warning,
@@ -753,6 +753,39 @@ def input_source_warnings(derived, *, dcf: bool,
     return out
 
 
+def horizon_warning(years: int, *, speculative: bool = False
+                    ) -> "Warning | None":
+    """Say so when the forecast is not the usual ten years.
+
+    AND SAY WHICH WAY IT MOVES THE FIGURE.
+
+    A note that only reports the setting leaves the reader to guess
+    whether they have just flattered the company or been hard on it.
+    Lengthening almost always raises the figure, because more years of
+    growth are counted before the long-run assumption takes over - Apple
+    runs $190.25 at ten years to $224.84 at twenty - so the note says
+    that rather than making the reader find out by moving it back.
+
+    None at the default, which is the overwhelming majority of
+    valuations: a note on every one of them would be noise, and noise is
+    how the notes that matter stop being read.
+    """
+    if years == DEFAULT_PROJECTION_YEARS:
+        return None
+
+    where = ("after profitability " if speculative else "")
+    return Warning(
+        f"This uses a {years}-year forecast {where}instead of the usual "
+        f"{DEFAULT_PROJECTION_YEARS}. A longer forecast usually raises the "
+        f"figure, because more years of growth are counted before the "
+        f"long-run assumption takes over.",
+        severity=SEVERITY_CAUTION, kind="horizon_lengthened",
+        detail={"projection_years": years,
+                "default_projection_years": DEFAULT_PROJECTION_YEARS},
+        headline=(f"A {years}-year forecast, not the usual "
+                  f"{DEFAULT_PROJECTION_YEARS}."))
+
+
 def secondary_rate_source_warning(inputs: dict) -> "Warning | None":
     """A note when the rate is live but not from the source we prefer.
 
@@ -1347,6 +1380,10 @@ def assess_suitability(fin: CompanyFinancials, derived: DerivedAssumptions,
                           f"({a.revenue_growth:.1%}) than the perpetuity "
                           f"after it ({a.terminal_growth:.1%}).")))
 
+    horizon = horizon_warning(a.projection_years)
+    if horizon is not None:
+        warnings.append(horizon)
+
     warnings.extend(input_source_warnings(
         derived, dcf=True, price_unavailable=base.current_price is None,
         price_is_last_known=bool(fin.profile.get("priceIsLastKnown")),
@@ -1547,6 +1584,10 @@ def assess_ddm_suitability(fin: CompanyFinancials, dividends: DividendRecord,
                            inputs: DDMInputs) -> Suitability:
     """Decide whether a dividend discount model applies to this company."""
     reasons: list[str] = []
+    # One per refusal, like the other two paths. This function had none,
+    # so a bank refused for having no dividend history reached a caller as
+    # prose with nothing to branch on.
+    codes: list[str] = []
     warnings: list[str] = []
     # Unstripped: the name appears mid-sentence here ("Berkshire Hathaway Inc.
     # has paid..."), unlike the honesty note, where it ends one.
@@ -1557,6 +1598,7 @@ def assess_ddm_suitability(fin: CompanyFinancials, dividends: DividendRecord,
 
     # --- Blocking: nothing to discount ---------------------------------------
     if not dividends.payments:
+        codes.append("no_dividends")
         reasons.append(
             f"{name} has paid no dividends in the last ten years. A dividend "
             "discount model values the stream of dividends, so without one there "
@@ -1565,6 +1607,7 @@ def assess_ddm_suitability(fin: CompanyFinancials, dividends: DividendRecord,
         )
     elif (len(dividends.regular) < MIN_REGULAR_DIVIDEND_PAYMENTS
           or dividends.current_dividend is None):
+        codes.append("too_few_dividends")
         reasons.append(
             f"{name} has only {len(dividends.regular)} regular dividend payment(s) "
             "on record, too few to establish a dividend rate that can be "
@@ -1572,6 +1615,7 @@ def assess_ddm_suitability(fin: CompanyFinancials, dividends: DividendRecord,
         )
     elif dividends.suspended:
         schedule = _SCHEDULES.get(dividends.payments_per_year, "usual")
+        codes.append("dividend_suspended")
         reasons.append(
             f"{name}'s last regular dividend was paid on "
             f"{dividends.last_regular_date.isoformat()}, "
@@ -1584,6 +1628,7 @@ def assess_ddm_suitability(fin: CompanyFinancials, dividends: DividendRecord,
     net_income = d.get("latest_net_income_common")
     payout = d.get("latest_payout_ratio")
     if net_income is not None and net_income <= 0:
+        codes.append("not_profitable")
         reasons.append(
             f"{name} reported a loss to shareholders of {_money(-net_income)} in its {fiscal_year} "
             f"financial year. A dividend paid while losing money is "
@@ -1591,6 +1636,7 @@ def assess_ddm_suitability(fin: CompanyFinancials, dividends: DividendRecord,
             "to continue, let alone to grow."
         )
     elif payout is not None and payout > MAX_PAYOUT_RATIO:
+        codes.append("payout_too_high")
         reasons.append(
             f"{name} paid out {payout:.0%} of its {fiscal_year} earnings as "
             "dividends. A dividend larger than earnings is funded from capital, "
@@ -1609,6 +1655,7 @@ def assess_ddm_suitability(fin: CompanyFinancials, dividends: DividendRecord,
 
     # --- Blocking: the perpetuity formula breaks down ------------------------
     if a.terminal_growth >= a.cost_of_equity:
+        codes.append("growth_exceeds_cost_of_equity")
         reasons.append(
             f"Terminal growth ({a.terminal_growth:.1%}) is not below the cost of "
             f"equity ({a.cost_of_equity:.1%}). The Gordon growth formula requires "
@@ -1711,7 +1758,8 @@ def assess_ddm_suitability(fin: CompanyFinancials, dividends: DividendRecord,
                 dividend_growth_default_warning(prov, name),
                 severity=SEVERITY_INFO, kind="defaulted"))
 
-    return Suitability(suitable=not reasons, reasons=reasons, warnings=warnings)
+    return Suitability(suitable=not reasons, reasons=reasons,
+                       warnings=warnings, codes=codes)
 
 
 def _ddm_honesty_note(report: DDMReport) -> str | None:
@@ -1879,6 +1927,13 @@ def assess_speculative_suitability(fin: CompanyFinancials,
     """Decide whether even a speculative path to profitability applies."""
     reasons: list[str] = []
     warnings: list[str] = []
+    # EVERY REFUSAL CARRIES ONE.
+    #
+    # This function had no codes at all, so every speculative refusal
+    # reached a caller as prose with an empty `codes` list - Lucid came
+    # back with two reasons and nothing to branch on. The standard path
+    # has had them since it was written; this one simply never grew them.
+    codes: list[str] = []
     name = fin.company_name
     a, inputs, d = derived.assumptions, derived.inputs, derived.diagnostics
     fiscal_year = d["fiscal_year"]
@@ -1886,17 +1941,20 @@ def assess_speculative_suitability(fin: CompanyFinancials,
 
     # --- Blocking: nothing real to project from ---------------------------------
     if fin.years_available < MIN_HISTORY_YEARS:
+        codes.append("short_history")
         reasons.append(
             f"Only {fin.years_available} year(s) of financial history are available, too few "
             f"to show which way {name} is heading. A path to profitability extends a "
             "trajectory, and there is none to extend.")
 
     if inputs.revenue <= 0:
+        codes.append("no_revenue")
         reasons.append(
             f"{name} reported no revenue in its {fiscal_year} financial year. A path to profitability grows "
             "revenue until it covers costs; with no revenue, both the revenue and the margins "
             "would have to be invented, which makes any figure fiction rather than speculation.")
     elif inputs.revenue < MIN_SPECULATIVE_REVENUE_MM:
+        codes.append("revenue_too_small")
         reasons.append(
             f"{name}'s revenue of {_money(inputs.revenue * 1e6)} in its {fiscal_year} financial year is too small to "
             "anchor a projection: nearly all of any figure would come from assumed growth "
@@ -1917,6 +1975,7 @@ def assess_speculative_suitability(fin: CompanyFinancials,
                 if flat else
                 f"revenue has fallen {abs(latest):.1%} in the latest year "
                 f"and {abs(cagr):.1%} a year over the period")
+            codes.append("revenue_not_growing")
             reasons.append(
                 f"{_possessive(name)} {movement}. This approach projects growth into "
                 "profitability; a shrinking company offers no growth to extend, and assuming "
@@ -1924,12 +1983,14 @@ def assess_speculative_suitability(fin: CompanyFinancials,
 
         gross = d["gross_margin"]
         if gross is not None and gross <= 0:
+            codes.append("negative_gross_margin")
             reasons.append(
                 f"{name}'s gross margin was {gross:.0%} in its {fiscal_year} financial year: it loses money on "
                 "what it sells before any operating costs. No path to operating profit can be "
                 "projected without first assuming the basic economics of the product are fixed.")
 
         if d["years_to_break_even"] > MAX_YEARS_TO_BREAK_EVEN:
+            codes.append("break_even_too_far")
             reasons.append(
                 f"{name}'s operating margin was {d['operating_margin']:.0%} in its {fiscal_year} financial year. "
                 f"Even improving by {pace} percentage points every year - a fast pace to "
@@ -1938,10 +1999,12 @@ def assess_speculative_suitability(fin: CompanyFinancials,
 
     # --- Blocking: assumptions under which the model has no meaning -------------
     if a.target_operating_margin <= 0:
+        codes.append("target_margin_not_a_profit")
         reasons.append(
             f"The target operating margin of {a.target_operating_margin:.1%} is not a profit. "
             "A path that ends in losses is not a path to profitability.")
     if a.terminal_growth >= a.wacc:
+        codes.append("terminal_growth_above_wacc")
         reasons.append(
             f"Terminal growth ({a.terminal_growth:.1%}) is not below the "
             f"discount rate ({a.wacc:.1%}). The perpetuity formula needs the "
@@ -1996,7 +2059,12 @@ def assess_speculative_suitability(fin: CompanyFinancials,
         if prov.source == "derived (clamped)":
             warnings.append(clamp_warning(prov, name))
 
-    return Suitability(suitable=not reasons, reasons=reasons, warnings=warnings)
+    horizon = horizon_warning(a.projection_years, speculative=True)
+    if horizon is not None:
+        warnings.append(horizon)
+
+    return Suitability(suitable=not reasons, reasons=reasons,
+                       warnings=warnings, codes=codes)
 
 
 def speculative_disclaimer(report: SpeculativeReport) -> str | None:
