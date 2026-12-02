@@ -2886,6 +2886,34 @@ def _resolve_shares(fin: CompanyFinancials,
     if found:
         return found
 
+    # THE TRAILING COUNT THE BASE YEAR IS ALREADY USING.
+    #
+    # `_ttm_base_year_from` reads `shares_diluted` off the trailing base
+    # before it ever calls this function, so on a trailing base year the
+    # per-share figure is divided by a count this resolver had never
+    # heard of. Production's annual statements carry no share count in ANY
+    # row, so the base year found one and every other reader of this
+    # function found nothing - which is how the equity value came out zero
+    # while the valuation itself had a perfectly good denominator.
+    #
+    # Deliberately AFTER the annual statements rather than before them. A
+    # valuation built on annual figures should be divided by the annual
+    # count; moving this above them would silently change the denominator
+    # for every company whose statements are complete.
+    ttm = getattr(fin, "ttm", None)
+    if ttm is not None:
+        for key, label in (
+            ("shares_diluted", "trailing diluted average shares"),
+            ("shares_ordinary", "latest quarterly ordinary shares "
+                                "outstanding (point-in-time, no weighted "
+                                "average)"),
+        ):
+            raw = (getattr(ttm, "values", None) or {}).get(key)
+            if raw and float(raw) > 0:
+                when = ((getattr(ttm, "as_of", None) or {}).get(key)
+                        or getattr(ttm, "period_end", None) or "latest quarter")
+                return float(raw) / 1e6, f"{label} ({when})"
+
     outstanding = fin.profile.get("sharesOutstanding")
     if outstanding:
         return (float(outstanding) / 1e6,

@@ -371,3 +371,81 @@ class TestTheShareCountLooksPastTheLatestRow:
         value, source = equity_value_of(fin)
         assert source == "price x shares"
         assert value == pytest.approx(100.0 * 15_004.7e6)
+
+
+# --- The trailing count the base year already uses --------------------
+
+class _FakeTTM:
+    def __init__(self, diluted=None, ordinary=None):
+        self.values = {}
+        if diluted:
+            self.values["shares_diluted"] = diluted
+        if ordinary:
+            self.values["shares_ordinary"] = ordinary
+        self.as_of = {"shares_diluted": "2026-06-30"}
+        self.period_end = "2026-06-30"
+
+
+class TestTheTrailingShareCount:
+    """THE ACTUAL CAUSE OF THE OUTAGE.
+
+    `_ttm_base_year_from` reads `shares_diluted` off the trailing base
+    before it ever calls `_resolve_shares`. Production's ANNUAL statements
+    carry no share count in any row, so the base year found a count and
+    divided by it quite happily, while every other reader of the resolver
+    found nothing. That is how the equity value came out zero while the
+    valuation had a perfectly good denominator - and why looking past row
+    0 of the annual statements did not fix it.
+    """
+
+    def _fin_no_annual_counts(self, ttm):
+        fin = _fin()
+        for row in fin.income:
+            row.pop("weightedAverageShsOutDil", None)
+            row.pop("weightedAverageShsOut", None)
+        fin.profile["sharesOutstanding"] = None
+        fin.profile["marketCap"] = None
+        fin.profile["price"] = 100.0
+        fin.ttm = ttm
+        return fin
+
+    def test_it_is_used_when_the_annual_statements_have_none(self):
+        import market_data as MD
+        fin = self._fin_no_annual_counts(_FakeTTM(diluted=14_778.629e6))
+        shares, source = MD._resolve_shares(fin, 100.0)
+        assert shares == pytest.approx(14_778.629)
+        assert "trailing diluted average shares" in source
+        assert "2026-06-30" in source
+
+    def test_the_quarterly_count_is_the_next_resort(self):
+        import market_data as MD
+        fin = self._fin_no_annual_counts(_FakeTTM(ordinary=14_000e6))
+        shares, source = MD._resolve_shares(fin, 100.0)
+        assert shares == pytest.approx(14_000)
+        assert "point-in-time" in source
+
+    def test_THE_ANNUAL_COUNT_STILL_WINS_WHERE_IT_EXISTS(self):
+        """Deliberately after the annual statements. A valuation built on
+        annual figures must be divided by the annual count; putting the
+        trailing one first would silently change the denominator for every
+        company whose statements are complete."""
+        import market_data as MD
+        fin = self._fin_no_annual_counts(_FakeTTM(diluted=14_778.629e6))
+        fin.income[0]["weightedAverageShsOutDil"] = 15_004.7e6
+        shares, source = MD._resolve_shares(fin, 100.0)
+        assert shares == pytest.approx(15_004.7)
+        assert "income statement" in source
+
+    def test_the_equity_value_comes_back(self):
+        """End of the chain, and the end of the outage."""
+        fin = self._fin_no_annual_counts(_FakeTTM(diluted=14_778.629e6))
+        value, source = equity_value_of(fin)
+        assert source == "price x shares"
+        assert value == pytest.approx(100.0 * 14_778.629e6)
+
+    def test_it_still_refuses_with_no_count_anywhere(self):
+        import market_data as MD
+        from market_data import DataUnavailableError
+        fin = self._fin_no_annual_counts(_FakeTTM())
+        with pytest.raises(DataUnavailableError):
+            MD._resolve_shares(fin, 100.0)
