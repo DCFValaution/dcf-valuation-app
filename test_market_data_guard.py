@@ -186,9 +186,31 @@ class TestWhereTheEquityValueCameFrom:
         assert source == "no price"
 
     def test_it_says_so_when_there_is_no_share_count(self):
-        value, source = equity_value_of(_shaped(None, 10.0, 0.0))
+        fin = _shaped(None, 10.0, 0.0)
+        for row in fin.income:
+            row["weightedAverageShsOut"] = 0.0
+        value, source = equity_value_of(fin)
         assert value == 0
-        assert source == "no share count"
+        assert source.startswith("no share count")
+
+    def test_the_failure_says_which_sources_it_looked_at(self):
+        """Saying only that it failed cost two deploys. The resolver falls
+        through four sources and the base year resolves a count from the
+        same object moments earlier, so "none of them" needs evidence."""
+        fin = _shaped(None, 10.0, 0.0)
+        for row in fin.income:
+            row["weightedAverageShsOut"] = 0.0
+        _, source = equity_value_of(fin)
+        for flag in ("rows=", "diluted=False", "basic=False",
+                     "outstanding=False", "ttm="):
+            assert flag in source, f"{flag!r} missing from {source!r}"
+
+    def test_the_failure_carries_flags_not_figures(self):
+        fin = _shaped(None, 10.0, 0.0)
+        for row in fin.income:
+            row["weightedAverageShsOut"] = 0.0
+        _, source = equity_value_of(fin)
+        assert "10.0" not in source, "the price leaked into the diagnostic"
 
     def test_no_price_is_reported_as_such_whatever_the_shares_say(self):
         """With no price the share count cannot help, so it is not

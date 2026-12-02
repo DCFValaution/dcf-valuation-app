@@ -835,10 +835,26 @@ def equity_value_of(fin: CompanyFinancials) -> tuple[float, str]:
     try:
         shares_mm, _ = _resolve_shares(fin, price)
     except Exception:
-        return 0.0, "no share count"
-    if shares_mm <= 0:
-        return 0.0, "no share count"
-    return price * shares_mm * 1e6, "price x shares"
+        shares_mm = 0.0
+    if shares_mm > 0:
+        return price * shares_mm * 1e6, "price x shares"
+
+    # WHICH OF THE FOUR SOURCES WERE THERE, as flags rather than values.
+    #
+    # "no share count" was already a surprise: the resolver falls through
+    # four sources and the base year resolves a count from the same object
+    # moments earlier. Saying only that it failed has now cost two
+    # deploys, so this says what it saw. Counts and booleans - nothing
+    # here is a figure that is not already on the screen.
+    income = fin.income[0] if fin.income else {}
+    found = [
+        f"rows={len(fin.income or [])}",
+        f"diluted={num(income, 'weightedAverageShsOutDil') > 0}",
+        f"basic={num(income, 'weightedAverageShsOut') > 0}",
+        f"outstanding={bool(fin.profile.get('sharesOutstanding'))}",
+        f"ttm={bool(getattr(fin, 'ttm', None))}",
+    ]
+    return 0.0, "no share count (" + " ".join(found) + ")"
 
 
 def _market_debt_to_equity(fin: CompanyFinancials) -> float:
