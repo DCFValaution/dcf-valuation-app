@@ -190,19 +190,50 @@ class TestWhereTheEquityValueCameFrom:
         assert value == 0
         assert source == "no share count"
 
-    def test_it_says_so_when_neither_is_there(self):
+    def test_no_price_is_reported_as_such_whatever_the_shares_say(self):
+        """With no price the share count cannot help, so it is not
+        consulted and not blamed."""
         value, source = equity_value_of(_shaped(None, 0.0, 0.0))
         assert value == 0
-        assert source == "no price and no share count"
+        assert source == "no price"
+
+    def test_IT_FALLS_BACK_THE_WAY_THE_PER_SHARE_FIGURE_DOES(self):
+        """The bug that took the site down.
+
+        Production's income statements carry no DILUTED share count. The
+        model's own resolver falls through to the basic count and carries
+        on, so every per-share figure was computed - while this function
+        read the diluted field alone, saw nothing, and refused the
+        company. Two share counts, one of which did not exist.
+        """
+        fin = _shaped(None, 10.0, 0.0)          # no diluted count at all
+        for row in fin.income:
+            row["weightedAverageShsOut"] = 50e6  # basic, which it has
+        value, source = equity_value_of(fin)
+        assert source == "price x shares"
+        assert value == pytest.approx(500e6)
+
+    def test_it_also_takes_the_quote_s_count_when_the_statements_have_none(
+            self):
+        fin = _shaped(None, 10.0, 0.0)
+        for row in fin.income:
+            row["weightedAverageShsOut"] = 0.0
+        fin.profile["sharesOutstanding"] = 50e6
+        value, source = equity_value_of(fin)
+        assert source == "price x shares"
+        assert value == pytest.approx(500e6)
 
     def test_the_share_count_is_the_one_the_per_share_figure_uses(self):
-        """Diluted average from the income statement. Multiplying the
-        price by one share count and dividing by another would be a
-        valuation of nothing in particular."""
+        """Through the model's own resolver, not a second reading of the
+        statements. Multiplying the price by one share count and dividing
+        by another is a valuation of nothing in particular - and reading
+        only the diluted field is exactly how that happened."""
         fin = _shaped(None, 10.0, 50e6)
         fin.profile["sharesOutstanding"] = 999e6
         value, _ = equity_value_of(fin)
-        assert value == pytest.approx(500e6)
+        assert value == pytest.approx(500e6), (
+            "diluted is preferred over the quote's count, as it is for "
+            "the per-share figure")
 
 
 class TestTheDiagnostic:

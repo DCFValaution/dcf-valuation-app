@@ -816,14 +816,29 @@ def equity_value_of(fin: CompanyFinancials) -> tuple[float, str]:
         return market_cap, "marketCap"
 
     price = num(fin.profile, "price")
-    shares = num(fin.income[0], "weightedAverageShsOutDil") if fin.income \
-        else 0.0
-    if price > 0 and shares > 0:
-        return price * shares, "price x shares"
+    if price <= 0:
+        return 0.0, "no price"
 
-    if price <= 0 and shares <= 0:
-        return 0.0, "no price and no share count"
-    return 0.0, "no price" if price <= 0 else "no share count"
+    # THE SAME SHARE COUNT THE PER-SHARE FIGURE IS DIVIDED BY.
+    #
+    # This read `weightedAverageShsOutDil` straight off the income
+    # statement, and a comment claimed it was the figure the per-share
+    # arithmetic uses. It was not. `_resolve_shares` falls back through
+    # basic shares, the quote's point-in-time count, and finally market
+    # cap over price - and production's statements carry no DILUTED count
+    # at all. So the model happily divided by a share count it had found,
+    # while this function saw none, reported "no share count", and refused
+    # every company on the site.
+    #
+    # One resolver, so the two cannot disagree again.
+    from market_data import _resolve_shares
+    try:
+        shares_mm, _ = _resolve_shares(fin, price)
+    except Exception:
+        return 0.0, "no share count"
+    if shares_mm <= 0:
+        return 0.0, "no share count"
+    return price * shares_mm * 1e6, "price x shares"
 
 
 def _market_debt_to_equity(fin: CompanyFinancials) -> float:
