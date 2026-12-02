@@ -1041,9 +1041,17 @@ def _derive_wacc(fin: CompanyFinancials, tax_rate: float,
     # hypothetical paths derive assumptions without going through it, and
     # a rate this wrong should not survive anywhere.
     if equity_value <= 0 or equity_value / capital < MIN_EQUITY_WEIGHT:
+        # The source is named IN THE MESSAGE, not only in `components`.
+        #
+        # A refusal carries no WACC build-up - there is no result to hang
+        # one on - so the diagnostic added beside the weights is invisible
+        # at exactly the moment it is needed. This string is published in
+        # the refusal's assumption sourcing, which is the one surface that
+        # survives.
         return (None,
-                "market value of equity could not be established, so the "
-                "capital structure weights are unknown",
+                f"market value of equity could not be established "
+                f"({equity_source}), so the capital structure weights are "
+                f"unknown",
                 components)
 
     weight_equity = equity_value / capital

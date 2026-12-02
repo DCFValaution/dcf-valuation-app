@@ -142,6 +142,11 @@ class TestTheRateItself:
             "it used to return the after-tax cost of debt, with the cost "
             "of equity computed and discarded")
         assert "equity" in detail
+        # A refusal carries no WACC build-up, so the source has to be in
+        # the message or it is invisible exactly when it is needed.
+        assert "(no price)" in detail, (
+            "the message has to name which input was missing: a refusal "
+            "carries no WACC build-up to hang the diagnostic on")
         # The pieces are still reported, so a diagnostic can show what was
         # known at the point it gave up.
         assert components["cost_of_equity"] > 0
