@@ -2848,16 +2848,43 @@ def _resolve_shares(fin: CompanyFinancials,
     The fallbacks are point-in-time rather than weighted averages, and say so,
     because the two measure slightly different moments.
     """
-    income = fin.income[0] if fin.income else {}
+    # EVERY ROW, NEWEST FIRST - not only the latest one.
+    #
+    # This read `fin.income[0]` and stopped. Yahoo served production an
+    # income statement whose LATEST row carried no share count while the
+    # three behind it did, and the whole site went down on it: the
+    # resolver raised, the equity value came out zero, and before the
+    # guard existed the weights collapsed to all-debt and every figure was
+    # discounted at the cost of debt instead of WACC.
+    #
+    # A share count from last year is a far better denominator than none,
+    # and it is the kind of fallback this function already exists to
+    # provide - it simply stopped one row too early. The year is named in
+    # the source whenever it is not the latest, because a count from an
+    # older statement is a different measurement and the reader is
+    # entitled to know.
+    rows = list(fin.income or [])
 
-    diluted = num(income, "weightedAverageShsOutDil")
-    if diluted > 0:
-        return diluted / 1e6, "income statement: Diluted Average Shares"
+    def _from_rows(field: str, label: str) -> tuple[float, str] | None:
+        for index, row in enumerate(rows):
+            value = num(row, field)
+            if value > 0:
+                if index == 0:
+                    return value / 1e6, f"income statement: {label}"
+                year = row.get("fiscalYear") or "an earlier year"
+                return (value / 1e6,
+                        f"income statement: {label} (FY{year}; the latest "
+                        f"statement reported none)")
+        return None
 
-    basic = num(income, "weightedAverageShsOut")
-    if basic > 0:
-        return (basic / 1e6,
-                "income statement: Basic Average Shares (diluted unavailable)")
+    found = _from_rows("weightedAverageShsOutDil", "Diluted Average Shares")
+    if found:
+        return found
+
+    found = _from_rows("weightedAverageShsOut",
+                       "Basic Average Shares (diluted unavailable)")
+    if found:
+        return found
 
     outstanding = fin.profile.get("sharesOutstanding")
     if outstanding:

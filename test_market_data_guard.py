@@ -288,3 +288,86 @@ class TestTheDiagnostic:
         for key in ("profile_market_cap_present", "profile_price_present",
                     "share_count_present"):
             assert isinstance(c[key], bool), f"{key} leaked a value"
+
+
+# --- The share count, when the latest statement has none --------------
+
+class TestTheShareCountLooksPastTheLatestRow:
+    """WHAT TOOK THE SITE DOWN.
+
+    `_resolve_shares` read `fin.income[0]` and stopped. Yahoo served
+    production an income statement whose LATEST row carried no share
+    count while the three behind it did, so the resolver raised, the
+    equity value came out zero, and - before the guard existed - the
+    weights collapsed to all-debt and every figure on the site was
+    discounted at the cost of debt instead of WACC.
+
+    Reproduced by stripping the counts from row 0 and leaving the rest,
+    which gave production's diagnostic flags character for character.
+    """
+
+    def _fin_rows(self, rows):
+        """rows: list of (diluted, basic) per income row, newest first."""
+        fin = _fin()
+        base = dict(fin.income[0])
+        fin.income.clear()
+        for i, (diluted, basic) in enumerate(rows):
+            row = dict(base)
+            row["fiscalYear"] = str(2026 - i)
+            row.pop("weightedAverageShsOutDil", None)
+            row.pop("weightedAverageShsOut", None)
+            if diluted:
+                row["weightedAverageShsOutDil"] = diluted
+            if basic:
+                row["weightedAverageShsOut"] = basic
+            fin.income.append(row)
+        fin.profile["sharesOutstanding"] = None
+        fin.profile["marketCap"] = None
+        return fin
+
+    def test_it_uses_an_earlier_year_when_the_latest_has_none(self):
+        import market_data as MD
+        fin = self._fin_rows([(None, None), (15_004.7e6, 14_900e6)])
+        shares, source = MD._resolve_shares(fin, 100.0)
+        assert shares == pytest.approx(15_004.7)
+        assert "FY2025" in source, source
+        assert "the latest statement reported none" in source
+
+    def test_the_latest_year_is_not_labelled_with_a_year(self):
+        """Saying "FY2026" on the normal case would be noise."""
+        import market_data as MD
+        fin = self._fin_rows([(15_004.7e6, None)])
+        shares, source = MD._resolve_shares(fin, 100.0)
+        assert "FY" not in source
+        assert source == "income statement: Diluted Average Shares"
+
+    def test_diluted_anywhere_beats_basic_in_the_latest_row(self):
+        """Diluted is the conservative denominator. A year older and
+        diluted is still the better measurement than this year's basic."""
+        import market_data as MD
+        fin = self._fin_rows([(None, 14_661e6), (15_004.7e6, None)])
+        shares, _ = MD._resolve_shares(fin, 100.0)
+        assert shares == pytest.approx(15_004.7)
+
+    def test_basic_from_an_earlier_year_when_no_row_has_diluted(self):
+        import market_data as MD
+        fin = self._fin_rows([(None, None), (None, 14_661e6)])
+        shares, source = MD._resolve_shares(fin, 100.0)
+        assert shares == pytest.approx(14_661)
+        assert "Basic" in source and "FY2025" in source
+
+    def test_it_still_refuses_when_no_row_has_either(self):
+        """The fallback is wider, not infinite."""
+        import market_data as MD
+        from market_data import DataUnavailableError
+        fin = self._fin_rows([(None, None), (None, None)])
+        with pytest.raises(DataUnavailableError):
+            MD._resolve_shares(fin, 100.0)
+
+    def test_the_equity_value_survives_a_missing_latest_count(self):
+        """End of the chain: this is the refusal that took the site down."""
+        fin = self._fin_rows([(None, None), (15_004.7e6, None)])
+        fin.profile["price"] = 100.0
+        value, source = equity_value_of(fin)
+        assert source == "price x shares"
+        assert value == pytest.approx(100.0 * 15_004.7e6)
