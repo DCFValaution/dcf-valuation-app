@@ -72,7 +72,8 @@ def refused(ticker="TSLA", name="Tesla, Inc."):
         ticker=ticker, company_name=name, method="dcf", result=None,
         suitability=FakeSuitability(
             False,
-            ["Terminal value would be 3078% of the whole company."],
+            ["Everything beyond the 10-year forecast comes to about 30 "
+             "times what the whole company is worth."],
             ["terminal_value_dominates"]))
 
 
@@ -273,7 +274,10 @@ class TestRefusedAndFailed:
         assert row.refused is True
         assert row.intrinsic_value_per_share is None
         assert row.refusal_code == "terminal_value_dominates"
-        assert "3078%" in row.headline
+        # The row carries the refusal's own words, which no longer
+        # include a percentage: see test_refusal_wording.py.
+        assert "about 30 times" in row.headline
+        assert "%" not in row.headline
         assert row.error is None, "a refusal is an answer, not a failure"
 
     def test_a_refusal_is_shared_like_any_other_answer(self):

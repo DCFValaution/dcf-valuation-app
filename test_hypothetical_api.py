@@ -406,7 +406,8 @@ def test_the_outspender_is_profitable_and_still_refused(client):
     # catch up, a heavy spender's final year does turn positive. What has
     # not changed is that it is refused, and refused for something other
     # than losing money.
-    assert any("Terminal value would be" in reason
+    assert any("Everything beyond the" in reason
+               and "what the whole company is worth" in reason
                for reason in body["reasons"])
     # Not for losing money: the words that would say so are absent, and the
     # loss-maker's tier is not offered.

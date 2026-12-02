@@ -917,6 +917,48 @@ def financial_refusal_reason(fin: CompanyFinancials,
     )
 
 
+_SMALL_NUMBERS = {
+    3: "three", 4: "four", 5: "five", 6: "six",
+    7: "seven", 8: "eight", 9: "nine", 10: "ten",
+}
+
+
+def _times_over(ratio: float) -> str:
+    """How far past the whole company's worth something reaches.
+
+    Completes the sentence "comes to ___ what the whole company is
+    worth".
+
+    WHY NOT THE PERCENTAGE
+    ----------------------
+    The text used to print it: "Terminal value would be 6525% of the
+    whole company". A percentage above a hundred asks the reader to do
+    the division themselves, and 6525% reads as a typo rather than as a
+    quantity - which is the opposite of what a refusal needs to do. The
+    exact figure is still carried in the warning's `detail` for anything
+    that wants to show it.
+
+    Rounded coarsely on purpose. The ratio is a consequence of
+    assumptions stacked ten deep, and printing it to the nearest whole
+    per cent would claim a precision the model has not got.
+    """
+    if ratio < 1.25:
+        return "a little more than"
+    if ratio < 1.75:
+        return "about one and a half times"
+    if ratio < 1.9:
+        return "nearly twice"
+    if ratio < 2.5:
+        return "about twice"
+    if ratio < 10:
+        return f"about {_SMALL_NUMBERS[min(round(ratio), 10)]} times"
+    if ratio < 100:
+        return f"about {int(round(ratio / 5) * 5)} times"
+    if ratio <= 500:
+        return f"about {int(round(ratio / 10) * 10)} times"
+    return f"more than {int(ratio // 100 * 100):,} times"
+
+
 def _money(amount: float) -> str:
     """An amount as a person reads it: $3.6bn, $850m, -$1.2bn."""
     sign = "-" if amount < 0 else ""
@@ -1135,14 +1177,38 @@ def assess_suitability(fin: CompanyFinancials, derived: DerivedAssumptions,
             )
 
         elif probe.tv_pct_of_ev > TV_REFUSAL_SHARE:
+            # SAID WITHOUT THE WORDS "terminal value" OR "perpetuity".
+            #
+            # Both name a part of the model rather than anything about the
+            # company, and the reader meeting this sentence has been given
+            # no figure and no reason to go and learn them. "Everything
+            # beyond the 10-year forecast" is the same quantity in words
+            # already on the screen.
+            #
+            # The why-clause is the same sentence the negative enterprise
+            # value refusal uses, deliberately: it is the same cause. It
+            # is NOT "spends more than it earns", which reads as losses -
+            # Tesla is profitable, and the forecast is negative because of
+            # the investment the model assumes, not because the business
+            # loses money.
             codes.append("terminal_value_dominates")
+            scale = _times_over(probe.tv_pct_of_ev)
+            why = (
+                f" That is possible only because the forecast years "
+                f"themselves add up to less than nothing "
+                f"({_money(probe.pv_ufcf_sum * 1e6)}): the investment it is "
+                f"assumed to make outweighs the cash it brings in."
+                # Unreachable while enterprise value is the sum of the two
+                # parts - a share above 100% IS the statement that the
+                # forecast is negative - but written as a condition rather
+                # than as an assumption about arithmetic elsewhere.
+                if probe.pv_ufcf_sum < 0 else ""
+            )
             reasons.append(
-                f"Terminal value would be {probe.tv_pct_of_ev:.0%} of the whole "
-                f"company. The {a.projection_years} years that were actually "
-                f"forecast come to {_money(probe.pv_ufcf_sum * 1e6)}, and everything "
-                f"else is a single perpetuity beyond them. There is no figure here "
-                f"worth reporting: it would be a statement about one growth rate "
-                f"applied forever, not a valuation of this business."
+                f"Everything beyond the {a.projection_years}-year forecast "
+                f"comes to {scale} what the whole company is worth.{why} "
+                f"There is no figure here worth reporting: it would describe "
+                f"one growth rate applied forever, not this business."
             )
 
     # --- Non-blocking warnings --------------------------------------------
@@ -1159,19 +1225,26 @@ def assess_suitability(fin: CompanyFinancials, derived: DerivedAssumptions,
                          "of distress, not a price."))
 
         if result.tv_pct_of_ev > TV_EXCEEDS_FORECAST:
+            # Same plain words as the refusal above it. This band and that
+            # one are the same measurement with different thresholds, and
+            # a reader who crosses from one to the other should not have
+            # to learn a second vocabulary on the way.
             warnings.append(Warning(
-                f"Terminal value is {result.tv_pct_of_ev:.0%} of enterprise "
-                f"value. The explicit forecast contributes "
-                f"{_money(result.pv_ufcf_sum * 1e6)} and the perpetuity "
-                f"{_money(result.pv_terminal_value * 1e6)}, so the part of "
-                "the model you can check is not what produced the answer.",
+                f"Everything beyond the {a.projection_years}-year forecast "
+                f"comes to {_times_over(result.tv_pct_of_ev)} what the whole "
+                f"company is worth, because the forecast years themselves "
+                f"add up to less than nothing "
+                f"({_money(result.pv_ufcf_sum * 1e6)}): the investment it is "
+                f"assumed to make outweighs the cash it brings in. The part "
+                f"of the model you can check is not the part that produced "
+                f"this figure.",
                 severity=SEVERITY_SERIOUS, kind="terminal_value_over_100",
                 detail={"tv_pct": result.tv_pct_of_ev,
                         "pv_explicit": result.pv_ufcf_sum,
                         "pv_terminal": result.pv_terminal_value},
                 headline=(f"The {a.projection_years} forecast years are worth "
                           "less than nothing. Every dollar of this figure "
-                          "comes from the perpetuity beyond them.")))
+                          "comes from what happens after them.")))
         elif result.tv_pct_of_ev > HIGH_TV_SHARE:
             warnings.append(Warning(
                 f"Terminal value is {result.tv_pct_of_ev:.0%} of enterprise "
