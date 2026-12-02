@@ -16,6 +16,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:dcf_app/google_sign_in_button.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dcf_app/account_service.dart';
@@ -92,6 +93,32 @@ void main() {
       expect(find.textContaining('cannot be undone'), findsOneWidget);
       expect(find.textContaining('keeps working without an account'),
           findsOneWidget);
+    });
+
+    testWidgets('THE LIST NAMES THE VALUATION COUNT', (tester) async {
+      // The one thing on the account nobody would guess was there.
+      //
+      // The page already said the count had been deleted "with the rest"
+      // - on the confirmation screen, after the deed, where the reader
+      // has nothing left to decide with it. "What this removes" is the
+      // list they read to decide, and the counter was not on it.
+      await pumpRoute(tester, FakeAccountService());
+
+      expect(find.textContaining('count of valuations you have made'),
+          findsOneWidget);
+      expect(find.textContaining('which companies on which days'),
+          findsOneWidget);
+    });
+
+    testWidgets('and it is the official Google button here too',
+        (tester) async {
+      // This page is reached from a policy or an email rather than from
+      // the app, so it is often the first thing a reader sees. A
+      // hand-rolled button on a page about deleting an account is the
+      // wrong place to look unofficial.
+      await pumpRoute(tester, FakeAccountService());
+
+      expect(find.byType(SignInWithGoogleButton), findsOneWidget);
     });
 
     testWidgets('signing in moves to the confirmation', (tester) async {

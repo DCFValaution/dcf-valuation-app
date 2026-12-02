@@ -268,6 +268,14 @@ class DeleteAccountPage extends StatelessWidget {
             'Your account and the email address attached to it',
             'Every company on your watchlist',
             'Every valuation you saved, with its assumptions',
+            // THE COUNTER BELONGS IN THE LIST, not only in the sentence
+            // after the deed. The page already said the count had been
+            // deleted "with the rest" - on the confirmation screen, where
+            // the reader has nothing left to decide. This is the list
+            // they read to decide, and it is the one thing on the account
+            // nobody would guess was there.
+            'The count of valuations you have made, and which companies '
+                'on which days',
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
