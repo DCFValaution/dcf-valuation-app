@@ -34,7 +34,7 @@ import pytest
 
 import analysis as An
 import assumptions as Asm
-from assumptions import MIN_EQUITY_WEIGHT
+from assumptions import MIN_EQUITY_WEIGHT, equity_value_of
 from test_warning_tiers import _fin
 
 
@@ -145,3 +145,88 @@ class TestTheRateItself:
         # The pieces are still reported, so a diagnostic can show what was
         # known at the point it gave up.
         assert components["cost_of_equity"] > 0
+
+
+# --- Which source produced the equity value ---------------------------
+
+def _shaped(market_cap, price, shares):
+    fin = _fin()
+    fin.profile["marketCap"] = market_cap
+    fin.profile["price"] = price
+    for row in fin.income:
+        row["weightedAverageShsOutDil"] = shares
+    return fin
+
+
+class TestWhereTheEquityValueCameFrom:
+    """Production ran for days on an equity value of zero with no way to
+    tell from outside which half had failed. The source is returned so
+    the response can say."""
+
+    def test_the_market_cap_is_preferred(self):
+        value, source = equity_value_of(_shaped(1_000e6, 10.0, 50e6))
+        assert value == pytest.approx(1_000e6)
+        assert source == "marketCap"
+
+    def test_price_times_shares_when_the_market_cap_is_absent(self):
+        """The crumb-free profile carries no market cap at all, so this is
+        the path production actually runs."""
+        value, source = equity_value_of(_shaped(None, 10.0, 50e6))
+        assert value == pytest.approx(500e6)
+        assert source == "price x shares"
+
+    def test_it_says_so_when_there_is_no_price(self):
+        value, source = equity_value_of(_shaped(None, 0.0, 50e6))
+        assert value == 0
+        assert source == "no price"
+
+    def test_it_says_so_when_there_is_no_share_count(self):
+        value, source = equity_value_of(_shaped(None, 10.0, 0.0))
+        assert value == 0
+        assert source == "no share count"
+
+    def test_it_says_so_when_neither_is_there(self):
+        value, source = equity_value_of(_shaped(None, 0.0, 0.0))
+        assert value == 0
+        assert source == "no price and no share count"
+
+    def test_the_share_count_is_the_one_the_per_share_figure_uses(self):
+        """Diluted average from the income statement. Multiplying the
+        price by one share count and dividing by another would be a
+        valuation of nothing in particular."""
+        fin = _shaped(None, 10.0, 50e6)
+        fin.profile["sharesOutstanding"] = 999e6
+        value, _ = equity_value_of(fin)
+        assert value == pytest.approx(500e6)
+
+
+class TestTheDiagnostic:
+    """Booleans and labels only - no secrets, and no number that is not
+    already published beside it."""
+
+    def _components(self, monkeypatch, fin):
+        monkeypatch.setattr(Asm, "fetch_risk_free_rate",
+                            lambda tenor="year10": (0.0507, "pinned"))
+        _, _, components = Asm._derive_wacc(fin, 0.21, lambda *a, **k: a[1])
+        return components
+
+    def test_it_names_the_source_that_ran(self, monkeypatch):
+        c = self._components(monkeypatch, _shaped(None, 10.0, 50e6))
+        assert c["equity_value_source"] == "price x shares"
+        assert c["profile_market_cap_present"] is False
+        assert c["profile_price_present"] is True
+        assert c["share_count_present"] is True
+
+    def test_it_reports_a_failure_without_guessing_at_the_cause(
+            self, monkeypatch):
+        c = self._components(monkeypatch, _shaped(None, 0.0, 50e6))
+        assert c["equity_value_source"] == "no price"
+        assert c["profile_price_present"] is False
+        assert c["share_count_present"] is True
+
+    def test_it_carries_no_values_only_whether_they_were_there(
+            self, monkeypatch):
+        c = self._components(monkeypatch, _shaped(None, 10.0, 50e6))
+        for key in ("profile_market_cap_present", "profile_price_present",
+                    "share_count_present"):
+            assert isinstance(c[key], bool), f"{key} leaked a value"

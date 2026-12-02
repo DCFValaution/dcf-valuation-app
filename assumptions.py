@@ -791,14 +791,39 @@ def capital_values(fin: CompanyFinancials) -> tuple[float, float]:
     Extracted so the WACC weights and the leverage an industry beta is
     relevered on cannot be computed two different ways.
     """
-    equity_value = num(fin.profile, "marketCap")
-    if equity_value <= 0:
-        price = num(fin.profile, "price")
-        shares = num(fin.income[0], "weightedAverageShsOutDil") \
-            if fin.income else 0.0
-        equity_value = price * shares
+    equity_value, _ = equity_value_of(fin)
     debt_value = total_debt_of(fin.balance[0]) if fin.balance else 0.0
     return equity_value, debt_value
+
+
+def equity_value_of(fin: CompanyFinancials) -> tuple[float, str]:
+    """Market value of equity, and WHICH source produced it.
+
+    The source is returned rather than inferred because production spent
+    several days with an equity value of zero and no way to tell from
+    outside which of the two paths had failed. `marketCap` is absent on
+    the crumb-free profile - Yahoo withholds the crumb that authenticates
+    its quote endpoint from a datacentre IP - so the fallback is what
+    production runs on, and nothing reported whether it had worked.
+
+    The share count is the diluted average from the income statement,
+    which is the same figure the per-share arithmetic uses. Reading it
+    anywhere else would let the price be divided by one share count and
+    multiplied by another.
+    """
+    market_cap = num(fin.profile, "marketCap")
+    if market_cap > 0:
+        return market_cap, "marketCap"
+
+    price = num(fin.profile, "price")
+    shares = num(fin.income[0], "weightedAverageShsOutDil") if fin.income \
+        else 0.0
+    if price > 0 and shares > 0:
+        return price * shares, "price x shares"
+
+    if price <= 0 and shares <= 0:
+        return 0.0, "no price and no share count"
+    return 0.0, "no price" if price <= 0 else "no share count"
 
 
 def _market_debt_to_equity(fin: CompanyFinancials) -> float:
@@ -968,8 +993,25 @@ def _derive_wacc(fin: CompanyFinancials, tax_rate: float,
     after_tax_cost_of_debt = cost_of_debt * (1 - tax_rate)
 
     # --- Capital structure weights -----------------------------------------
-    equity_value, debt_value = capital_values(fin)
+    equity_value, equity_source = equity_value_of(fin)
+    debt_value = total_debt_of(fin.balance[0]) if fin.balance else 0.0
     capital = equity_value + debt_value
+
+    # WHICH PATH RAN, carried into the response's wacc build-up.
+    #
+    # No secrets and no values that are not already published beside them:
+    # a label naming the source, and two booleans saying whether the two
+    # inputs the fallback needs were there at all. Production served a
+    # zero equity value for days and there was no way to tell from outside
+    # whether the market cap was missing, the price was, or the share
+    # count - and therefore no way to fix it without guessing.
+    components.update({
+        "equity_value_source": equity_source,
+        "profile_market_cap_present": num(fin.profile, "marketCap") > 0,
+        "profile_price_present": num(fin.profile, "price") > 0,
+        "share_count_present": bool(
+            fin.income and num(fin.income[0], "weightedAverageShsOutDil") > 0),
+    })
 
     components.update({
         "risk_free_rate": rf,
