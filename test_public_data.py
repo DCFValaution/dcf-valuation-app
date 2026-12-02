@@ -62,7 +62,7 @@ def served(monkeypatch):
 
 def test_treasury_reads_the_newest_row_for_the_right_column(served):
     bodies, _ = served
-    bodies["daily-treasury-rates.csv"] = TREASURY_CSV
+    bodies["par-yield-curve"] = TREASURY_CSV
     rate, source = P.treasury_par_yield("year10")
     assert rate == pytest.approx(0.0515)
     assert "10-year" in source
@@ -78,7 +78,7 @@ def test_treasury_reads_the_newest_row_for_the_right_column(served):
 ])
 def test_treasury_each_tenor_maps_to_its_own_column(served, tenor, expected):
     bodies, _ = served
-    bodies["daily-treasury-rates.csv"] = TREASURY_CSV
+    bodies["par-yield-curve"] = TREASURY_CSV
     rate, _ = P.treasury_par_yield(tenor)
     assert rate == pytest.approx(expected)
 
@@ -87,7 +87,7 @@ def test_treasury_picks_the_latest_date_not_the_first_row(served):
     """The newest row is sorted for, not assumed to be first."""
     bodies, _ = served
     header, newest, middle, oldest = TREASURY_CSV.strip().split("\n")
-    bodies["daily-treasury-rates.csv"] = "\n".join(
+    bodies["par-yield-curve"] = "\n".join(
         [header, oldest, newest, middle]) + "\n"
     rate, source = P.treasury_par_yield("year10")
     assert rate == pytest.approx(0.0515)
@@ -97,7 +97,7 @@ def test_treasury_picks_the_latest_date_not_the_first_row(served):
 def test_treasury_skips_a_blank_cell_and_uses_the_next_day(served):
     """The 30-year point was simply not published for four years."""
     bodies, _ = served
-    bodies["daily-treasury-rates.csv"] = (
+    bodies["par-yield-curve"] = (
         'Date,"10 Yr","30 Yr"\n'
         "11/13/2026,5.15,\n"
         "11/12/2026,5.10,5.43\n"
@@ -109,26 +109,57 @@ def test_treasury_skips_a_blank_cell_and_uses_the_next_day(served):
 
 
 def test_treasury_falls_back_to_last_year_in_early_january(served):
-    """On 2 January the new year's file exists and is empty."""
+    """On 2 January the current month's file exists and is empty.
+
+    Three sources are tried in order now - this month, this year, last
+    year - because Treasury replaced the single per-year CSV with a small
+    current-month file beside the per-year archives.
+    """
     bodies, asked = served
-    bodies["field_tdr_date_value=2026"] = 'Date,"10 Yr"\n'
-    bodies["field_tdr_date_value=2025"] = 'Date,"10 Yr"\n12/31/2025,4.57\n'
+    bodies["current-month"] = 'Date,"10 Yr"\n'
+    bodies["par-yield-curve-rates-2026"] = 'Date,"10 Yr"\n'
+    bodies["par-yield-curve-rates-2025"] = 'Date,"10 Yr"\n12/31/2025,4.57\n'
     rate, source = P.treasury_par_yield("year10", today=date(2026, 1, 2))
     assert rate == pytest.approx(0.0457)
     assert "2025-12-31" in source
-    assert len(asked) == 2
+    assert len(asked) == 3
+
+
+def test_treasury_prefers_the_current_month_over_the_archive(served):
+    """The newest rows are in the small file; the archive is the fallback."""
+    bodies, asked = served
+    bodies["current-month"] = 'Date,"10 Yr"\n12/01/2026,5.06\n'
+    bodies["par-yield-curve-rates-2026"] = 'Date,"10 Yr"\n11/13/2026,5.15\n'
+    rate, source = P.treasury_par_yield("year10", today=date(2026, 12, 2))
+    assert rate == pytest.approx(0.0506)
+    assert "2026-12-01" in source
+    assert len(asked) == 1, "the archive should not have been fetched"
+
+
+def test_treasury_no_longer_asks_for_the_url_that_404s(served):
+    """Treasury rebuilt the page around a JavaScript download widget. The
+    old path returns 404 for every year tried - 2022 to 2026, with and
+    without a browser user agent. It survives in their own script as
+    `legacyCsvUrl`, and it is still dead."""
+    bodies, asked = served
+    bodies["par-yield-curve"] = 'Date,"10 Yr"\n12/01/2026,5.06\n'
+    P.treasury_par_yield("year10")
+    assert asked, "it should have asked for something"
+    for url in asked:
+        assert "daily-treasury-rates.csv" not in url
+        assert "field_tdr_date_value" not in url
 
 
 def test_treasury_rejects_an_absurd_yield(served):
     """A parse error must not become a 90% discount rate."""
     bodies, _ = served
-    bodies["daily-treasury-rates.csv"] = 'Date,"10 Yr"\n11/13/2026,9000\n'
+    bodies["par-yield-curve"] = 'Date,"10 Yr"\n11/13/2026,9000\n'
     assert P.treasury_par_yield("year10") is None
 
 
 def test_treasury_rejects_a_zero_yield(served):
     bodies, _ = served
-    bodies["daily-treasury-rates.csv"] = 'Date,"10 Yr"\n11/13/2026,0.0\n'
+    bodies["par-yield-curve"] = 'Date,"10 Yr"\n11/13/2026,0.0\n'
     assert P.treasury_par_yield("year10") is None
 
 
@@ -140,13 +171,13 @@ def test_treasury_unknown_tenor_asks_for_nothing(served):
 
 def test_treasury_missing_column_is_not_a_crash(served):
     bodies, _ = served
-    bodies["daily-treasury-rates.csv"] = 'Date,"1 Mo"\n11/13/2026,4.10\n'
+    bodies["par-yield-curve"] = 'Date,"1 Mo"\n11/13/2026,4.10\n'
     assert P.treasury_par_yield("year10") is None
 
 
 def test_treasury_unparseable_date_is_skipped(served):
     bodies, _ = served
-    bodies["daily-treasury-rates.csv"] = (
+    bodies["par-yield-curve"] = (
         'Date,"10 Yr"\nnot-a-date,5.99\n11/12/2026,5.10\n')
     rate, source = P.treasury_par_yield("year10")
     assert rate == pytest.approx(0.0510)

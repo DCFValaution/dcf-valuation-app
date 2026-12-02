@@ -147,12 +147,30 @@ def _get(url: str, *, timeout: int = 20, agent: str | None = None,
 # US Treasury par yield curve
 # ---------------------------------------------------------------------------
 
-_TREASURY_CSV = (
-    "https://home.treasury.gov/resource-center/data-chart-center/interest-rates"
-    "/daily-treasury-rates.csv/{year}/all"
-    "?type=daily_treasury_yield_curve&field_tdr_date_value={year}"
-    "&page&_format=csv"
-)
+_TREASURY_BASE = ("https://home.treasury.gov/resource-center"
+                  "/data-chart-center/interest-rates")
+
+# THE OLD URL 404s, FOR EVERY YEAR.
+#
+#     .../daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve
+#
+# It was not a dead year or a rate limit: 2022, 2023 and 2024 all returned
+# 404 too, with and without a browser user agent. Treasury rebuilt the
+# TextView page around a JavaScript download widget, and the CSV link on it
+# is now built client-side from these two paths. The old one is still
+# referenced in their script as `legacyCsvUrl`, and still 404s.
+#
+# The failure was silent in exactly the way that matters: `_get` logs a
+# warning and returns None, `treasury_par_yield` returns None, and the
+# caller falls back to the aggregator's ^TNX quote without anything on the
+# screen saying which source produced the number.
+#
+# Two paths, because they answer different questions. The current month
+# file is small and holds the newest rows; the per-year archive is what a
+# valuation run in the first days of January needs, when the new month's
+# file exists but has no rows in it yet.
+_TREASURY_CURRENT = _TREASURY_BASE + "/current-month/par-yield-curve/csv/current-month.csv"
+_TREASURY_ARCHIVE = _TREASURY_BASE + "/daily-treasury-rate-archives/par-yield-curve-rates-{year}.csv"
 
 # The tenors this model asks for, mapped to the column headings Treasury
 # publishes them under. Deliberately a subset: the curve carries fourteen
@@ -224,8 +242,11 @@ def treasury_par_yield(tenor: str, *, today: date | None = None
     column, label = mapped
 
     year = (today or date.today()).year
-    for candidate in (year, year - 1):
-        body = _get(_TREASURY_CSV.format(year=candidate))
+    sources = [_TREASURY_CURRENT,
+               _TREASURY_ARCHIVE.format(year=year),
+               _TREASURY_ARCHIVE.format(year=year - 1)]
+    for url in sources:
+        body = _get(url)
         if not body:
             continue
         parsed = _parse_treasury(body, column)
