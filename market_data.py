@@ -104,6 +104,17 @@ class TickerNotFoundError(MarketDataError):
     """
 
 
+# What a reader is told when the market data needed to value a company
+# did not arrive. One definition, because there is one situation: the
+# suitability guard reaches it from the equity value and `_resolve_shares`
+# reaches it from the share count, and a reader should not be able to
+# tell which noticed first.
+MARKET_DATA_UNAVAILABLE = (
+    "Market data for this company isn't available right now, so the "
+    "discount rate can't be worked out. Try again later."
+)
+
+
 class DataUnavailableError(MarketDataError):
     """
     Yahoo is reachable but did not return usable data right now.
@@ -2924,10 +2935,21 @@ def _resolve_shares(fin: CompanyFinancials,
         return (float(market_cap) / price / 1e6,
                 "derived from marketCap / price (last resort)")
 
-    raise DataUnavailableError(
-        f"Could not determine a share count for '{fin.ticker}'. Without one "
-        "the model cannot produce a per-share value."
-    )
+    # THE SAME SENTENCE THE SUITABILITY REFUSAL USES.
+    #
+    # It said "Could not determine a share count for 'AAPL'. Without one
+    # the model cannot produce a per-share value." - true, and about our
+    # plumbing rather than about the company. A reader met one of two
+    # different explanations for one situation depending on which code
+    # path noticed first: this one raises from inside `base_year_from`,
+    # before suitability runs, so the friendly refusal written for exactly
+    # this never got the chance.
+    #
+    # The status differs and should: this is a 502, because the data
+    # provider failed us, while the suitability guard is a 422 about this
+    # company. The words a reader sees are the same either way, from one
+    # definition.
+    raise DataUnavailableError(MARKET_DATA_UNAVAILABLE)
 
 
 # ---------------------------------------------------------------------------

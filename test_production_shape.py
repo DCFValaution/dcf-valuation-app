@@ -154,30 +154,60 @@ class TestTheShapeThatTookTheSiteDown:
 class TestWhenEvenTheTrailingBaseIsMissing:
     """No market cap, no annual share count, no trailing count either.
 
-    WHICH MESSAGE THE READER GETS, and it is not the friendly one.
+    ONE SITUATION, ONE SENTENCE.
 
-    `_resolve_shares` raises from inside `base_year_from`, which runs
-    BEFORE suitability, so the request fails with "Could not determine a
-    share count" rather than reaching the market-data refusal written for
-    exactly this situation. Both are honest and neither invents a rate.
-    This records which one it is rather than asserting the one that would
-    be nicer, because a test that describes the wrong path is worse than
-    no test.
+    A reader used to meet one of two explanations depending on which code
+    path noticed first. `_resolve_shares` raises from inside
+    `base_year_from`, before suitability runs, so it answered "Could not
+    determine a share count ... the model cannot produce a per-share
+    value" - true, and about our plumbing rather than about the company -
+    while the friendly refusal written for exactly this case never got the
+    chance to speak.
+
+    Both now say the same thing, from one definition. The HTTP status
+    still differs and should: the raise is a 502 because the data provider
+    failed us, the guard is a 422 about this company.
     """
 
-    def test_it_fails_loudly_rather_than_inventing_a_rate(self, pinned):
+    def test_the_reader_gets_the_market_data_sentence(self, pinned):
+        from market_data import DataUnavailableError, MARKET_DATA_UNAVAILABLE
+
+        fin = production_shape(trailing=False)
+        pinned.setattr(An, "fetch_financials", lambda t, **k: fin)
+        with pytest.raises(DataUnavailableError) as caught:
+            An.value_company("TEST")
+
+        assert str(caught.value) == MARKET_DATA_UNAVAILABLE
+        assert "Try again later" in str(caught.value)
+
+    def test_it_no_longer_talks_about_share_counts(self, pinned):
+        """The reader did not ask about our denominator."""
         from market_data import DataUnavailableError
 
         fin = production_shape(trailing=False)
         pinned.setattr(An, "fetch_financials", lambda t, **k: fin)
         with pytest.raises(DataUnavailableError) as caught:
             An.value_company("TEST")
-        assert "share count" in str(caught.value)
 
-    def test_the_equity_value_itself_still_reports_the_reason(self, pinned):
-        """The guard's own diagnosis is intact even though the request
-        never reaches it - which is what makes the two messages worth
-        unifying later rather than urgently."""
+        text = str(caught.value).lower()
+        for phrase in ("share count", "per-share value", "could not determine"):
+            assert phrase not in text, f"{phrase!r} still in {text!r}"
+
+    def test_the_suitability_guard_says_the_very_same_thing(self, pinned):
+        """One definition, so the two cannot drift apart again."""
+        from market_data import MARKET_DATA_UNAVAILABLE
+
+        fin = production_shape()
+        fin.profile["price"] = 0.0          # guard reachable: no equity value
+        pinned.setattr(An, "fetch_financials", lambda t, **k: fin)
+        report = An.value_company("TEST")
+
+        assert not report.suitable
+        assert MARKET_DATA_UNAVAILABLE in report.suitability.reasons
+
+    def test_the_equity_value_still_reports_its_own_diagnosis(self, pinned):
+        """Unified for the reader, not for us: the developer-facing source
+        label still says which input was missing."""
         value, source = equity_value_of(production_shape(trailing=False))
         assert value == 0
         assert source.startswith("no share count")
@@ -202,3 +232,69 @@ class TestWhenTheSectorIsMissing:
             "a company with no sector cannot be judged suitable for this "
             "model, because suitability is partly a question about its "
             "sector")
+
+
+# --- The perpetuity's last line of defence ----------------------------
+
+class TestGrowthCannotMeetTheDiscountRate:
+    """Production reported Apple with 4.00% terminal growth against a
+    2.94% discount rate for several days.
+
+    Gordon growth divides by `wacc - g`. Above WACC that denominator is
+    negative and the terminal value comes back as a confident negative
+    number; just below it, the figure runs away. Neither is a valuation
+    and both look like one.
+
+    The derivation's ceiling is sound - forcing WACC to 2.94%, 3.32% and
+    4.49% gives growth of 0.00%, 0.32% and 1.49%, exactly
+    `min(rf, long-run, WACC - 3pp)` - so the two figures in that response
+    were not describing the same WACC. Which is the argument for holding
+    the rate at the point of division as well, where no caller can route
+    around it.
+    """
+
+    @pytest.mark.parametrize("wacc,growth", [
+        (0.0294, 0.04),    # Apple, as production reported it
+        (0.0332, 0.04),    # Amazon, the same day
+        (0.03, 0.03),      # exactly equal: division by zero
+        (0.05, 0.09),      # growth above the discount rate entirely
+    ])
+    def test_the_perpetuity_is_held_below_the_discount_rate(self, wacc,
+                                                            growth):
+        from dcf import PERPETUITY_MARGIN, _perpetuity_growth
+
+        held = _perpetuity_growth(growth, wacc)
+        assert held <= max(wacc - PERPETUITY_MARGIN, 0.0) + 1e-12
+        assert held < wacc, f"g {held} must be below WACC {wacc}"
+
+    def test_a_sane_rate_passes_through_untouched(self):
+        from dcf import _perpetuity_growth
+
+        assert _perpetuity_growth(0.04, 0.0956) == 0.04
+
+    def test_a_rate_exactly_on_the_margin_passes(self):
+        """Coca-Cola sits there: 3.78% against a WACC of 6.78%. The guard
+        must not fire on the cap working."""
+        from dcf import _perpetuity_growth
+
+        assert _perpetuity_growth(0.0378, 0.0678) == pytest.approx(0.0378)
+
+    def test_the_figure_that_comes_out_is_finite_and_positive(self):
+        """Not just that g was clamped - that the valuation it produces is
+        a number a reader could act on."""
+        from dataclasses import replace
+        from dcf import BaseYearData, run_dcf
+        from test_warning_tiers import _fin as _tv_fin
+        import assumptions as A2
+
+        A2.fetch_risk_free_rate = lambda tenor="year10": (0.0507, "pinned")
+        d = A2.derive_assumptions(_tv_fin())
+        degenerate = replace(d.assumptions, wacc=0.0294, terminal_growth=0.04)
+        base = BaseYearData(revenue=10_000, total_debt=1_000, cash=1_000,
+                            shares=1_000, current_price=100.0)
+
+        r = run_dcf(base, degenerate)
+        assert r.intrinsic_value_per_share == r.intrinsic_value_per_share
+        assert r.pv_terminal_value > 0, (
+            "a negative denominator produces a confident negative terminal "
+            "value, which is the failure this guard exists for")

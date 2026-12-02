@@ -44,7 +44,8 @@ from ddm_assumptions import (DIVIDEND_CUT_TOLERANCE, DerivedDDMAssumptions,
                              derive_ddm_assumptions)
 from datetime import date
 
-from market_data import (CompanyFinancials, DataUnavailableError, MarketDataError,
+from market_data import (MARKET_DATA_UNAVAILABLE, CompanyFinancials,
+                         DataUnavailableError, MarketDataError,
                          MarketFigures, RateLimitedError, TickerNotFoundError,
                          base_year_from, fetch_also_watched, fetch_classification,
                          fetch_dividends, fetch_financials, fetch_market_figures, num)
@@ -1078,10 +1079,7 @@ def assess_suitability(fin: CompanyFinancials, derived: DerivedAssumptions,
             debt_value > 0 and capital > 0
             and equity_value / capital < MIN_EQUITY_WEIGHT):
         codes.append("market_data_unavailable")
-        reasons.append(
-            "Market data for this company isn't available right now, so the "
-            "discount rate can't be worked out. Try again later."
-        )
+        reasons.append(MARKET_DATA_UNAVAILABLE)
 
     # --- Blocking: no revenue ---------------------------------------------
     revenue = num(latest, "revenue")
