@@ -1,0 +1,177 @@
+"""Value two companies on production and check the answers are sane.
+
+WHY THIS EXISTS
+---------------
+On 2 December 2026 production had been serving inflated valuations for
+several days and nothing had noticed. The profile feed stopped carrying
+a market cap, the annual statements stopped carrying a share count, the
+equity value came out zero, the capital-structure weights collapsed to
+0% equity against 100% debt, and WACC became the after-tax cost of debt:
+2.94% for Apple against a cost of equity of 9.66%. Ten years of cash
+flow discounted at a third of the right rate. Microsoft came out at
+$1,134 against a $475 price.
+
+Every signal was there. All of it was in numbers nobody reads.
+
+So this reads them. It is not a test of the model - the suite does that,
+and did, and passed throughout - it is a test of the model against the
+data production is actually served, which is the thing that changed.
+
+WHAT IT DELIBERATELY DOES NOT DO
+--------------------------------
+No secrets, no token, no account. It calls the same public endpoint any
+reader calls and checks the published figures. If it ever needs a
+credential, something has gone wrong with its design rather than with
+production.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import urllib.error
+import urllib.request
+
+DEFAULT_BASE = "https://dcf-valuation-api.onrender.com"
+
+# Two is enough. Both are large, liquid, profitable and valued by the
+# standard path, so anything that refuses them is either a real outage or
+# a change worth looking at by hand.
+TICKERS = ("AAPL", "MSFT")
+
+# Render's free instance sleeps, and waking it has been measured at 19.4
+# seconds. A cold start is not an alarm, so the timeout is long and one
+# retry is allowed before anything is reported.
+TIMEOUT_SECONDS = 120
+RETRIES = 1
+
+# --- The bands --------------------------------------------------------
+#
+# Wide on purpose. This is not a view about what these companies are
+# worth - that is the model's job and it is allowed to disagree with the
+# market. Each band is set where the only plausible explanation for
+# crossing it is broken input data.
+
+MIN_EQUITY_WEIGHT = 0.50     # was 0.000 throughout the outage
+WACC_BAND = (0.05, 0.15)     # was 0.0294
+VALUE_VS_PRICE = (0.2, 5.0)  # Microsoft was 2.4x its price
+TERMINAL_GROWTH_MARGIN = 0.03
+
+# The cap is `WACC - 3pp` and companies sit exactly on it - Coca-Cola did
+# on the day this was written, at 3.78% against a WACC of 6.78%. A strict
+# comparison would report that as a failure every day, so the assertion
+# allows a basis point of arithmetic slack.
+GROWTH_TOLERANCE = 0.0001
+
+
+class Failure(Exception):
+    """One assertion, phrased for somebody reading an issue at 7am."""
+
+
+def fetch(base: str, ticker: str) -> dict:
+    url = f"{base}/valuation/{ticker}"
+    last: Exception | None = None
+    for attempt in range(RETRIES + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            # A refusal is a 422 with a body worth reading, not a
+            # transport failure.
+            if e.code == 422:
+                return json.loads(e.read().decode("utf-8"))
+            last = e
+        except Exception as e:                      # noqa: BLE001
+            last = e
+        if attempt < RETRIES:
+            print(f"  {ticker}: {last!r} - retrying once")
+    raise Failure(f"{ticker}: could not be valued at all ({last!r})")
+
+
+def check(ticker: str, body: dict) -> list[str]:
+    """Every problem with this response, not just the first."""
+    problems: list[str] = []
+
+    def bad(text: str) -> None:
+        problems.append(f"{ticker}: {text}")
+
+    if body.get("code") == "upstream_error":
+        bad(f"upstream error - {str(body.get('message'))[:160]}")
+        return problems
+    if body.get("reasons"):
+        bad(f"refused - {body['reasons'][0][:160]}")
+        return problems
+    if not body.get("suitable"):
+        bad("not suitable, with no reason given")
+        return problems
+
+    wacc = body.get("wacc_build_up") or {}
+    weight_equity = wacc.get("weight_equity")
+    rate = wacc.get("wacc")
+    source = wacc.get("equity_value_source")
+    price = body.get("current_price")
+    value = body.get("intrinsic_value_per_share")
+    growth = next((i["value"] for i in (body.get("global_levers") or [])
+                   if i["name"] == "terminal_growth"), None)
+    rf = next((i for i in (body.get("wacc_inputs") or [])
+               if i["name"] == "risk_free_rate"), {})
+
+    if weight_equity is None or weight_equity < MIN_EQUITY_WEIGHT:
+        bad(f"equity weight {weight_equity!r} - the capital structure is "
+            f"wrong, which is how WACC became the cost of debt in December")
+    if rate is None or not WACC_BAND[0] <= rate <= WACC_BAND[1]:
+        bad(f"WACC {rate!r} is outside {WACC_BAND[0]:.0%}-{WACC_BAND[1]:.0%}")
+    if source is None or str(source).startswith("no "):
+        bad(f"equity value source is {source!r}")
+    if growth is None or rate is None:
+        bad("terminal growth or WACC missing, so their gap cannot be checked")
+    elif growth > rate - TERMINAL_GROWTH_MARGIN + GROWTH_TOLERANCE:
+        bad(f"terminal growth {growth:.2%} is not at least "
+            f"{TERMINAL_GROWTH_MARGIN:.0%} below WACC {rate:.2%}")
+    if "Treasury" not in str(rf.get("detail") or ""):
+        bad(f"risk-free rate came from {str(rf.get('detail'))[:80]!r} rather "
+            f"than the Treasury curve")
+    if not price or not value:
+        bad(f"value {value!r} against price {price!r}")
+    elif not VALUE_VS_PRICE[0] * price <= value <= VALUE_VS_PRICE[1] * price:
+        bad(f"value ${value:,.2f} against a ${price:,.2f} price is outside "
+            f"{VALUE_VS_PRICE[0]:g}x-{VALUE_VS_PRICE[1]:g}x")
+
+    return problems
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", default=DEFAULT_BASE)
+    args = parser.parse_args()
+
+    print(f"canary against {args.base}")
+    problems: list[str] = []
+    for ticker in TICKERS:
+        try:
+            body = fetch(args.base, ticker)
+        except Failure as e:
+            problems.append(str(e))
+            continue
+        found = check(ticker, body)
+        wacc = body.get("wacc_build_up") or {}
+        print(f"  {ticker}: value={body.get('intrinsic_value_per_share')} "
+              f"price={body.get('current_price')} "
+              f"w_eq={wacc.get('weight_equity')} wacc={wacc.get('wacc')} "
+              f"equity_source={wacc.get('equity_value_source')!r} "
+              f"-> {'ok' if not found else 'FAILED'}")
+        problems.extend(found)
+
+    if not problems:
+        print("\nall checks passed")
+        return 0
+
+    print("\nFAILED:")
+    for problem in problems:
+        print(f"  - {problem}")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

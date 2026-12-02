@@ -1,0 +1,108 @@
+# Does production still produce sane valuations?
+#
+# WHY THIS EXISTS
+# ---------------
+# Production served inflated valuations for several days in December 2026
+# and nothing noticed. The market cap stopped arriving, the annual
+# statements stopped carrying a share count, the capital-structure
+# weights collapsed to 0% equity, and WACC became the after-tax cost of
+# debt - 2.94% for Apple. Microsoft came out at $1,134 against a $475
+# price. Every test passed, throughout: the model was correct and the
+# data under it was not.
+#
+# So this does not test the model. It asks production for two valuations
+# and checks the published figures are possible. Replaying the responses
+# production actually served during the outage, it fails on four separate
+# assertions for Apple and three for Microsoft.
+#
+# NO SECRETS. It calls the same public endpoint any reader calls, and the
+# only credential is the GITHUB_TOKEN GitHub issues to the run itself for
+# filing the issue.
+
+name: production canary
+
+on:
+  schedule:
+    # 07:10 UTC daily. Ten past, because everything scheduled on the hour
+    # queues behind everything else scheduled on the hour.
+    - cron: "10 7 * * *"
+  workflow_dispatch:
+    inputs:
+      base:
+        description: >-
+          API to check. Defaults to production. A deliberately wrong one
+          proves the alarm works without breaking anything, which is the
+          only way to find out whether it does.
+        required: false
+        default: "https://dcf-valuation-api.onrender.com"
+
+# Only what filing and closing an issue needs.
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: production-canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # No pip install: the canary uses the standard library only, so a
+      # broken dependency cannot be mistaken for a broken production.
+      - name: Value AAPL and MSFT on production
+        id: canary
+        env:
+          BASE: ${{ inputs.base || 'https://dcf-valuation-api.onrender.com' }}
+        run: |
+          set +e
+          python tools/canary.py --base "${BASE}" | tee canary.log
+          echo "status=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+
+      # ONE issue, not one per day. A week-long outage should be a single
+      # conversation, so an open issue with this title is updated with a
+      # comment rather than duplicated.
+      - name: Open or update the issue
+        if: steps.canary.outputs.status != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Production canary failed: valuations are not sane"
+        run: |
+          BODY=$(printf 'The canary could not get a plausible valuation out of production.\n\n```\n%s\n```\n\nRun: %s/%s/actions/runs/%s\n\nWhat each check means, and the December 2026 outage it is drawn from, is in `tools/canary.py`.\n' \
+            "$(cat canary.log)" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
+          EXISTING=$(gh issue list --state open --search "$TITLE in:title" \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+            echo "commented on #$EXISTING"
+          else
+            gh issue create --title "$TITLE" --body "$BODY" --label canary \
+              || gh issue create --title "$TITLE" --body "$BODY"
+          fi
+
+      # A later pass closes it, so the issue list is the current state of
+      # production rather than a history of its moods.
+      - name: Close the issue once production is sane again
+        if: steps.canary.outputs.status == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Production canary failed: valuations are not sane"
+        run: |
+          EXISTING=$(gh issue list --state open --search "$TITLE in:title" \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue close "$EXISTING" \
+              --comment "Canary passed on run $GITHUB_RUN_ID. Closing."
+            echo "closed #$EXISTING"
+          fi
+
+      - name: Fail the run so the badge and the email agree with the issue
+        if: steps.canary.outputs.status != '0'
+        run: exit 1
