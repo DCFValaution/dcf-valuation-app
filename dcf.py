@@ -434,14 +434,20 @@ def _perpetuity_growth(g: float, wacc: float) -> float:
     more to a reader than an exception - but it is logged, because a clamp
     that fires means something upstream is wrong.
     """
-    limit = wacc - PERPETUITY_MARGIN
-    if g <= limit:
+    # The floor matters as much as the margin. For a company whose cost of
+    # capital is under three points, `wacc - margin` is NEGATIVE and growth
+    # is already held at zero by the ceiling - correctly, and with nothing
+    # wrong upstream. Comparing against the raw limit reported that as a
+    # failure every time, which is how a backstop earns a reputation for
+    # crying wolf and stops being read.
+    held = max(wacc - PERPETUITY_MARGIN, 0.0)
+    if g <= held:
         return g
     logging.getLogger(__name__).warning(
         "terminal growth %.4f is not %.0fpp below a WACC of %.4f; held at "
         "%.4f. Something upstream let it through.",
-        g, PERPETUITY_MARGIN * 100, wacc, max(limit, 0.0))
-    return max(limit, 0.0)
+        g, PERPETUITY_MARGIN * 100, wacc, held)
+    return held
 
 
 def run_dcf(base: BaseYearData, assumptions: Assumptions,

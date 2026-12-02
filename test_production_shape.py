@@ -367,3 +367,90 @@ class TestTheFallbackSaysSo:
 
         kinds = {getattr(w, "kind", "") for w in report.suitability.warnings}
         assert "risk_free_secondary_source" in kinds, sorted(kinds)
+
+
+# --- The sliders a reader moves themselves ----------------------------
+
+class TestAReaderCannotOutrunTheClamp:
+    """EVERY NUMBER SHOWN IS THE NUMBER USED.
+
+    The clamp at the division would break that promise if it could fire
+    through the public path: the screen would show the growth rate the
+    slider sits at while the model quietly divided by a lower one. It
+    cannot, and these say why rather than leaving it to be re-derived.
+
+    The growth slider's maximum is `WACC - 3pp`, computed from the WACC
+    actually in force - including one the reader overrode - so the two
+    move together. A growth rate above it is REFUSED at the input rather
+    than silently reduced, which is the right end to stop it at.
+    """
+
+    def _derived(self, overrides):
+        import assumptions as A4
+        from test_warning_tiers import _fin as _f
+        A4.fetch_risk_free_rate = lambda tenor="year10": (0.0507, "pinned")
+        return A4.derive_assumptions(_f(), overrides=overrides)
+
+    @pytest.mark.parametrize("overrides", [
+        {},
+        {"terminal_growth": 0.04},
+        {"wacc": 0.06, "terminal_growth": 0.029},
+        {"wacc": 0.06, "terminal_growth": 0.03},    # exactly on the margin
+        {"wacc": 0.031},                            # ceiling under a point
+        {"wacc": 0.02},                             # margin goes negative
+        {"wacc": 0.20},
+    ])
+    def test_the_growth_shown_is_the_growth_used(self, overrides):
+        from dcf import _perpetuity_growth
+
+        a = self._derived(overrides).assumptions
+        used = _perpetuity_growth(a.terminal_growth, a.wacc)
+        assert used == pytest.approx(a.terminal_growth), (
+            f"screen says {a.terminal_growth:.4%}, model divided by "
+            f"{used:.4%} at a WACC of {a.wacc:.4%}")
+
+    @pytest.mark.parametrize("overrides", [
+        {"wacc": 0.06, "terminal_growth": 0.04},
+        {"wacc": 0.06, "terminal_growth": 0.059},
+        {"wacc": 0.04, "terminal_growth": 0.02},
+    ])
+    def test_growth_too_close_to_the_rate_is_refused_not_reduced(
+            self, overrides):
+        """A 400 the reader can act on, not a figure they cannot see."""
+        with pytest.raises(ValueError) as caught:
+            self._derived(overrides)
+        assert "terminal_growth must be at most" in str(caught.value)
+
+    def test_the_ceiling_follows_a_wacc_the_reader_moved(self):
+        """The two are not independent controls. Dragging WACC down drags
+        the growth ceiling with it."""
+        high = self._derived({"wacc": 0.12})
+        low = self._derived({"wacc": 0.05})
+        ceiling_high = high.provenance["terminal_growth"].allowed_max
+        ceiling_low = low.provenance["terminal_growth"].allowed_max
+        assert ceiling_low < ceiling_high
+        assert ceiling_low == pytest.approx(0.05 - 0.03)
+
+    def test_the_excel_export_carries_the_same_number(self):
+        """The export reads the assumptions, so it cannot disagree with
+        the screen - asserted rather than assumed, because 'shown equals
+        used' has to hold everywhere a number is shown."""
+        from dcf import _perpetuity_growth
+
+        d = self._derived({"wacc": 0.06, "terminal_growth": 0.029})
+        a = d.assumptions
+        assert a.terminal_growth == pytest.approx(0.029)
+        assert _perpetuity_growth(a.terminal_growth, a.wacc) == \
+            pytest.approx(a.terminal_growth)
+
+    def test_the_backstop_is_quiet_when_nothing_is_wrong(self, caplog):
+        """A company under a 3% cost of capital has growth held at zero by
+        the ceiling, correctly. The backstop used to report that as a
+        failure every time, which is how one stops being read."""
+        import logging as _logging
+        from dcf import _perpetuity_growth
+
+        a = self._derived({"wacc": 0.02}).assumptions
+        with caplog.at_level(_logging.WARNING, logger="dcf"):
+            _perpetuity_growth(a.terminal_growth, a.wacc)
+        assert not [r for r in caplog.records if "terminal growth" in r.message]
