@@ -1,6 +1,7 @@
 """DCF valuation engine — reproduces the logic from AAPL_DCF_Model.xlsx."""
 
 from dataclasses import dataclass, field, replace
+import logging
 from typing import List, Optional
 
 
@@ -403,13 +404,53 @@ class DCFResult:
     sensitivity_gs: List[float]
 
 
+# The least room the perpetuity needs between the discount rate and the
+# growth rate. The same margin `terminal_growth_ceiling` applies when it
+# derives the rate; this is the last line, where it is used.
+PERPETUITY_MARGIN = 0.03
+
+
+def _perpetuity_growth(g: float, wacc: float) -> float:
+    """Long-run growth, held far enough below the discount rate to divide.
+
+    THE LAST LINE, AND IT SHOULD NEVER FIRE.
+
+    `terminal_growth_ceiling` already holds the derived rate three points
+    below WACC, the slider's maximum is that ceiling, and an override is
+    clamped to it. All of which was true in December 2026, when production
+    reported Apple with 4.00% growth against a 2.94% discount rate for
+    several days - two numbers from the same response that cannot both be
+    describing the same perpetuity.
+
+    Gordon growth divides by `wacc - g`. At g above WACC that denominator
+    is negative and the terminal value comes back as a confident negative
+    number; at g just below it the denominator approaches zero and the
+    figure runs away. Neither is a valuation, and both look like one.
+
+    So the growth rate is held here as well, at the point of division,
+    where no caller can route around it. Clamping rather than raising
+    because this is reached through four public entry points including the
+    sensitivity table, and a figure computed at a defensible rate is worth
+    more to a reader than an exception - but it is logged, because a clamp
+    that fires means something upstream is wrong.
+    """
+    limit = wacc - PERPETUITY_MARGIN
+    if g <= limit:
+        return g
+    logging.getLogger(__name__).warning(
+        "terminal growth %.4f is not %.0fpp below a WACC of %.4f; held at "
+        "%.4f. Something upstream let it through.",
+        g, PERPETUITY_MARGIN * 100, wacc, max(limit, 0.0))
+    return max(limit, 0.0)
+
+
 def run_dcf(base: BaseYearData, assumptions: Assumptions,
             *, with_sensitivity: bool = True) -> DCFResult:
     """The model. `with_sensitivity` is False only when called from inside
     the sensitivity table, which would otherwise ask for a table of tables."""
     n = assumptions.projection_years
-    g = assumptions.terminal_growth
     wacc = assumptions.wacc
+    g = _perpetuity_growth(assumptions.terminal_growth, wacc)
 
     # --- Revenue projection & UFCF build ---
     # One rate per projected year. With the fade off every entry is the same

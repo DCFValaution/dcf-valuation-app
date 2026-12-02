@@ -181,11 +181,29 @@ def test_sensitivity_marks_undefined_cells_when_growth_meets_wacc():
     from dataclasses import replace
     from dcf import BaseYearData, run_dcf
 
+    import dcf as Dcf
+
     d = derive_assumptions(make_fin(), overrides={"wacc": 0.06})
     degenerate = replace(d.assumptions, wacc=0.03, terminal_growth=0.025)
     base = BaseYearData(revenue=10_000, total_debt=1_000, cash=1_000,
                         shares=1_000, current_price=100.0)
-    r = run_dcf(base, degenerate)
+
+    # The margin is stood down for this test, and only for this test.
+    #
+    # `run_dcf` now holds terminal growth three points below WACC at the
+    # point of division, so a centre this degenerate never reaches the
+    # grid: g would be clamped to 0% and every cell would be defined. That
+    # guard is the subject of its own tests. This one is about the CELL
+    # check, which has to keep working for its own reasons - it is the
+    # thing that would catch a grid built from somewhere the clamp does
+    # not run - and with the margin in force there is no longer any way to
+    # reach it through the public path.
+    margin = Dcf.PERPETUITY_MARGIN
+    Dcf.PERPETUITY_MARGIN = 0.0
+    try:
+        r = run_dcf(base, degenerate)
+    finally:
+        Dcf.PERPETUITY_MARGIN = margin
 
     assert r.sensitivity[0][3] is None, "g at or above WACC must be undefined"
     assert r.sensitivity[0][4] is None
