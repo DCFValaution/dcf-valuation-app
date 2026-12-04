@@ -848,6 +848,14 @@ class _ValuationScreenState extends State<ValuationScreen> {
       if ((derived - current).abs() > 0.00005) out[spec.name] = current;
     }
     out.addAll(_fadeOverrides);
+    // The horizon is an Advanced control, so it is not in `_specs` and the
+    // loop above never sees it. Added here for the same reason the fade
+    // and the margin target are: this map is what goes to the backend AND
+    // what a save stores, so anything missing from it is an override the
+    // figure used and the save forgot.
+    if (_projectionYears != kDefaultProjectionYears) {
+      out['projection_years'] = _projectionYears.toDouble();
+    }
     if (_marginTargetEnabled) {
       out['target_operating_margin'] = _marginTargetValue;
       out['margin_convergence_year'] = _marginConvergenceYear.toDouble();
@@ -1152,20 +1160,43 @@ class _ValuationScreenState extends State<ValuationScreen> {
         applied = true;
       }
     }
+    // The horizon is not one of `_specs`, so the loop above skips it and a
+    // save that carried one reopened at ten with nothing said. It is the
+    // one override a reader cannot spot from the figure alone - every
+    // other difference shows up on a slider they can see.
+    final years = saved['projection_years'];
+    if (years != null && years.round() != _projectionYears) {
+      _slider['projection_years'] = years;
+      applied = true;
+    }
     // Confirm with the backend, exactly as releasing a slider does: the
     // local engine's preview is not the figure this screen promises.
     if (applied) _confirmNow();
   }
 
-  /// The forecast horizon, as the backend set it.
+  /// The forecast horizon: the reader's, then the backend's, then ten.
   ///
-  /// From the full assumption set rather than the slider map: the horizon
-  /// stopped being a control when it became ten years for every company,
-  /// so `_derived` - which is built from the slider specs - no longer has
-  /// it, and the old lookup fell through to a hardcoded five.
-  int get _projectionYears => (_fullAssumptions['projection_years'] ??
+  /// It stopped being a control when it became ten years for every
+  /// company, and the lookup went to the full assumption set because
+  /// `_derived` - built from the slider specs - no longer carried it. It
+  /// is a control again, in the Advanced panel and lengthen-only, so the
+  /// reader's own value comes first again. The fallback chain stays: a
+  /// reader who never opens the panel sees exactly what they saw before.
+  int get _projectionYears => (_slider['projection_years'] ??
+          _fullAssumptions['projection_years'] ??
           kDefaultProjectionYears)
       .round();
+
+  /// A longer forecast, which is the only direction on offer.
+  ///
+  /// Routed through the ordinary slider path so it behaves like every
+  /// other override - held locally, marked as the reader's, confirmed by
+  /// a round trip - rather than becoming a second way of changing an
+  /// assumption with its own rules.
+  void _onProjectionYearsChanged(int years) {
+    if (years == _projectionYears) return;
+    _onSliderChanged('projection_years', years.toDouble());
+  }
 
   void _onReinvestmentChanged(String method) {
     setState(() => _reinvestmentMethod = method);
@@ -1777,6 +1808,9 @@ class _ValuationScreenState extends State<ValuationScreen> {
                                     _onMarginConvergenceYearChanged,
                                 onMarginChangeEnd: _confirmNow,
                                 onReinvestmentChanged: _onReinvestmentChanged,
+                                onProjectionYearsChanged:
+                                    _onProjectionYearsChanged,
+                                onProjectionYearsChangeEnd: _confirmNow,
                               ),
                             ],
                             if (_derived.isNotEmpty) ...[

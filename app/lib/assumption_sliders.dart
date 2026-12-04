@@ -269,6 +269,34 @@ const List<AdjustableAssumption> kAdjustable = [
 /// one figure in the model that came from the company rather than from a
 /// judgement about it, and a slider sitting there pre-filled would invite a
 /// view the model has no basis for.
+/// How many years are forecast before the perpetuity takes over.
+///
+/// LENGTHEN ONLY, and the floor is the default rather than the engine's
+/// lower bound. A shorter forecast moves value into the perpetuity,
+/// which is the one part of the model nobody can check - and it is the
+/// direction somebody reaches for when they do not like the answer.
+/// Amazon measures $54.99 at five years against $35.38 at ten, and
+/// nothing about shortening the forecast makes the larger figure more
+/// true.
+///
+/// Lengthening does the opposite. Apple runs $190.25 to $224.84 across
+/// this range while the share of its value sitting beyond the forecast
+/// falls from 54.8% to 32.8%: the reader is taking on more of the model,
+/// not less. The backend refuses anything below ten, so this range is the
+/// control agreeing with the engine rather than guarding it.
+const AdjustableAssumption kForecastHorizon = AdjustableAssumption(
+  name: 'projection_years',
+  // "Years", not "Forecast length": the control above the slider already
+  // carries that heading, and the row repeating it printed the same
+  // phrase twice, one line apart.
+  label: 'Years',
+  help: 'Years forecast before the long-run assumption takes over',
+  min: 10,
+  max: 20,
+  step: 1,
+  isPercent: false,
+);
+
 const List<AdjustableAssumption> kMarginTarget = [
   AdjustableAssumption(
     name: 'target_operating_margin',
@@ -705,6 +733,113 @@ class AssumptionSliders extends StatelessWidget {
 /// on [kMarginTarget]. When it is switched on the target seeds at the
 /// company's own margin, so the first thing the reader sees is their own
 /// starting point rather than a number the model made up.
+/// The forecast length, as a control rather than a constant.
+///
+/// It sits in the Advanced panel on both screens because it changes the
+/// SHAPE of the model rather than one of its numbers - the panel's own
+/// stated remit - and because almost nobody should touch it. The default
+/// is the figure the app stands behind.
+class ForecastHorizonControl extends StatelessWidget {
+  const ForecastHorizonControl({
+    super.key,
+    required this.years,
+    required this.onChanged,
+    this.onChangeEnd,
+    this.busy = false,
+    this.speculative = false,
+  });
+
+  final int years;
+  final ValueChanged<int> onChanged;
+  final VoidCallback? onChangeEnd;
+  final bool busy;
+
+  /// On the speculative screen this is the forecast AFTER profitability.
+  /// The path to profitability has its own length, and its own slider on
+  /// the main screen, so the two have to be told apart here.
+  final bool speculative;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          speculative
+              ? 'Forecast after profitability'
+              : 'Forecast length',
+          style: context.text.labelLarge
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          speculative
+              ? 'Years of ordinary forecast once the target margin is '
+                  'reached, before the long-run assumption takes over.'
+              : 'Years forecast in detail before the long-run assumption '
+                  'takes over. It can be lengthened but not shortened: a '
+                  'shorter forecast only moves value into the part nobody '
+                  'can check.',
+          style: context.text.labelSmall?.copyWith(
+            color: colors.textSecondary,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _SliderRow(
+          spec: kForecastHorizon,
+          value: years.toDouble(),
+          derivedValue: 10,
+          // "your assumption" only once it is one. At ten the reader is
+          // looking at the figure the app stands behind, and labelling
+          // that as theirs would quietly hand them the authorship of a
+          // default they never touched.
+          source: years == 10 ? 'the model' : 'your assumption',
+          modified: years != 10,
+          enabled: !busy,
+          onChanged: (v) => onChanged(kForecastHorizon.snap(v).round()),
+          onChangeEnd: onChangeEnd ?? () {},
+          onExactValue: (v) {
+            onChanged(v.round());
+            onChangeEnd?.call();
+          },
+          validate: (text) => parseExactValue(
+            spec: kForecastHorizon,
+            text: text,
+            current: const {},
+            specs: const [kForecastHorizon],
+          ),
+        ),
+        if (years != 10) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Container(
+            key: const Key('horizon-note'),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: colors.cautionSurface,
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+            // The same sentence the backend puts on the result. Said here
+            // as well because this is where the reader is making the
+            // choice, and a note they meet only afterwards is a note that
+            // arrived too late to inform it.
+            child: Text(
+              'A $years-year forecast instead of the usual 10. A longer '
+              'forecast usually raises the figure, because more years of '
+              'growth are counted before the long-run assumption takes '
+              'over.',
+              style: context.text.labelSmall
+                  ?.copyWith(color: colors.caution, height: 1.4),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+
 class MarginTargetControls extends StatelessWidget {
   const MarginTargetControls({
     super.key,

@@ -30,6 +30,8 @@ import 'package:dcf_app/free_valuations.dart';
 import 'package:dcf_app/google_sign_in_button.dart';
 import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/valuation_api.dart';
+import 'package:dcf_app/advanced_panel.dart';
+import 'package:dcf_app/dcf_engine.dart' show fadeLinear;
 import 'package:dcf_app/app_shell.dart';
 import 'package:dcf_app/user_data_store.dart';
 import 'package:dcf_app/valuation_gate.dart';
@@ -97,7 +99,7 @@ class _ShotsAppState extends State<ShotsApp> {
 
   static const _names = [
     'Account', 'Anon', 'Gate', 'Net', 'Fail', 'Offline', 'Counter',
-    'Button', 'Welcome', 'Shell',
+    'Button', 'Welcome', 'Shell', 'Adv', 'SpecAdv',
   ];
 
   @override
@@ -161,6 +163,12 @@ class _ShotsAppState extends State<ShotsApp> {
             // Value tab here values a real company and shows the real
             // allowance the server sent, rather than a number typed into
             // a mock.
+            // The two Advanced panels, open, with the forecast length
+            // moved off its default so the note is in the picture.
+            10 => _AdvancedPage(years: int.tryParse(
+                Uri.base.queryParameters['yrs'] ?? '') ?? 15),
+            11 => _SpeculativeAdvancedPage(years: int.tryParse(
+                Uri.base.queryParameters['yrs'] ?? '') ?? 15),
             _ => _ShellPage(
                 key: ValueKey('shell-$_tab-$_signed'),
                 signedIn: _signed,
@@ -433,4 +441,72 @@ class _NeverAnswers extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) =>
       Future.any([]);
+}
+
+
+/// The DCF Advanced panel, open.
+///
+/// The real panel with the state it would have at runtime - a growth path,
+/// a return on capital, a discount rate - because the forecast-length
+/// control sits underneath all of it and a screenshot of it alone would
+/// not show where a reader meets it.
+class _AdvancedPage extends StatefulWidget {
+  const _AdvancedPage({required this.years});
+
+  final int years;
+
+  @override
+  State<_AdvancedPage> createState() => _AdvancedPageState();
+}
+
+class _AdvancedPageState extends State<_AdvancedPage> {
+  late int _years = widget.years;
+  bool _fade = true;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: AdvancedPanel(
+          expanded: true,
+          onExpandedChanged: (_) {},
+          fadeEnabled: _fade,
+          onFadeChanged: (v) => setState(() => _fade = v),
+          fadeStartYear: 3,
+          onStartYearChanged: (_) {},
+          fadePattern: fadeLinear,
+          onPatternChanged: (_) {},
+          projectionYears: _years,
+          onProjectionYearsChanged: (v) => setState(() => _years = v),
+          growthPath: const [0.12, 0.11, 0.10, 0.09, 0.08, 0.07, 0.06,
+                             0.05, 0.045, 0.04],
+          currentRoic: 0.21,
+          wacc: 0.0956,
+        ),
+      );
+}
+
+/// The speculative Advanced panel, open. One control, deliberately.
+class _SpeculativeAdvancedPage extends StatefulWidget {
+  const _SpeculativeAdvancedPage({required this.years});
+
+  final int years;
+
+  @override
+  State<_SpeculativeAdvancedPage> createState() =>
+      _SpeculativeAdvancedPageState();
+}
+
+class _SpeculativeAdvancedPageState extends State<_SpeculativeAdvancedPage> {
+  late int _years = widget.years;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: SpeculativeAdvancedPanel(
+          expanded: true,
+          onExpandedChanged: (_) {},
+          projectionYears: _years,
+          onProjectionYearsChanged: (v) => setState(() => _years = v),
+        ),
+      );
 }

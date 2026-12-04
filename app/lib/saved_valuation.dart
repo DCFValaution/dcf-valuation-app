@@ -135,14 +135,28 @@ void _v2ToV3(Map<String, double> a, List<MigrationNote> notes) {
     ));
   }
 
+  // ONLY FOR v1 AND v2 SAVES, which is what this function migrates.
+  //
+  // Their horizon came from a rule that no longer exists: five years or
+  // ten depending on how fast the company was growing, which made the
+  // SHAPE of the model depend on the figure being modelled. A save made
+  // under it is not expressing a reader's choice, so it is dropped and
+  // said.
+  //
+  // A save written under v3 never reaches here, and keeps its horizon -
+  // that one IS a choice, made with a control, and reopening it at ten
+  // would silently change the figure the reader saved.
   final years = a.remove('projection_years');
   if (years != null && years.round() != 10) {
     notes.add(MigrationNote(
       field: 'Forecast length',
-      detail: 'This save set a ${years.round()}-year forecast. The model '
-          'uses ten years for every company now, so the figure has moved. '
-          'A shorter forecast does not make a model more honest — it moves '
-          'value into the perpetuity, which is the part nobody can check.',
+      detail: 'This save set a ${years.round()}-year forecast, under a rule '
+          'that chose five years or ten depending on how fast the company '
+          'was growing. That rule is gone: the forecast is ten years '
+          'unless you lengthen it yourself, so this one has been reset to '
+          'ten and the figure has moved. A shorter forecast does not make '
+          'a model more honest — it moves value into the perpetuity, which '
+          'is the part nobody can check.',
     ));
   }
 

@@ -22,6 +22,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'advanced_panel.dart';
+// For kDefaultProjectionYears: the floor and the default are the
+// same number, and it is defined once beside the engine that uses it.
+import 'dcf_engine.dart' show kDefaultProjectionYears;
 import 'assumption_sliders.dart';
 import 'formatting.dart';
 import 'hypothetical_screen.dart';
@@ -56,6 +60,16 @@ class _SpeculativeScreenState extends State<SpeculativeScreen> {
   Map<String, double> _derived = {};
   Map<String, String> _sources = {};
   Map<String, double> _slider = {};
+
+  /// The forecast AFTER profitability, and whether the panel is open.
+  ///
+  /// Kept apart from `_slider` on purpose. That map is built from
+  /// `kSpeculativeAdjustable`, which is the list of top-level sliders, and
+  /// adding the horizon to it would put it on the main screen beside the
+  /// target margin - where almost nobody should be touching it.
+  int _horizon = kDefaultProjectionYears;
+  int _derivedHorizon = kDefaultProjectionYears;
+  bool _advancedOpen = false;
 
   _Status _status = _Status.confirmed;
   bool _exporting = false;
@@ -95,6 +109,14 @@ class _SpeculativeScreenState extends State<SpeculativeScreen> {
               spec.name: e.assumption(spec.name)!.source,
         };
         _slider = Map.of(_derived);
+        final horizon = e.assumption('projection_years');
+        if (horizon != null) {
+          _derivedHorizon = horizon.value.round();
+          // Only when the reader has not chosen one. A confirmation round
+          // trip echoes the horizon back, and taking it blindly would
+          // undo the choice that caused the round trip.
+          if (_horizon == kDefaultProjectionYears) _horizon = _derivedHorizon;
+        }
       }
       _status = _Status.confirmed;
     });
@@ -106,7 +128,19 @@ class _SpeculativeScreenState extends State<SpeculativeScreen> {
           _slider[spec.name] != null &&
           (_derived[spec.name]! - _slider[spec.name]!).abs() > 0.00005)
         spec.name: _slider[spec.name]!,
+    // The horizon is not one of the top-level specs, so it is added here
+    // rather than swept up by the loop - and only when it differs from
+    // what the backend derived, so an untouched panel sends nothing.
+    if (_horizon != _derivedHorizon) 'projection_years': _horizon.toDouble(),
   };
+
+  void _onHorizonChanged(int years) {
+    if (years == _horizon) return;
+    setState(() {
+      _horizon = years;
+      _status = _Status.stale;
+    });
+  }
 
   void _onChanged(String name, double value) {
     setState(() {
@@ -204,6 +238,16 @@ class _SpeculativeScreenState extends State<SpeculativeScreen> {
                         onChangeEnd: _onChangeEnd,
                         onReset: _reset,
                         statusLine: _StatusLine(status: _status),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      SpeculativeAdvancedPanel(
+                        expanded: _advancedOpen,
+                        onExpandedChanged: (v) =>
+                            setState(() => _advancedOpen = v),
+                        projectionYears: _horizon,
+                        onProjectionYearsChanged: _onHorizonChanged,
+                        onProjectionYearsChangeEnd: _onChangeEnd,
+                        busy: _status == _Status.confirming,
                       ),
                     ],
                     if (_outcome is SpeculativeSuccess) ...[

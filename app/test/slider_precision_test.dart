@@ -72,10 +72,11 @@ void main() {
       for (final s in [
         spec(kDdmAdjustable, 'high_growth_years'),
         spec(kSpeculativeAdjustable, 'years_to_profitability'),
-        // The DCF's own count of years is the margin's convergence year
-        // now. Its projection length is no longer a control: the horizon is
-        // ten years for every company, so there is nothing to choose.
         spec(kMarginTarget, 'margin_convergence_year'),
+        // The forecast length is a control again - in the Advanced panel,
+        // and lengthen-only from ten to twenty. It counts years like the
+        // rest of these and must snap like them.
+        kForecastHorizon,
       ]) {
         expect(s.step, 1, reason: s.name);
         expect(s.isWholeNumber, isTrue);

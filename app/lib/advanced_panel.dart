@@ -36,6 +36,9 @@ class AdvancedPanel extends StatelessWidget {
     required this.fadePattern,
     required this.onPatternChanged,
     required this.projectionYears,
+    this.onProjectionYearsChanged,
+    this.onProjectionYearsChangeEnd,
+    this.speculative = false,
     required this.growthPath,
     this.busy = false,
     this.declineFellBack = false,
@@ -61,6 +64,19 @@ class AdvancedPanel extends StatelessWidget {
   final int marginConvergenceYear;
   final ValueChanged<int>? onMarginConvergenceYearChanged;
   final VoidCallback? onMarginChangeEnd;
+
+  /// The forecast length, when the screen offers it.
+  ///
+  /// Null leaves the panel as it was: the length is still read, to size
+  /// the fade's start year, but not offered. That is how the dividend
+  /// model's panel stays unchanged - it has no multi-year forecast to
+  /// lengthen.
+  final ValueChanged<int>? onProjectionYearsChanged;
+  final VoidCallback? onProjectionYearsChangeEnd;
+
+  /// The speculative screen's forecast is the one AFTER profitability,
+  /// and the control says so.
+  final bool speculative;
 
   /// True when an exponential decline was asked for and the straight line
   /// used instead, because a ratio needs both of its rates positive.
@@ -234,6 +250,18 @@ class AdvancedPanel extends StatelessWidget {
                                   style: context.text.labelSmall?.copyWith(
                                     color: colors.textSecondary,
                                   ),
+                                ),
+                              ],
+                              if (onProjectionYearsChanged != null) ...[
+                                const SizedBox(height: AppSpacing.lg),
+                                Divider(height: 1, color: colors.hairline),
+                                const SizedBox(height: AppSpacing.lg),
+                                ForecastHorizonControl(
+                                  years: projectionYears,
+                                  onChanged: onProjectionYearsChanged!,
+                                  onChangeEnd: onProjectionYearsChangeEnd,
+                                  busy: busy,
+                                  speculative: speculative,
                                 ),
                               ],
                               if (onMarginTargetEnabledChanged != null) ...[
@@ -450,6 +478,122 @@ class _Reinvestment extends StatelessWidget {
               : (selection) => onChanged!(selection.first),
         ),
       ],
+    );
+  }
+}
+
+/// The speculative screen's Advanced section.
+///
+/// ONE CONTROL, and that is the point rather than an omission.
+///
+/// Of the standard panel's options, only the forecast length applies
+/// here, and it was measured before it was offered. The growth decline
+/// shape would collide with the path this model already has - a straight
+/// line to the target margin, then growth at half the rate on the way -
+/// and a second fade control over the top of that is two shapes arguing.
+/// The terminal return on capital is not reachable on this path at all,
+/// deliberately: see PARKED.md. Growth after profitability adds no value
+/// in this model, and offering a lever over an assumption the engine has
+/// no basis for would be worse than not offering one.
+///
+/// So this is not AdvancedPanel with things hidden. It is a different
+/// panel with the one option that belongs on this screen, which is why it
+/// does not take AdvancedPanel's dozen required callbacks for controls it
+/// would never show.
+class SpeculativeAdvancedPanel extends StatelessWidget {
+  const SpeculativeAdvancedPanel({
+    super.key,
+    required this.expanded,
+    required this.onExpandedChanged,
+    required this.projectionYears,
+    required this.onProjectionYearsChanged,
+    this.onProjectionYearsChangeEnd,
+    this.busy = false,
+  });
+
+  final bool expanded;
+  final ValueChanged<bool> onExpandedChanged;
+  final int projectionYears;
+  final ValueChanged<int> onProjectionYearsChanged;
+  final VoidCallback? onProjectionYearsChangeEnd;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AppCard(
+      key: const Key('speculative-advanced-panel'),
+      padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              key: const Key('speculative-advanced-header'),
+              onTap: () => onExpandedChanged(!expanded),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Row(
+                  children: [
+                    Icon(Icons.tune_rounded,
+                        size: 18, color: colors.textSecondary),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Advanced', style: context.text.titleSmall),
+                          const SizedBox(height: 2),
+                          Text(
+                            'How long the forecast runs once the company '
+                            'is profitable',
+                            style: context.text.labelSmall
+                                ?.copyWith(color: colors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      expanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      color: colors.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            AnimatedSize(
+              duration: expanded
+                  ? AppMotion.forContext(context, AppMotion.enter)
+                  : AppMotion.forContext(context, AppMotion.exit),
+              curve: AppMotion.panelCurve,
+              alignment: Alignment.topCenter,
+              child: !expanded
+                  ? const SizedBox(width: double.infinity, height: 0)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Divider(height: 1, color: colors.hairline),
+                        Padding(
+                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          child: ForecastHorizonControl(
+                            years: projectionYears,
+                            onChanged: onProjectionYearsChanged,
+                            onChangeEnd: onProjectionYearsChangeEnd,
+                            busy: busy,
+                            speculative: true,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
