@@ -135,3 +135,66 @@ class TestItActuallyChangesTheModel:
         # assessment ran on the 20-year model rather than a cached 10.
         assert report.derived.assumptions.projection_years == 20
         assert report.result is None or len(report.result.years) == 20
+
+
+# --- Through the API, which is what the app actually sees -------------
+
+class TestTheWholeForecastFollowsTheHorizon:
+    """Asked after a screenshot showed "Yr1 ... Yr10" beside a sentence
+    promising the terminal rate "exactly at year 15". The engine was
+    right and the harness's canned list was wrong - but nothing asserted
+    it, so the question had to be answered by hand."""
+
+    def _post(self, client, years):
+        return client.post("/valuation", json={
+            "ticker": "TEST", "overrides": {"projection_years": years}})
+
+    @pytest.fixture
+    def client(self, monkeypatch):
+        from fastapi.testclient import TestClient
+        import api
+        import market_data as MD
+        monkeypatch.setattr(Asm, "fetch_risk_free_rate",
+                            lambda tenor="year10": (0.0507, "pinned"))
+        monkeypatch.setattr(MD, "fetch_financials", lambda t, **k: _fin())
+        monkeypatch.setattr(An, "fetch_financials", lambda t, **k: _fin())
+        return TestClient(api.app)
+
+    @pytest.mark.parametrize("years", [10, 15, 20])
+    def test_every_forecast_year_is_listed(self, client, years):
+        body = self._post(client, years).json()
+        assert len(body["growth_path"]) == years, (
+            f"{years}-year forecast listed {len(body['growth_path'])} rates")
+        assert len(body["projection"]) == years
+
+    def test_the_decline_is_spread_over_the_whole_horizon(self, client):
+        """Not ten rates with five more held flat on the end."""
+        ten = client.post("/valuation", json={
+            "ticker": "TEST", "overrides": {"projection_years": 10}}).json()
+        fifteen = self._post(client, 15).json()
+
+        assert ten["growth_path"][-1] == pytest.approx(
+            fifteen["growth_path"][-1], abs=1e-9), (
+                "both end at the terminal rate")
+        # The year the two share: at 15 years the glide is gentler, so the
+        # rate at year 10 is still above where the 10-year path ended.
+        assert fifteen["growth_path"][9] > ten["growth_path"][9]
+
+    def test_the_note_reaches_the_figure_not_just_the_panel(self, client):
+        """It has to be among the notes under the valuation, so it is
+        visible with the Advanced panel shut and when a saved valuation
+        reopens at a non-default horizon."""
+        body = self._post(client, 15).json()
+        kinds = [i.get("kind") for i in (body.get("warning_items") or [])]
+        assert "horizon_lengthened" in kinds, kinds
+
+    def test_nothing_is_said_at_ten(self, client):
+        body = self._post(client, 10).json()
+        kinds = [i.get("kind") for i in (body.get("warning_items") or [])]
+        assert "horizon_lengthened" not in kinds
+
+    @pytest.mark.parametrize("years", [1, 5, 9, 21, 50])
+    def test_outside_the_range_is_refused_at_the_edge(self, client, years):
+        """A clean 422 from the request model rather than a 400 raised out
+        of the engine three layers in."""
+        assert self._post(client, years).status_code == 422

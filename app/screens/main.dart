@@ -477,8 +477,14 @@ class _AdvancedPageState extends State<_AdvancedPage> {
           onPatternChanged: (_) {},
           projectionYears: _years,
           onProjectionYearsChanged: (v) => setState(() => _years = v),
-          growthPath: const [0.12, 0.11, 0.10, 0.09, 0.08, 0.07, 0.06,
-                             0.05, 0.045, 0.04],
+          // Generated to the chosen length, not a canned ten.
+          //
+          // A fixed list made the screenshot lie: the panel showed Yr1-Yr10
+          // ending at 4.0% beside a sentence promising the terminal rate
+          // "exactly at year 15". The engine was right - a 15-year forecast
+          // really does return 15 rates, with the decline spread over years
+          // 6 to 15 - and only this harness was wrong.
+          growthPath: _growthPath(_years),
           currentRoic: 0.21,
           wacc: 0.0956,
         ),
@@ -486,6 +492,20 @@ class _AdvancedPageState extends State<_AdvancedPage> {
 }
 
 /// The speculative Advanced panel, open. One control, deliberately.
+/// Flat for five years, then a straight line down to the terminal rate
+/// over whatever is left - the shape the engine produces, at the length
+/// asked for.
+List<double> _growthPath(int years) {
+  const start = 0.077;
+  const end = 0.04;
+  final decline = years - 5;
+  return [
+    0.151,
+    for (var i = 1; i < 5; i++) start,
+    for (var i = 1; i <= decline; i++) start - (start - end) * i / decline,
+  ];
+}
+
 class _SpeculativeAdvancedPage extends StatefulWidget {
   const _SpeculativeAdvancedPage({required this.years});
 

@@ -486,7 +486,13 @@ class Overrides(BaseModel):
     nwc_pct: float | None = Field(None, description="Change in NWC as a share of revenue growth")
     wacc: float | None = Field(None, description="Discount rate; overrides the CAPM build-up")
     terminal_growth: float | None = Field(None, description="Perpetual growth rate; must be below WACC")
-    projection_years: int | None = Field(None, ge=1, le=20, description="Explicit forecast horizon")
+    # Ten is the FLOOR, not just the default. A shorter forecast only
+    # moves value into the perpetuity, which is the part nobody can
+    # check, so it is refused at the edge rather than passed to the
+    # engine to raise about.
+    projection_years: int | None = Field(
+        None, ge=10, le=20,
+        description="Forecast horizon; 10 to 20 years, lengthen only")
     fade_enabled: bool | None = Field(
         None, description="Glide revenue growth down to the terminal rate instead of holding it flat")
     fade_start_year: int | None = Field(
@@ -1068,7 +1074,9 @@ class SpeculativeOverrides(BaseModel):
     wacc: float | None = Field(None, description="Discount rate; overrides the build-up and its floor")
     terminal_growth: float | None = Field(None, description="Perpetual growth; must be below WACC")
     projection_years: int | None = Field(
-        None, ge=1, le=20, description="Years of DCF forecast after profitability")
+        None, ge=10, le=20,
+        description="Years of DCF forecast after profitability; 10 to 20, "
+                    "lengthen only")
 
     risk_free_rate: float | None = Field(None, description="Overrides the live Treasury yield")
     equity_risk_premium: float | None = Field(None, description="Excess return demanded over risk-free")

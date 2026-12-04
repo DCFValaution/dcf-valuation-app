@@ -774,13 +774,16 @@ class ForecastHorizonControl extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
+          // The range is in the sentence, because a slider's own ends are
+          // only legible once you have dragged it to them.
           speculative
               ? 'Years of ordinary forecast once the target margin is '
-                  'reached, before the long-run assumption takes over.'
+                  'reached, before the long-run assumption takes over. '
+                  '10–20 years; it can be lengthened but not shortened.'
               : 'Years forecast in detail before the long-run assumption '
-                  'takes over. It can be lengthened but not shortened: a '
-                  'shorter forecast only moves value into the part nobody '
-                  'can check.',
+                  'takes over. 10–20 years: it can be lengthened but not '
+                  'shortened, because a shorter forecast only moves value '
+                  'into the part nobody can check.',
           style: context.text.labelSmall?.copyWith(
             color: colors.textSecondary,
             height: 1.4,
