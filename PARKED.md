@@ -842,3 +842,47 @@ offering it.
 **What must stay true while it is parked.** The glossary says so plainly for
 speculative companies: growth after profitability adds no value in this
 model, because the return on capital is assumed to equal the cost of it.
+
+## "Company at a glance" is empty on Render
+
+Observed live on https://intrinsic-web.onrender.com on 6 December 2026,
+valuing AAPL: market cap, P/E, P/B, dividend yield and EPS all show an em
+dash, while the valuation itself and the current share price are both there.
+
+That is as far as the observation goes. The reading that fits it - and it is
+a reading, not a measurement - is the one recorded above: these rows come
+from the upstream quote endpoint, and `/diagnostics/upstream` reports
+`quoteSummary` refused from Render (HTTP 401) while this machine gets it. A
+local run showing the same five rows filled would confirm that and has not
+been done.
+
+**Why it is noted rather than fixed.** The fix is the EDGAR move - reading
+the company figures from the filings the valuation already uses, instead of
+from a quote endpoint that answers this machine and not Render. That is the
+next piece of work, so a patch here would be thrown away by it. Recorded so
+the EDGAR work has the symptom to check itself against: these five rows are
+what "done" has to fill in.
+
+## The glossary's "Terminal value" entry cannot be opened
+
+Nothing in the app names it. Every sheet is opened by a `GlossaryLabel`, and
+the terms handed to one are the adjustable rows' labels, `Intrinsic value per
+share`, `Sensitivity`, `Return on invested capital`, `Multiples` and `Peer
+group`. There is no glossary index screen, so an entry with no label pointing
+at it has no way in - and `Terminal value` has none. Found while live-checking
+the token fix on 6 December 2026, which is how it came up: the sheet could not
+be opened to check it.
+
+It is not an accident that the word is absent. `_TerminalValueBar` carries no
+caption deliberately, and the caveat prose around it was rewritten to stop
+showing a reader the words "terminal value" and "enterprise value" at all -
+the screen reader label still says them, because that is what it has instead
+of the picture. So the entry documents vocabulary the app no longer shows.
+
+**What closing it would need.** A decision, not a patch: either give the bar
+or the caveat a handle and put the term back in front of readers, or accept
+that the entry is reference material for the repo rather than something
+reachable. Note that `glossary_drift_test.dart` compares entries against the
+tokens the code supplies, which is a different question - an orphaned entry
+passes it, which is why this one lived unseen. A reachability check over
+every entry would say how many others are in the same position.
