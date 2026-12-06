@@ -17,24 +17,15 @@ import 'package:dcf_app/assumption_sliders.dart';
 import 'package:dcf_app/glossary.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Every token the app fills in. One list, so an entry asking for
-/// something nobody supplies fails here rather than printing a literal
-/// `{wacc}` to a reader.
-const Set<String> kSuppliedTokens = {
-  'wacc',
-  'current_price',
-  'risk_free_rate',
-  'equity_risk_premium',
-  'beta',
-  'operating_margin',
-  'projection_years',
-  'tv_share',
-  'terminal_growth',
-  'terminal_roic',
-  'years_to_profitability',
-  'target_operating_margin',
-  'speculative_wacc_floor',
-};
+/// Every token the app fills in - READ FROM THE BUILDER THAT FILLS THEM,
+/// not from a list written beside it.
+///
+/// It was a hand-written constant, and a hand-written constant is a claim
+/// about the code rather than a reading of it. `speculative_wacc_floor`
+/// sat in that list while nothing anywhere supplied it, so the one test
+/// meant to catch an unfillable token was asserting that token was fine.
+final Set<String> kSuppliedTokens =
+    glossaryValuesFor(const {}, currentPrice: 1, tvShare: 1).keys.toSet();
 
 final _token = RegExp(r'\{(\w+)\}');
 

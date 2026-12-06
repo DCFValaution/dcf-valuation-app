@@ -8,6 +8,7 @@ import 'assumption_sliders.dart';
 import 'dcf_engine.dart';
 import 'export_button.dart';
 import 'formatting.dart';
+import 'glossary.dart';
 import 'glossary_sheet.dart';
 import 'free_valuations.dart';
 import 'sign_in_sheet.dart';
@@ -1684,7 +1685,17 @@ class _ValuationScreenState extends State<ValuationScreen> {
           AppSpacing.xxxl,
         ),
         child: switch (result) {
-          ValuationSuccess() => Column(
+          // ABOVE EVERYTHING THE READER CAN TAP, not around the card.
+          //
+          // The scope used to sit inside `_SuccessCard`, which covered
+          // the headline and nothing below it - so every mark on a
+          // slider, in the Advanced panel and on the sensitivity heading
+          // fell back to the empty map and opened a sheet reading
+          // "Currently {terminal_roic}". The entries were right and the
+          // values existed; they were in different subtrees.
+          ValuationSuccess() => GlossaryValues(
+            values: _glossaryValues(result),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Two lenses on the same company. The intrinsic one is the
@@ -1853,6 +1864,7 @@ class _ValuationScreenState extends State<ValuationScreen> {
                       ),
               ),
             ],
+          ),
           ),
           ValuationNotSuitable() => _NotSuitableCard(
             result: result,
@@ -2200,35 +2212,24 @@ class _StatusLine extends StatelessWidget {
 ///
 /// Formatted exactly as the screen formats them, because an explanation
 /// that says 9.56% beside a figure reading 9.6% invites the reader to
-/// wonder which is right.
-Map<String, String> _glossaryValues(ValuationSuccess result, double value) {
-  String pct(double? v) => v == null ? '' : percent(v);
-  // From the assumptions the response actually carries, by name, so a
-  // value renamed upstream shows an empty token rather than a wrong
-  // number - and the drift tests catch the empty one.
-  final a = <String, double>{
-    for (final x in result.assumptions) x.name: x.value,
-  };
-  return {
-    'wacc': pct(a['wacc']),
-    'risk_free_rate': pct(a['risk_free_rate']),
-    'equity_risk_premium': pct(a['equity_risk_premium']),
-    'beta': (a['beta'] ?? 0) == 0 ? '' : a['beta']!.toStringAsFixed(2),
-    'operating_margin': pct(a['operating_margin']),
-    'terminal_growth': pct(a['terminal_growth']),
-    'terminal_roic': pct(a['terminal_roic']),
-    'projection_years':
-        (a['projection_years'] ?? kDefaultProjectionYears).round().toString(),
-    'current_price': result.currentPrice == null
-        ? ''
-        : currencySymbol('USD') + fixed(result.currentPrice!, 2),
-    // The share beyond the forecast, read from the caveat that already
-    // reports it, so the sheet and the bar cannot disagree about it.
-    'tv_share': pct(result.caveats
-        .map((c) => c.tvShare)
-        .firstWhere((v) => v != null, orElse: () => null)),
-  };
-}
+/// wonder which is right - so the formatting lives in one place that
+/// every screen showing these marks shares.
+Map<String, String> _glossaryValues(ValuationSuccess result) =>
+    glossaryValuesFor(
+      // From the assumptions the response actually carries, by name, so a
+      // value renamed upstream shows an empty token rather than a wrong
+      // number - and the drift tests catch the empty one.
+      {
+        'projection_years': kDefaultProjectionYears.toDouble(),
+        for (final x in result.assumptions) x.name: x.value,
+      },
+      currentPrice: result.currentPrice,
+      // The share beyond the forecast, read from the caveat that already
+      // reports it, so the sheet and the bar cannot disagree about it.
+      tvShare: result.caveats
+          .map((c) => c.tvShare)
+          .firstWhere((v) => v != null, orElse: () => null),
+    );
 
 class _SuccessCard extends StatelessWidget {
   const _SuccessCard({
@@ -2285,16 +2286,12 @@ class _SuccessCard extends StatelessWidget {
   // the positive branch of a >= 0 test and then prints its own minus sign.
   String _percent(double fraction) => signedPercent(fraction);
 
+  // NO GlossaryValues HERE. The scope is provided above this card, around
+  // the whole result, because the marks a reader taps are mostly BELOW
+  // it - on the sliders and in the Advanced panel - and a scope that
+  // stops at the card's edge leaves those showing raw tokens.
   @override
-  Widget build(BuildContext context) {
-    return GlossaryValues(
-      // Filled once, here, so every explanation opened from anywhere in
-      // the result says what THIS company used rather than a figure that
-      // goes stale against the one beside it.
-      values: _glossaryValues(result, intrinsicValue),
-      child: Builder(builder: _build),
-    );
-  }
+  Widget build(BuildContext context) => Builder(builder: _build);
 
   Widget _build(BuildContext context) {
     final colors = context.colors;

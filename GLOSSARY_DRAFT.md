@@ -27,6 +27,26 @@ three years" was asked for and is not what the code does: the median runs
 over the window the rest of the app uses for its ratios, which varies by
 company. The entry says "the middle value across the years available".
 
+**Five definitions reworded after reading them on a phone**, which is
+where the awkward ones show. Each was approved in review:
+
+| Entry | Now reads |
+| --- | --- |
+| Intrinsic value per share | "What one share is worth, based on the cash the business is expected to produce." (was "What this model works out one share is worth, from...") |
+| Forecast after profitability | "How many years the company is forecast like any other, after it reaches its target margin and before the long-run assumption takes over." |
+| Reinvestment | "Growth has to be paid for. Selling more means buying more of what it takes to sell." (was "...cannot sell more without buying more of what it sells with") |
+| Sensitivity | "How far the answer moves when you change the two assumptions it leans on hardest." (was "...when the two assumptions it leans on hardest are changed") |
+| Operating margin | "...before interest and tax are taken out." |
+
+**And a defect the four checks could not see.** `GlossaryValues` was
+provided inside the headline card, so every mark below it - the sliders,
+the Advanced panel, the sensitivity heading - opened a sheet reading
+"Currently {terminal_roic}" rather than a figure. The scope now sits
+above the whole result, and the speculative and hypothetical screens
+carry their own, because a pushed route does not inherit the one that
+pushed it. `glossary_values_test.dart` opens the real marks on the real
+screens and fails on a literal brace.
+
 **How to read an entry.** Each one carries four fields. Only the first three
 are ever shown to a reader:
 

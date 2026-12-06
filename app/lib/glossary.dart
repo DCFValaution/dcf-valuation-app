@@ -33,6 +33,8 @@
 /// unified" belongs in a commit message. The entry says what is true now.
 library;
 
+import 'formatting.dart';
+
 /// One term, as a reader meets it.
 class GlossaryEntry {
   const GlossaryEntry({
@@ -114,8 +116,8 @@ const Map<String, GlossaryEntry> kGlossary = {
   // --- The headline figures -------------------------------------------
   'Intrinsic value per share': GlossaryEntry(
     term: 'Intrinsic value per share',
-    definition: 'What this model works out one share is worth, from the '
-        'cash the business is expected to produce.',
+    definition: 'What one share is worth, based on the cash the business '
+        'is expected to produce.',
     inThisApp: 'It is the output of the assumptions shown beside it, not a '
         'fact about the company. Change any of them and it moves, which is '
         'what the sliders are for.',
@@ -207,7 +209,7 @@ const Map<String, GlossaryEntry> kGlossary = {
   'Operating margin': GlossaryEntry(
     term: 'Operating margin',
     definition: 'What share of sales is left as profit from the day-to-day '
-        'business, before interest and tax.',
+        'business, before interest and tax are taken out.',
     inThisApp: 'Currently {operating_margin}, held at the latest year’s '
         'own margin. Where it has been moving steadily the valuation says '
         'so, because holding it flat is then an assumption rather than an '
@@ -237,8 +239,8 @@ const Map<String, GlossaryEntry> kGlossary = {
   ),
   'Reinvestment': GlossaryEntry(
     term: 'Reinvestment',
-    definition: 'Growth has to be paid for. A company cannot sell more '
-        'without buying more of what it sells with.',
+    definition: 'Growth has to be paid for. Selling more means buying '
+        'more of what it takes to sell.',
     inThisApp: 'What the company spends on equipment and stock is '
         'subtracted before anything counts as available to investors, so '
         'faster growth costs more and shows up as less cash, not more.',
@@ -319,8 +321,8 @@ const Map<String, GlossaryEntry> kGlossary = {
   ),
   'Sensitivity': GlossaryEntry(
     term: 'Sensitivity',
-    definition: 'How far the answer moves when the two assumptions it '
-        'leans on hardest are changed.',
+    definition: 'How far the answer moves when you change the two '
+        'assumptions it leans on hardest.',
     inThisApp: 'The grid re-runs the whole model at each pair of discount '
         'rate and long-run growth. The spread across it is the honest '
         'width of the estimate; the single figure above is one cell of it.',
@@ -371,9 +373,9 @@ const Map<String, GlossaryEntry> kGlossary = {
   ),
   'Forecast after profitability': GlossaryEntry(
     term: 'Forecast after profitability',
-    definition: 'Once the company is assumed to reach its target margin it '
-        'is valued like any other — this is how many years of that '
-        'ordinary forecast come before the long-run assumption.',
+    definition: 'How many years the company is forecast like any other, '
+        'after it reaches its target margin and before the long-run '
+        'assumption takes over.',
     inThisApp: '{projection_years} years, on top of the '
         '{years_to_profitability} spent getting there. For a company that '
         'reaches profitability quickly this changes the figure a great '
@@ -403,3 +405,57 @@ const Map<String, GlossaryEntry> kGlossary = {
     source: 'speculative_assumptions.py:55, 273-277',
   ),
 };
+
+/// The discount-rate floor for a company that has never been profitable.
+///
+/// A copy of `MIN_SPECULATIVE_WACC` in `speculative_assumptions.py:55`,
+/// which is the authority. It is duplicated here because the figure is a
+/// rule rather than a result: it never appears in an assumption the
+/// response carries, so there is nothing for the client to read it from.
+/// Both sides are pinned by a test, so changing one and not the other
+/// fails rather than quietly showing the wrong number.
+const double kSpeculativeWaccFloor = 0.10;
+
+/// The live figures an entry's `{tokens}` are filled from.
+///
+/// ONE BUILDER FOR EVERY SCREEN, because there are three that show these
+/// marks - the valuation, the speculative estimate and the hypothetical -
+/// and three copies of this formatting would be three chances for a sheet
+/// to quote 9.56% beside a figure reading 9.6%.
+///
+/// [assumptions] is keyed by the backend's own assumption names, so a
+/// value renamed upstream yields an empty string here and the token
+/// survives visibly rather than the sentence quietly losing its number.
+Map<String, String> glossaryValuesFor(
+  Map<String, double?> assumptions, {
+  double? currentPrice,
+  double? tvShare,
+}) {
+  String pct(double? v) => v == null ? '' : percent(v);
+  String years(double? v) => v == null ? '' : v.round().toString();
+  double? at(String name) => assumptions[name];
+
+  return {
+    'wacc': pct(at('wacc')),
+    'risk_free_rate': pct(at('risk_free_rate')),
+    'equity_risk_premium': pct(at('equity_risk_premium')),
+    'beta': (at('beta') ?? 0) == 0 ? '' : at('beta')!.toStringAsFixed(2),
+    'operating_margin': pct(at('operating_margin')),
+    'terminal_growth': pct(at('terminal_growth')),
+    'terminal_roic': pct(at('terminal_roic')),
+    'projection_years': years(at('projection_years')),
+    'years_to_profitability': years(at('years_to_profitability')),
+    'target_operating_margin': pct(at('target_operating_margin')),
+    // A RULE, NOT A FIGURE FROM THE RESPONSE, and the only token here
+    // that is. The floor is the backend's and never travels in an
+    // assumption, so there is nothing to read it off; the alternative
+    // was an entry that said "held to a minimum of {...}" to every
+    // reader who opened it. Pinned on both sides - see the Dart test
+    // beside the constant and `test_speculative_floor_pin.py`.
+    'speculative_wacc_floor': percent(kSpeculativeWaccFloor, places: 0),
+    'current_price': currentPrice == null
+        ? ''
+        : currencySymbol('USD') + fixed(currentPrice, 2),
+    'tv_share': pct(tvShare),
+  };
+}

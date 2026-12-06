@@ -27,6 +27,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'glossary.dart';
+import 'glossary_sheet.dart';
 import 'assumption_sliders.dart';
 import 'sensitivity_table.dart';
 import 'theme.dart';
@@ -295,8 +297,28 @@ class _HypotheticalScreenState extends State<HypotheticalScreen> {
     return null;
   }
 
+  /// What the glossary marks on this screen fill their sentences from.
+  ///
+  /// The reader's own numbers, because on this screen they ARE the
+  /// assumptions - an entry quoting the backend's would be quoting a
+  /// figure that is not on the page.
+  ///
+  /// A route does not inherit the scope of the screen that pushed it, so
+  /// this has to be provided here or every mark below shows raw tokens.
+  Map<String, String> get _glossaryValues => glossaryValuesFor({
+        ..._sliderValues,
+        'years_to_profitability': _inputs.yearsToTarget.toDouble(),
+      });
+
   @override
   Widget build(BuildContext context) {
+    return GlossaryValues(
+      values: _glossaryValues,
+      child: _scaffold(context),
+    );
+  }
+
+  Widget _scaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Your hypothetical'),

@@ -28,6 +28,8 @@ import 'advanced_panel.dart';
 import 'dcf_engine.dart' show kDefaultProjectionYears;
 import 'assumption_sliders.dart';
 import 'formatting.dart';
+import 'glossary.dart';
+import 'glossary_sheet.dart';
 import 'hypothetical_screen.dart';
 import 'sensitivity_table.dart';
 import 'theme.dart';
@@ -181,8 +183,30 @@ class _SpeculativeScreenState extends State<SpeculativeScreen> {
     await _load();
   }
 
+  /// What the glossary marks on this screen fill their sentences from.
+  ///
+  /// `_slider` rather than `_derived`, so an entry quotes the figure the
+  /// reader is looking at after they have moved something, not the one
+  /// the backend started from.
+  ///
+  /// A ROUTE DOES NOT INHERIT THE SCOPE of the screen that pushed it:
+  /// routes are siblings under the Navigator, so the valuation's own
+  /// values stop at its route boundary and this screen has to provide
+  /// its own or show raw tokens.
+  Map<String, String> get _glossaryValues => glossaryValuesFor({
+        'projection_years': _horizon.toDouble(),
+        ..._slider,
+      });
+
   @override
   Widget build(BuildContext context) {
+    return GlossaryValues(
+      values: _glossaryValues,
+      child: _scaffold(context),
+    );
+  }
+
+  Widget _scaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Speculative estimate'),
