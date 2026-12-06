@@ -98,6 +98,10 @@ const Map<String, String> kGlossaryAliases = {
   'Revenue growth (measured)': 'Revenue growth',
   'Revenue growth on the way': 'Revenue growth',
   'Capital expenditure': 'Reinvestment',
+  // Renamed from "Depreciation, year 10" when the forecast stopped being
+  // ten years for every company. The old label is kept so a save, a
+  // screenshot or a link written against it still resolves.
+  'Depreciation, final year': 'Reinvestment',
   'Depreciation, year 10': 'Reinvestment',
   'Tax rate, long run': 'Marginal tax rate',
   'Discount rate': 'Discount rate',

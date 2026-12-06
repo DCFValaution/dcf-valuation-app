@@ -1837,6 +1837,11 @@ class _ValuationScreenState extends State<ValuationScreen> {
                                 onChangeEnd: _onSliderChangeEnd,
                                 onReset: _reset,
                                 statusLine: _StatusLine(status: _status),
+                                // So the rows that name the forecast's
+                                // last year name the one this reader
+                                // actually set, rather than repeating the
+                                // ten that used to be every company's.
+                                finalYear: _projectionYears,
                                 // Under the row that causes the confusion,
                                 // rather than in a general caveat area: the
                                 // user is looking at the growth slider at

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'glossary_sheet.dart';
 import 'theme.dart';
 import 'formatting.dart';
+import 'dcf_engine.dart' show kDefaultProjectionYears;
 
 /// One assumption the user can move, with a range wide enough to be
 /// interesting but not absurd.
@@ -62,6 +63,22 @@ class AdjustableAssumption {
     this.typedMin,
     this.typedMax,
   });
+
+  /// The same slider with its help text resolved.
+  ///
+  /// Only [help] changes: everything a slider DOES is the quantity's, and
+  /// this is about how the row reads.
+  AdjustableAssumption withHelp(String help) => AdjustableAssumption(
+        name: name,
+        label: label,
+        help: help,
+        min: min,
+        max: max,
+        step: step,
+        isPercent: isPercent,
+        typedMin: typedMin,
+        typedMax: typedMax,
+      );
 
   /// The same slider with bounds the backend supplied for this company.
   ///
@@ -149,8 +166,8 @@ const List<AdjustableAssumption> kAdjustable = [
   AdjustableAssumption(
     name: 'years_two_to_five_growth',
     label: 'Growth, years 2–5',
-    help:
-        'Held for four years, then declining to the terminal rate by year 10',
+    help: 'Held for four years, then declining to the terminal rate by '
+        'year {final_year}',
     min: 0.0,
     max: 0.30,
     step: 0.0025,
@@ -229,9 +246,9 @@ const List<AdjustableAssumption> kAdjustable = [
     name: 'marginal_tax_rate',
     label: 'Tax rate, long run',
     help:
-        'The rate the effective rate converges to by year 10. An effective '
-        'rate is what was paid, and the reasons it sits below the statutory '
-        'rate expire.',
+        'The rate the effective rate converges to by year {final_year}. An '
+        'effective rate is what was paid, and the reasons it sits below the '
+        'statutory rate expire.',
     min: 0.0,
     max: 0.45,
     step: 0.0025,
@@ -253,7 +270,12 @@ const List<AdjustableAssumption> kAdjustable = [
   ),
   AdjustableAssumption(
     name: 'da_terminal_pct',
-    label: 'Depreciation, year 10',
+    // NOT "year 10". The forecast was ten years for every company when
+    // this was written, and is a control now: at fifteen this row sat
+    // directly below an Advanced panel saying the glide reaches the
+    // terminal rate at year fifteen, and contradicted it. "Final year" is
+    // true at any length, so it needs no substitution.
+    label: 'Depreciation, final year',
     help:
         'Depreciation as a share of revenue once investment settles. The gap '
         'between this and capital expenditure is net investment, and it does '
@@ -538,6 +560,12 @@ bool growthExceedsDiscountRate(
   return g >= rate;
 }
 
+/// The forecast's last year, where a help text has to name it.
+///
+/// A token rather than a sentence built per screen: the specs are const
+/// and shared, and the substitution happens in exactly one place.
+const String _kFinalYear = '{final_year}';
+
 class AssumptionSliders extends StatelessWidget {
   const AssumptionSliders({
     super.key,
@@ -554,7 +582,30 @@ class AssumptionSliders extends StatelessWidget {
         'Derived from the filings. Drag to explore — the valuation '
         'updates as you go.',
     this.noteFor,
+    this.finalYear = kDefaultProjectionYears,
   });
+
+  /// The last forecast year, which some help texts name.
+  ///
+  /// SUBSTITUTED HERE RATHER THAN IN THE SPECS, because the specs are
+  /// const and a copy made per screen is a copy somebody renders without
+  /// making. Three of them said "by year 10" in prose while the Advanced
+  /// panel directly above said the glide reaches the terminal rate at
+  /// year fifteen - the panel was right, and the rows under it were
+  /// repeating a number that stopped being true the day the horizon
+  /// became a control.
+  ///
+  /// Defaults to ten, which is what it is unless a reader lengthens it.
+  final int finalYear;
+
+  /// A spec with the forecast's own length written into its help.
+  ///
+  /// Applied to the whole list in one place, so a row cannot be rendered
+  /// from a spec that skipped it.
+  AdjustableAssumption _resolved(AdjustableAssumption spec) =>
+      spec.help.contains(_kFinalYear)
+          ? spec.withHelp(spec.help.replaceAll(_kFinalYear, '$finalYear'))
+          : spec;
 
   /// An optional line to draw under a given assumption's row.
   ///
@@ -662,7 +713,7 @@ class AssumptionSliders extends StatelessWidget {
           style: context.text.bodySmall?.copyWith(color: colors.textSecondary),
         ),
         const SizedBox(height: AppSpacing.xl),
-        ...specs.expand(
+        ...specs.map(_resolved).expand(
           (spec) => [
             _SliderRow(
               spec: spec,
