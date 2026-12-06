@@ -2924,9 +2924,14 @@ class _CaveatHeaderState extends State<_CaveatHeader> {
 /// perpetuity beyond them.
 ///
 /// Drawn rather than described because the point is a proportion, and a
-/// proportion is the one thing a sentence conveys badly. It carries no
-/// caption: the qualifier above and the callout below both give the
-/// percentage, and a third copy under a bar is the figure shouting.
+/// proportion is the one thing a sentence conveys badly.
+///
+/// It carries a NAME but no number. The qualifier above and the callout
+/// below both give the percentage, and a third copy under a bar is the
+/// figure shouting - but naming the thing is not repeating the figure,
+/// and without a name the bar was a picture of something unnamed with the
+/// entry explaining it unreachable from anywhere in the app. The name is
+/// the glossary handle, in the words the rest of the screen uses.
 ///
 /// Where the forecast years are worth less than nothing there is no
 /// proportion to draw - the terminal value is more than the whole - so the
@@ -2942,6 +2947,25 @@ class _TerminalValueBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Quiet, and above the bar rather than below it: a reader meets
+        // the name before the picture, and the callout under the bar
+        // keeps its own line.
+        GlossaryLabel(
+          term: 'Value after the forecast',
+          style: context.text.labelSmall?.copyWith(
+            color: context.colors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 4),
+        _bar(context),
+      ],
+    );
+  }
+
+  Widget _bar(BuildContext context) {
     final colors = context.colors;
     final share = caveat.tvShare ?? 0;
     final forecast = 1.0 - share;

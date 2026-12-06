@@ -490,6 +490,14 @@ line**, and **the sensitivity table heading**. Not on words inside prose.
    rather than rendering a blank — which needs a fourth drift test: **every
    token used in an entry must be one the result screen can actually supply.**
 
+   *Corrected after it shipped:* `fillTokens` leaves the braces VISIBLE for a
+   missing or empty value, and deliberately. A sentence with a hole in it
+   reads as finished prose that happens to say nothing; a visible
+   `{terminal_roic}` is obviously broken and gets fixed. The fourth drift
+   test exists, and `kSuppliedTokens` is now read from `glossaryValuesFor`
+   rather than hand-written — which it was, which is how `{wacc}` reached
+   readers on the web.
+
 ---
 
 ## 4. Still open
@@ -500,3 +508,36 @@ line**, and **the sensitivity table heading**. Not on words inside prose.
    "net working capital" and "fade" rather than "fade/glide", matching what the
    app already says on screen rather than what the code calls them. Say if you
    want the formal names instead.
+
+
+---
+
+## 5. Reachability, and the entry that had no door
+
+A sheet is reached by tapping a `GlossaryLabel`; there is no index screen. So
+an entry with no label naming it cannot be opened, and twelve of twenty-seven
+were in that position. `Terminal value` was found the hard way - a live check
+asked for that sheet and there was no way in.
+
+**What changed.** The split bar under the headline now carries its name as a
+handle: "Value after the forecast", which is what the thing is in the words
+the rest of the screen uses. The entry is filed under that name and
+`Terminal value` is an alias, so looking up the textbook term still works.
+The bar still shows no number - the qualifier above and the callout below
+both give the percentage, and naming the thing is not repeating the figure.
+
+**What the rest needs.** `kReferenceOnly` in `glossary.dart` names the other
+eleven with a reason each, and `glossary_reachability_test.dart` holds both
+ends: an entry neither reachable nor listed fails, and so does one listed
+that turns out to be reachable. The list is a debt, not a category. Two of
+the reasons are worth reading before anything else:
+
+- **`Speculative discount rate`** is shadowed, not merely unmarked. The
+  speculative screen's slider says "Discount rate", which the alias map sends
+  to the ordinary entry - so the speculative one never opens, and it is the
+  only place `{speculative_wacc_floor}` is used. The pin test on that figure
+  currently protects a sentence no reader can reach.
+- **`Risk-free rate`, `Equity risk premium` and `Beta`** have no surface at
+  all, and the response already carries `wacc_inputs` and `wacc_build_up`,
+  which the app renders nowhere. One build-up panel would give all three a
+  home.

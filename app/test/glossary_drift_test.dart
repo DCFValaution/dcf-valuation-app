@@ -74,12 +74,17 @@ void main() {
         'Market price',
         'Discount rate',
         'Weighted average cost of capital',
+        // By the name a reader looks it up under, which the alias
+        // resolves - the screen calls it "Value after the forecast".
         'Terminal value',
         'Return on invested capital',
         'Sensitivity',
         'Forecast length',
       ]) {
-        expect(kGlossary.containsKey(term), isTrue, reason: term);
+        // glossaryFor, not containsKey: a term renamed on screen and
+        // kept as an alias is still there, and this test is about the
+        // reader finding it, not about which key it is filed under.
+        expect(glossaryFor(term), isNotNull, reason: term);
       }
     });
   });

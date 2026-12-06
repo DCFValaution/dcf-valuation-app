@@ -105,10 +105,81 @@ const Map<String, String> kGlossaryAliases = {
   'Depreciation, year 10': 'Reinvestment',
   'Tax rate, long run': 'Marginal tax rate',
   'Discount rate': 'Discount rate',
+  // Renamed from "Terminal value" when the bar it describes got a
+  // handle. The screen says what the thing is in the words the rest of
+  // the screen uses; the old name is what a reader who has met the term
+  // elsewhere will look up, and what any save or link already says.
+  'Terminal value': 'Value after the forecast',
   // The horizon slider's own row is labelled "Years", because the heading
   // above it already says which years. On its own it explains nothing, so
   // it resolves to the entry that does.
   'Years': 'Forecast length',
+};
+
+/// Entries nothing on screen opens, and why each one is allowed to stay.
+///
+/// A glossary entry earns its place by being reachable: somewhere in the
+/// app a `GlossaryLabel` names it, and a reader who wonders what a word
+/// means can tap it. An entry with no label pointing at it is a file in
+/// this repository, not documentation - and `Value after the forecast`
+/// spent its whole life as one, which is how this list came to exist.
+///
+/// So anything here is a DEBT, not a category. Each reason says what is
+/// actually on screen and what giving it a door would take, because the
+/// alternative - "it is internal" - is the sentence that let an entry
+/// about the biggest number in the model go unopenable.
+///
+/// `glossary_reachability_test.dart` holds both ends: an entry that is
+/// neither reachable nor named here fails, and so does one named here
+/// that turns out to be reachable.
+const Map<String, String> kReferenceOnly = {
+  'Market price': 'Shown in the headline panel as a plain `_Metric` label '
+      'beside the intrinsic value, and those labels carry no handles. '
+      'Giving the panel handles is the same decision the split bar just '
+      'had made for it.',
+  'Implied upside / downside': 'The figure is under the headline as a '
+      'signed percentage with no label of its own, so there is nothing '
+      'there to mark. A caption would have to be added first, which the '
+      'design has so far done without.',
+  'Risk-free rate': 'Never shown as a figure. The response already '
+      'carries `wacc_inputs` and `wacc_build_up` and the app renders '
+      'neither, so the row that would hold this mark does not exist yet; '
+      'a build-up panel would give this, the equity risk premium and beta '
+      'a home at once.',
+  'Equity risk premium': 'Named only inside the honesty note’s prose '
+      '(`buildHonestyNote`), where a handle would mean marking up a '
+      'sentence. Same unrendered `wacc_build_up` as the risk-free rate.',
+  'Beta': 'On no screen in any form. It is an input to the discount rate '
+      'the app does show, and the unrendered `wacc_build_up` is where it '
+      'would appear.',
+  'Free cash flow': 'What the model values, and named nowhere: the result '
+      'talks about value per share and the projection table about years, '
+      'never about the quantity being discounted.',
+  'Fade': 'The glide is explained where a reader meets it, in the growth '
+      'row’s own help text. "Fade" is this repository’s name for the '
+      'shape and appears on no screen, so the entry documents the word '
+      'rather than anything a reader can point at.',
+  'Dividend discount model': 'The method badge reads "Valued with a '
+      'Dividend Discount Model" - the words are there, but a badge is '
+      'plain text. The readiest candidate on this list for a mark, since '
+      'the label already exists.',
+  'Forecast after profitability': 'A plain `Text` heading above the '
+      'speculative horizon slider, not a label. Its sibling heading '
+      '"Forecast length" is reachable only because the slider row beneath '
+      'it is labelled "Years", which aliases to it; the speculative '
+      'heading has no such row.',
+  'Growth in the long run': 'Written for the speculative screen, where it '
+      'answers whether growth after the forecast adds value - and that '
+      'screen names it nowhere. PARKED.md leans on this entry ("the '
+      'glossary says so plainly"), which is worth knowing before the '
+      'parked item is picked up.',
+  'Speculative discount rate': 'Shadowed rather than orphaned: the '
+      'speculative screen’s slider is labelled "Discount rate", which '
+      'the alias map sends to the ordinary entry, so this one never '
+      'opens. It is also the only place `{speculative_wacc_floor}` is '
+      'used - the figure `test_speculative_floor_pin.py` pins to the '
+      'backend - so that pin currently protects a sentence no reader can '
+      'reach.',
 };
 
 /// The entry for an on-screen label, following an alias if there is one.
@@ -272,11 +343,16 @@ const Map<String, GlossaryEntry> kGlossary = {
   ),
 
   // --- Beyond the forecast ---------------------------------------------
-  'Terminal value': GlossaryEntry(
-    term: 'Terminal value',
-    definition: 'The value of everything after the last forecast year, in a '
-        'single lump — because a company does not stop at the end of '
-        'the forecast.',
+  // Filed under the words the screen shows, not the words a textbook
+  // uses: the bar this explains is captioned "Value after the forecast",
+  // because the caveat and the refusal beside it stopped saying "terminal
+  // value" and "enterprise value" to readers on purpose. "Terminal
+  // value" is an alias, so looking up the term still works.
+  'Value after the forecast': GlossaryEntry(
+    term: 'Value after the forecast',
+    definition: 'What the company is worth beyond the last forecast year, '
+        'in a single lump — because a company does not stop when the '
+        'forecast does. Its textbook name is terminal value.',
     inThisApp: 'It is often most of the answer, so the app shows what share '
         'of the total it accounts for, currently {tv_share}. Once it passes '
         'the whole company’s worth the forecast years are contributing '
