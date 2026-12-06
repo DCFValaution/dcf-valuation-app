@@ -8,6 +8,7 @@ import 'assumption_sliders.dart';
 import 'dcf_engine.dart';
 import 'export_button.dart';
 import 'formatting.dart';
+import 'glossary_sheet.dart';
 import 'free_valuations.dart';
 import 'sign_in_sheet.dart';
 import 'hypothetical_screen.dart';
@@ -2195,6 +2196,40 @@ class _StatusLine extends StatelessWidget {
   }
 }
 
+/// The live figures the glossary fills its sentences from.
+///
+/// Formatted exactly as the screen formats them, because an explanation
+/// that says 9.56% beside a figure reading 9.6% invites the reader to
+/// wonder which is right.
+Map<String, String> _glossaryValues(ValuationSuccess result, double value) {
+  String pct(double? v) => v == null ? '' : percent(v);
+  // From the assumptions the response actually carries, by name, so a
+  // value renamed upstream shows an empty token rather than a wrong
+  // number - and the drift tests catch the empty one.
+  final a = <String, double>{
+    for (final x in result.assumptions) x.name: x.value,
+  };
+  return {
+    'wacc': pct(a['wacc']),
+    'risk_free_rate': pct(a['risk_free_rate']),
+    'equity_risk_premium': pct(a['equity_risk_premium']),
+    'beta': (a['beta'] ?? 0) == 0 ? '' : a['beta']!.toStringAsFixed(2),
+    'operating_margin': pct(a['operating_margin']),
+    'terminal_growth': pct(a['terminal_growth']),
+    'terminal_roic': pct(a['terminal_roic']),
+    'projection_years':
+        (a['projection_years'] ?? kDefaultProjectionYears).round().toString(),
+    'current_price': result.currentPrice == null
+        ? ''
+        : currencySymbol('USD') + fixed(result.currentPrice!, 2),
+    // The share beyond the forecast, read from the caveat that already
+    // reports it, so the sheet and the bar cannot disagree about it.
+    'tv_share': pct(result.caveats
+        .map((c) => c.tvShare)
+        .firstWhere((v) => v != null, orElse: () => null)),
+  };
+}
+
 class _SuccessCard extends StatelessWidget {
   const _SuccessCard({
     required this.result,
@@ -2252,6 +2287,16 @@ class _SuccessCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return GlossaryValues(
+      // Filled once, here, so every explanation opened from anywhere in
+      // the result says what THIS company used rather than a figure that
+      // goes stale against the one beside it.
+      values: _glossaryValues(result, intrinsicValue),
+      child: Builder(builder: _build),
+    );
+  }
+
+  Widget _build(BuildContext context) {
     final colors = context.colors;
     final comparable = upsideDownside != null;
     final up = (upsideDownside ?? 0) > 0;
@@ -2320,7 +2365,8 @@ class _SuccessCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Eyebrow('INTRINSIC VALUE PER SHARE'),
+              const Eyebrow('INTRINSIC VALUE PER SHARE',
+                  term: 'Intrinsic value per share'),
               const SizedBox(height: AppSpacing.md),
               // No implicit animation on the number itself: it must track
               // the finger exactly, and a tween would lag behind the drag.

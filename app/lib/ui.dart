@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart' show SpringSimulation;
 
 import 'formatting.dart';
+import 'glossary_sheet.dart';
 import 'theme.dart';
 import 'valuation_api.dart' show CapitalReturns, CapitalVerdict, MarketSnapshot;
 
@@ -90,12 +91,18 @@ class SectionHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.term,
     this.trailing,
     this.badge,
   });
 
   final String title;
   final String? subtitle;
+
+  /// The glossary entry this heading names, where its own words are not
+  /// the entry's. Null means "look the title up", which is right for
+  /// "Multiples" and wrong for nothing so far.
+  final String? term;
   final Widget? trailing;
   final Widget? badge;
 
@@ -111,7 +118,17 @@ class SectionHeader extends StatelessWidget {
             Expanded(
               child: Row(
                 children: [
-                  Flexible(child: Text(title, style: context.text.titleMedium)),
+                  // Section headings name things the glossary knows
+                  // about - "Multiples", "Sensitivity" - so the heading
+                  // itself is the handle where there is an entry, and a
+                  // plain heading where there is not.
+                  Flexible(
+                    child: GlossaryLabel(
+                      term: term ?? title,
+                      text: title,
+                      style: context.text.titleMedium,
+                    ),
+                  ),
                   if (badge != null) ...[
                     const SizedBox(width: AppSpacing.sm),
                     // Flexible as well as the title: a badge naming the peer
@@ -137,14 +154,25 @@ class SectionHeader extends StatelessWidget {
 
 /// The small uppercase label above a figure.
 class Eyebrow extends StatelessWidget {
-  const Eyebrow(this.text, {super.key, this.color});
+  const Eyebrow(this.text, {super.key, this.color, this.term});
 
   final String text;
   final Color? color;
 
+  /// The glossary entry this eyebrow names, where it names one.
+  ///
+  /// Given rather than inferred from [text]: the eyebrow shouts
+  /// ("INTRINSIC VALUE PER SHARE") and the entry does not, so matching
+  /// them by string would mean either lower-casing on the way in or
+  /// filing every entry twice.
+  final String? term;
+
   @override
-  Widget build(BuildContext context) =>
-      Text(text, style: context.text.labelMedium?.copyWith(color: color));
+  Widget build(BuildContext context) {
+    final style = context.text.labelMedium?.copyWith(color: color);
+    if (term == null) return Text(text, style: style);
+    return GlossaryLabel(term: term!, text: text, style: style);
+  }
 }
 
 /// A tinted panel with an icon: a note, a warning, a refusal.
@@ -499,9 +527,14 @@ class CapitalReturnsLine extends StatelessWidget {
               Icon(icon, size: 17, color: tone),
               const SizedBox(width: AppSpacing.md),
               Expanded(
-                child: Text(
-                  heading,
+                // "Earns above its cost of capital" is the one line on
+                // the screen that states a verdict rather than a figure,
+                // and it rests on a measure - return on invested capital
+                // - that is never named in it.
+                child: GlossaryLabel(
                   key: const Key('capital-returns-verdict'),
+                  term: 'Return on invested capital',
+                  text: heading,
                   style: context.text.titleSmall?.copyWith(color: tone),
                 ),
               ),

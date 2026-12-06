@@ -31,6 +31,7 @@ import 'package:dcf_app/google_sign_in_button.dart';
 import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/valuation_api.dart';
 import 'package:dcf_app/advanced_panel.dart';
+import 'package:dcf_app/glossary_sheet.dart';
 import 'package:dcf_app/dcf_engine.dart' show fadeLinear;
 import 'package:dcf_app/app_shell.dart';
 import 'package:dcf_app/user_data_store.dart';
@@ -99,7 +100,7 @@ class _ShotsAppState extends State<ShotsApp> {
 
   static const _names = [
     'Account', 'Anon', 'Gate', 'Net', 'Fail', 'Offline', 'Counter',
-    'Button', 'Welcome', 'Shell', 'Adv', 'SpecAdv',
+    'Button', 'Welcome', 'Shell', 'Adv', 'SpecAdv', 'Gloss',
   ];
 
   @override
@@ -110,6 +111,15 @@ class _ShotsAppState extends State<ShotsApp> {
       theme: buildLightTheme(),
       darkTheme: buildDarkTheme(),
       themeMode: _mode,
+      // `?scale=2` photographs the system text size at 200%, which is
+      // where a long glossary entry stops fitting and the fade appears.
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(
+              double.tryParse(Uri.base.queryParameters['scale'] ?? '') ?? 1.0),
+        ),
+        child: child!,
+      ),
       home: Builder(
         builder: (context) => Scaffold(
           body: switch (_screen) {
@@ -169,6 +179,11 @@ class _ShotsAppState extends State<ShotsApp> {
                 Uri.base.queryParameters['yrs'] ?? '') ?? 15),
             11 => _SpeculativeAdvancedPage(years: int.tryParse(
                 Uri.base.queryParameters['yrs'] ?? '') ?? 15),
+            // A real glossary sheet, with tokens filled from a real
+            // company's figures. `?g=` picks the term.
+            12 => _GlossaryPage(
+                term: Uri.base.queryParameters['g'] ??
+                    'Weighted average cost of capital'),
             _ => _ShellPage(
                 key: ValueKey('shell-$_tab-$_signed'),
                 signedIn: _signed,
@@ -529,4 +544,54 @@ class _SpeculativeAdvancedPageState extends State<_SpeculativeAdvancedPage> {
           onProjectionYearsChanged: (v) => setState(() => _years = v),
         ),
       );
+}
+
+
+/// One glossary sheet, opened for real rather than rebuilt.
+///
+/// It calls `showGlossarySheet` the way the screen does, so what is
+/// photographed is the sheet a reader gets - drag handle, scroll
+/// behaviour and all - rather than a copy of its contents that could
+/// drift from it.
+///
+/// The values are Apple's, measured on production: a 9.56% discount
+/// rate, 54.8% of the value beyond the forecast, a 15-year forecast.
+class _GlossaryPage extends StatefulWidget {
+  const _GlossaryPage({required this.term});
+
+  final String term;
+
+  @override
+  State<_GlossaryPage> createState() => _GlossaryPageState();
+}
+
+class _GlossaryPageState extends State<_GlossaryPage> {
+  static const _values = {
+    'wacc': '9.6%',
+    'current_price': r'$346.85',
+    'risk_free_rate': '5.1%',
+    'equity_risk_premium': '4.4%',
+    'beta': '1.04',
+    'operating_margin': '31.0%',
+    'projection_years': '15',
+    'tv_share': '54.8%',
+    'terminal_growth': '4.0%',
+    'terminal_roic': '25.0%',
+    'years_to_profitability': '6',
+    'target_operating_margin': '10.0%',
+    'speculative_wacc_floor': '10%',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        showGlossarySheet(context, widget.term, values: _values);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
 }

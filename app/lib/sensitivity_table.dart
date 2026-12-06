@@ -13,6 +13,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'glossary_sheet.dart';
 import 'theme.dart';
 import 'valuation_api.dart';
 import 'formatting.dart';
@@ -104,7 +105,14 @@ class SensitivityTable extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: context.text.titleSmall),
+          // The heading, not the grid. A reader puzzled by a table of
+          // numbers is puzzled by what the table is for, which is what
+          // the entry explains.
+          GlossaryLabel(
+            term: 'Sensitivity',
+            text: title,
+            style: context.text.titleSmall,
+          ),
           const SizedBox(height: AppSpacing.xs),
           Text(
             explanation,

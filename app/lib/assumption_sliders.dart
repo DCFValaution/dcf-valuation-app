@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'glossary_sheet.dart';
 import 'theme.dart';
 import 'formatting.dart';
 
@@ -1024,8 +1025,11 @@ class _SliderRow extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  spec.label,
+                // The label is the handle for the explanation. A reader
+                // who does not know what a term means is looking at the
+                // term, so that is what has to be tappable.
+                child: GlossaryLabel(
+                  term: spec.label,
                   style: context.text.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),

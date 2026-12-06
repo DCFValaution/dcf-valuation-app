@@ -814,9 +814,16 @@ overrides it accepts (the list is beta, cost_of_debt, equity_risk_premium,
 mature_capex_pct, mature_da_pct, mature_nwc_pct, post_profitability_growth,
 projection_years, risk_free_rate, speculative_revenue_growth,
 target_operating_margin, tax_rate, terminal_growth, wacc and
-years_to_profitability), so the DCF that takes over after profitability runs
-at the default: return on capital equal to the discount rate, which says
-growth after profitability adds no value at all.
+years_to_profitability), and `speculative.py` does not set it when it builds
+the Assumptions for the stage after profitability either. So that stage falls
+to `roic = wacc`.
+
+WHICH YEARS THAT AFFECTS, SAID PRECISELY. Not the years after profitability -
+those are an ordinary forecast and growth in them very much does add value,
+which is why lengthening them moves Snowflake from $40.09 to $98.98. It is
+the LONG RUN, after the whole forecast ends, where the perpetuity reinvests
+`g / roic`: with the return set equal to the cost of capital, growth there
+pays for itself exactly and adds nothing.
 
 **Why it is parked rather than fixed.** It errs conservative, and in the one
 direction that matters here. These are companies that do not yet earn a

@@ -1,7 +1,31 @@
-# Glossary / tap-to-explain — draft 2, for wording review
+# Glossary / tap-to-explain — draft 3, as built
 
-**Status: a proposal. Nothing is built.** Design in part 3 approved; this
-revision is the wording.
+**Status: built and live.** `glossary.dart` holds the entries,
+`glossary_sheet.dart` the sheet and the tappable label, and
+`glossary_drift_test.dart` the four checks that keep this file honest.
+This document is the wording record; the code is the source of truth, and
+where the two disagree the drift tests fail.
+
+**What changed since draft 2**, all of it approved in review:
+
+| Entry | Change |
+| --- | --- |
+| Return on invested capital | the unification landed, so the conditional sentence is now fixed text |
+| Return on capital, long run | names where the starting figure comes from; restores "never set below the cost of capital" |
+| Terminal value | the refusal speaks in multiples, not percentages: above the whole company's worth it is shown with a warning, past about one and a half times no figure is reported |
+| Risk-free rate | says which of the two sources produced the number |
+| Terminal growth | names the three-point margin |
+| Fade | "by year ten" became the forecast's own length, now that it can be changed |
+| Speculative discount rate | the minimum is a token rather than a vague "higher" |
+| **Forecast length** | new: the control, lengthen-only, 10–20 |
+| **Forecast after profitability** | new: the speculative control |
+| **Growth in the long run** | new: growth after the WHOLE forecast adds nothing for a speculative company, because the long-run return is set equal to its cost |
+| **Multiples**, **Marginal tax rate** | new, because a heading and a slider named them and nothing explained them |
+
+**One correction to the review itself.** "The middle value of the last
+three years" was asked for and is not what the code does: the median runs
+over the window the rest of the app uses for its ratios, which varies by
+company. The entry says "the middle value across the years available".
 
 **How to read an entry.** Each one carries four fields. Only the first three
 are ever shown to a reader:
