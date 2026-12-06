@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import 'account_screen.dart';
 import 'account_service.dart';
@@ -39,7 +40,12 @@ class AppShell extends StatefulWidget {
     this.accounts,
     required this.storeFor,
     this.initialTab = 0,
+    this.httpClient,
   });
+
+  /// The client under the signing decorator, passed straight through to
+  /// the Value tab. See `DcfApp.httpClient`.
+  final http.Client? httpClient;
 
   /// Which destination to open on.
   ///
@@ -183,6 +189,7 @@ class _AppShellState extends State<AppShell> {
     if (widget.accounts == null) {
       return ValuationScreen(
         api: widget.api,
+        httpClient: widget.httpClient,
         accounts: null,
         storeFor: widget.storeFor,
       );
@@ -195,6 +202,7 @@ class _AppShellState extends State<AppShell> {
       children: [
         ValuationScreen(
           api: widget.api,
+          httpClient: widget.httpClient,
           accounts: widget.accounts,
           storeFor: widget.storeFor,
           requests: _requests,

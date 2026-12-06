@@ -47,6 +47,59 @@ class FreeCountPill extends StatelessWidget {
   }
 }
 
+/// What stands in the pill's place while the first count is still coming.
+///
+/// The pill reads a number off response headers, and the launch request
+/// for it can hit a sleeping instance and take the better part of a
+/// minute - or fail, and be asked again on a backoff. For that minute the
+/// header was simply empty, directly after a welcome screen promising
+/// three free valuations. An empty header reads as the promise being
+/// withdrawn; this reads as a server waking up, which is what is
+/// happening.
+///
+/// Deliberately the same shape and weight as [FreeCountPill], so the real
+/// count replacing it moves nothing. Deliberately NOT a spinner: there is
+/// nothing the reader is waiting for and nothing they should wait for -
+/// valuing a company works while this resolves.
+class AllowanceCheckingPill extends StatelessWidget {
+  const AllowanceCheckingPill({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('allowance-checking-pill'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: 5,
+      ),
+      decoration: BoxDecoration(
+        color: context.scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(AppRadius.chip),
+        border: Border.all(color: context.colors.hairline),
+      ),
+      child: Text(
+        // "Checking" rather than "Loading": it names what is being found
+        // out, not that machinery is busy.
+        'Checking free valuations…',
+        // NO softWrap OR overflow HERE, deliberately. This sentence is
+        // eighteen pixels wider than a 360dp header has at 1.6x text,
+        // and the fix is in the header - the pill is Flexible there, so
+        // the title yields the room and this stays one line at every
+        // scale a phone offers. A fade set here as well would be a
+        // second answer to a question already answered, and an untested
+        // one: nothing can make it fire.
+        
+        style: context.text.labelSmall?.copyWith(
+          // A shade quieter than the count it stands in for. It is a
+          // placeholder, and it should not be the most confident thing
+          // in the header.
+          color: context.colors.textSecondary,
+        ),
+      ),
+    );
+  }
+}
+
 /// Nothing left, said before they tap rather than after.
 ///
 /// The gate already explains itself when a valuation is refused. This is

@@ -481,6 +481,104 @@ void main() {
     }
   });
 
+  // BOTH STATES OF THE HEADER PILL, which the suite could not reach.
+  //
+  // Every test here injects `api:`, which replaces the API client and with
+  // it the AuthedClient that reads the allowance off response headers - so
+  // no test ever produced an allowance and the count has never been
+  // measured at any width. The placeholder that stands in for it DID
+  // appear, by that same accident, and overflowed by eighteen pixels at
+  // 1.6x. That is why this group exists and why it fakes the socket
+  // instead, through `httpClient`.
+  group('the header pill', () {
+    /// A backend that answers everything with a metered guest's headers.
+    http.Client metered() => MockClient((request) async => http.Response(
+          '{"status":"ok","query":"","results":[]}',
+          200,
+          headers: const {
+            'content-type': 'application/json',
+            'x-plan': 'anonymous',
+            'x-valuations-window': 'lifetime',
+            'x-valuations-limit': '3',
+            'x-valuations-remaining': '3',
+          },
+        ));
+
+    /// A backend whose allowance endpoint never answers, which is what
+    /// puts the placeholder on screen.
+    http.Client asleep() => MockClient((request) async {
+          if (request.url.path == '/allowance') {
+            throw http.ClientException('connection closed', request.url);
+          }
+          return http.Response(
+            '{"status":"ok","query":"","results":[]}',
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        });
+
+    // A pill is one line. Flexible alone stops the overflow, but what it
+    // buys with the room is a second line inside a chip in a toolbar of
+    // fixed height - so the one-line claim needs its own test, and the
+    // fade is what makes it true.
+    testWidgets('stays on ONE LINE at 320dp and 1.6x', (tester) async {
+      await overflowsAt(
+        tester,
+        kVeryNarrowWidth,
+        () async {
+          await tester.pumpWidget(DcfApp(httpClient: metered(), path: '/'));
+          await tester.pump();
+          await tester.pump();
+          const count = '3 free valuations left';
+          expect(find.text(count), findsOneWidget);
+          expect(lineCount(tester, count), 1,
+              reason: 'a chip that wraps is not a chip, and the toolbar '
+                  'around it has a fixed height');
+        },
+        textScale: 1.6,
+      );
+    });
+
+    for (final scale in const [1.0, 1.3, 1.6]) {
+      testWidgets('the count fits at ${scale}x', (tester) async {
+        final found = await overflowsAt(
+          tester,
+          kVeryNarrowWidth,
+          () async {
+            await tester.pumpWidget(DcfApp(httpClient: metered(), path: '/'));
+            await tester.pump();
+            await tester.pump();
+            expect(find.byKey(const Key('free-count-pill')), findsOneWidget);
+          },
+          textScale: scale,
+        );
+        expectNoOverflow(
+            found, 'The free count at ${scale}x text', kVeryNarrowWidth);
+      });
+
+      testWidgets('and so does what stands in for it at ${scale}x',
+          (tester) async {
+        final found = await overflowsAt(
+          tester,
+          kVeryNarrowWidth,
+          () async {
+            await tester.pumpWidget(DcfApp(httpClient: asleep(), path: '/'));
+            await tester.pump();
+            await tester.pump();
+            expect(find.byKey(const Key('allowance-checking-pill')),
+                findsOneWidget);
+          },
+          textScale: scale,
+        );
+        expectNoOverflow(
+            found, 'The allowance placeholder at ${scale}x text',
+            kVeryNarrowWidth);
+        // The retry schedule is still pending; let it finish.
+        await tester.pump(const Duration(minutes: 5));
+      });
+    }
+  });
+
   // The method badge is the longest pill in the app and the one a reader is
   // most likely to be looking at. Its text is themed, so it is measured in
   // the real font here - unlike the tab labels, whose style carries no font

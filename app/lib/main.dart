@@ -236,10 +236,21 @@ class DcfApp extends StatelessWidget {
     this.accounts,
     this.storeFor,
     this.welcome,
+    this.httpClient,
   });
 
   /// Injected by tests; the app builds its own.
   final ValuationApi? api;
+
+  /// The client UNDERNEATH the signing decorator.
+  ///
+  /// A test that injects [api] gets an API client with no [AuthedClient]
+  /// around it, so nothing reads the allowance off a response and the
+  /// pill never appears - which is why the pill had no test until the
+  /// retry needed one. This seam fakes the NETWORK instead and leaves
+  /// every layer above it real: the signing, the header reading, the
+  /// listener, the retry.
+  final http.Client? httpClient;
 
   /// Whether the welcome screen has been answered.
   ///
@@ -298,6 +309,7 @@ class DcfApp extends StatelessWidget {
     // or not, through refreshes, on every installation.
     final app = AppShell(
       api: api,
+      httpClient: httpClient,
       accounts: accounts,
       storeFor: storeFor ??
           (account) => FirestoreUserDataStore(uid: account.uid),
@@ -398,7 +410,11 @@ class ValuationScreen extends StatefulWidget {
     this.storeFor,
     this.onOpenSaved,
     this.requests,
+    this.httpClient,
   });
+
+  /// The client under the signing decorator. See [DcfApp.httpClient].
+  final http.Client? httpClient;
 
   /// How Watchlist and Saved ask this tab to value something. Supplied by
   /// [AppShell]; null when this screen is rendered on its own, where
@@ -425,7 +441,8 @@ class ValuationScreen extends StatefulWidget {
   State<ValuationScreen> createState() => _ValuationScreenState();
 }
 
-class _ValuationScreenState extends State<ValuationScreen> {
+class _ValuationScreenState extends State<ValuationScreen>
+    with WidgetsBindingObserver {
   final _controller = TextEditingController();
   /// Every request signed, and every response read for the allowance.
   ///
@@ -437,7 +454,7 @@ class _ValuationScreenState extends State<ValuationScreen> {
   late final ValuationApi _api = widget.api ??
       ValuationApi(
         client: AuthedClient(
-          http.Client(),
+          widget.httpClient ?? http.Client(),
           tokens: widget.accounts?.tokens,
           onAllowance: _onAllowance,
         ),
@@ -451,8 +468,99 @@ class _ValuationScreenState extends State<ValuationScreen> {
   StreamSubscription<Account?>? _accountWatch;
 
   void _onAllowance(Allowance allowance) {
+    // ANY response carrying the headers answers the question, so the
+    // retry stops HERE rather than only when the /allowance request it
+    // scheduled is the one that lands. A valuation, a search, a saved
+    // list - the server sets the headers on all of them, and a reader
+    // who has already been told the number must not be told the app is
+    // still checking.
+    _cancelAllowanceRetry();
     if (!mounted || _allowance == allowance) return;
     setState(() => _allowance = allowance);
+  }
+
+  // --- Asking again when the first ask failed --------------------------
+  //
+  // The launch GET /allowance can hit a Render instance that has gone to
+  // sleep, and a cold start takes the better part of a minute. It failed
+  // silently and NOTHING asked again until the reader returned to the
+  // Value tab, so a guest who has just been promised three free
+  // valuations was shown nothing at all for minutes - on a fresh install,
+  // which is the one launch where the promise is still on screen.
+  //
+  // Backoff rather than a fixed interval: the first ask is cheap and
+  // likely to be the one a brief hiccup needs, and after a minute the
+  // instance is either awake or the network is not there, neither of
+  // which more requests fix.
+  static const List<Duration> _allowanceRetries = [
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+  ];
+
+  Timer? _allowanceRetryTimer;
+
+  /// How many of [_allowanceRetries] have been spent.
+  int _allowanceRetry = 0;
+
+  /// Whether the first ask has come back at all. The placeholder waits
+  /// for this: on a warm server the answer arrives in well under a
+  /// second, and flashing "Checking..." in front of every reader to
+  /// cover it would be the cure costing more than the disease.
+  bool _allowanceAsked = false;
+
+  /// Whether the schedule is finished - answered, or out of tries.
+  bool _allowanceSettled = false;
+
+  /// Whether to stand something in the pill's place.
+  ///
+  /// Guests only. A signed-in reader on an unmetered plan has no pill to
+  /// stand in for, and telling them the app is counting their free
+  /// valuations would be inventing a limit the server never mentioned.
+  bool get _checkingAllowance =>
+      _allowanceAsked &&
+      !_allowanceSettled &&
+      _allowance == null &&
+      !(widget.accounts?.signedIn ?? false);
+
+  void _cancelAllowanceRetry() {
+    _allowanceRetryTimer?.cancel();
+    _allowanceRetryTimer = null;
+    _allowanceSettled = true;
+  }
+
+  /// Ask, and keep asking on the schedule until something answers.
+  Future<void> _askAllowance() async {
+    await _api.refreshAllowance();
+    if (!mounted) return;
+    final answered = _allowance != null;
+    if (!answered && _allowanceRetry >= _allowanceRetries.length) {
+      // Out of tries. Stop saying it is being checked, because it is not.
+      _allowanceSettled = true;
+    }
+    setState(() => _allowanceAsked = true);
+    if (answered || _allowanceSettled) return;
+    _allowanceRetryTimer =
+        Timer(_allowanceRetries[_allowanceRetry++], _askAllowance);
+  }
+
+  /// Start the schedule over, from the first delay.
+  void _probeAllowance() {
+    if (_allowance != null) return;
+    _allowanceRetryTimer?.cancel();
+    _allowanceRetryTimer = null;
+    _allowanceRetry = 0;
+    _allowanceSettled = false;
+    _askAllowance();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // A phone that was put down while the server woke up comes back to a
+    // schedule that has run out. Coming back to the app is also the one
+    // moment the reader is certainly looking at the header.
+    if (state == AppLifecycleState.resumed) _probeAllowance();
   }
 
   /// Debounces and caches company search, so typing a name costs one request
@@ -599,8 +707,12 @@ class _ValuationScreenState extends State<ValuationScreen> {
       // the pill's first appearance said two, and a relaunch showed
       // nothing at all. GET /allowance counts nothing, so asking costs
       // them none of it.
-      _api.refreshAllowance();
+      //
+      // Retried on a backoff, because a cold instance answers neither
+      // quickly nor at all - see _askAllowance.
+      _probeAllowance();
     });
+    WidgetsBinding.instance.addObserver(this);
 
     // Signing in or out changes the plan, and therefore the allowance.
     // The server knows immediately; without this the pill would keep
@@ -668,6 +780,8 @@ class _ValuationScreenState extends State<ValuationScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _allowanceRetryTimer?.cancel();
     _accountWatch?.cancel();
     widget.requests?.detach();
     _confirmTimer?.cancel();
@@ -1446,9 +1560,35 @@ class _ValuationScreenState extends State<ValuationScreen> {
             // a courtesy, and it is absent entirely for a reader who is
             // not metered or whose count the server could not read.
             if (_allowance?.showCount ?? false)
-              Padding(
-                padding: const EdgeInsets.only(right: AppSpacing.xs),
-                child: Center(child: FreeCountPill(allowance: _allowance!)),
+              // Flexible, because at 320dp with the system text at 1.6x
+              // "3 free valuations left" is thirteen pixels wider than
+              // the header has. That shipped: no test could see it,
+              // because every widget test injects an API client with no
+              // AuthedClient around it and so never has an allowance to
+              // show. Flexible is the whole fix: the title beside it is
+              // already a Flexible that fades, so the room comes out of
+              // "Intrinsic" and the pill keeps its natural width and its
+              // single line at every scale a phone offers.
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.xs),
+                  child: Center(child: FreeCountPill(allowance: _allowance!)),
+                ),
+              )
+            // Nothing is worse than nothing here: the welcome screen has
+            // just promised three free valuations and the header was
+            // empty, which reads as the promise being withdrawn rather
+            // than as a server still waking up.
+            else if (_checkingAllowance)
+              // Flexible for the same reason the count is, and more so:
+              // this is a sentence where that is four words, and without
+              // it the header overflows by eighteen pixels on a 360dp
+              // phone with the system text at 1.6x.
+              const Flexible(
+                child: Padding(
+                  padding: EdgeInsets.only(right: AppSpacing.xs),
+                  child: Center(child: AllowanceCheckingPill()),
+                ),
               ),
             // NO ACCOUNT BUTTON. Account is a destination in the shell's
             // navigation now, and a second route to it from here would
