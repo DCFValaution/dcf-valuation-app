@@ -2023,15 +2023,40 @@ _ALSO_WATCH_URL = "https://query2.finance.yahoo.com/v6/finance/recommendationsby
 _TIMESERIES_URL = ("https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/"
                    "finance/timeseries/{}")
 
+# Candidate series per figure, tried in order, first one with a value wins.
+#
+# A TUPLE RATHER THAN A NAME, BECAUSE THIS IS THE THIRD TIME.
+# December 2026, in one week: annualTotalRevenue went, taking the
+# reporting currency with it; the average share counts went, taking every
+# denominator; and then trailingTotalRevenue and trailingEBITDA went,
+# taking two of the three multiples this lens needs. Each was served as
+# HTTP 200 with no rows. Measured on 9 December 2026 for MSFT:
+#
+#     trailingTotalRevenue        0 rows
+#     trailingOperatingRevenue    346.44B
+#     trailingEBITDA              0 rows
+#     trailingOperatingIncome     163.19B
+#     trailingDepreciationAndAmortization  42.13B
+#
+# The retired names are kept at the front of each tuple. If Yahoo
+# restores one it is used again, and keeping it costs nothing.
+#
+# EBITDA IS NOT IN HERE AND IS NOT FETCHED. See _ebitda_of below.
 _FIGURE_SERIES = {
-    "revenue": "trailingTotalRevenue",
-    "ebitda": "trailingEBITDA",
-    "net_income": "trailingNetIncomeCommonStockholders",
-    "total_debt": "quarterlyTotalDebt",
-    "cash_and_investments": "quarterlyCashCashEquivalentsAndShortTermInvestments",
-    "cash": "quarterlyCashAndCashEquivalents",
-    "shares": "quarterlyOrdinarySharesNumber",
-    "common_equity": "quarterlyCommonStockEquity",
+    "revenue": ("trailingTotalRevenue", "trailingOperatingRevenue"),
+    "net_income": ("trailingNetIncomeCommonStockholders",),
+    "operating_income": ("trailingOperatingIncome",),
+    # trailingDepreciation is absent for CRM and present for MSFT and
+    # ADBE, measured the same minute, so the alternatives are not
+    # decoration.
+    "depreciation_amortization": ("trailingDepreciationAndAmortization",
+                                  "trailingDepreciationAmortizationDepletion",
+                                  "trailingReconciledDepreciation"),
+    "total_debt": ("quarterlyTotalDebt",),
+    "cash_and_investments": ("quarterlyCashCashEquivalentsAndShortTermInvestments",),
+    "cash": ("quarterlyCashAndCashEquivalents",),
+    "shares": ("quarterlyOrdinarySharesNumber",),
+    "common_equity": ("quarterlyCommonStockEquity",),
 }
 _FIGURES_LOOKBACK_SECONDS = 2 * 365 * 24 * 3600
 _CLASSIFICATION_ATTEMPTS = 3
@@ -2054,6 +2079,16 @@ class MarketFigures:
     common_equity: float | None     # book value of common equity, latest quarter
     as_of: str | None               # period end of the latest trailing figure
 
+    # WHERE THE TWO RECONSTRUCTED FIGURES CAME FROM.
+    #
+    # Both are reported rather than assumed, because neither is the series
+    # it used to be and a reader comparing a multiple across companies is
+    # entitled to know it was computed the same way for all of them.
+    # Defaults keep every existing keyword construction valid, including
+    # the test fixtures that set `ebitda` directly.
+    revenue_source: str | None = None
+    ebitda_source: str | None = None
+
     @property
     def market_cap(self) -> float | None:
         if self.price is None or not self.shares:
@@ -2066,6 +2101,33 @@ class MarketFigures:
         if cap is None:
             return None
         return cap + (self.total_debt or 0.0) - (self.cash or 0.0)
+
+
+def _ebitda_of(operating_income: float | None,
+               depreciation: float | None) -> tuple[float | None, str | None]:
+    """EBITDA as operating income plus depreciation and amortisation.
+
+    CALCULATED, NOT TAKEN. Yahoo serves trailingNormalizedEBITDA, which
+    still answers, and it is deliberately not used: the normalisation is
+    Yahoo's own, they decide what counts as a one off item, and the
+    adjustment runs in the direction that raises EBITDA and so lowers
+    EV/EBITDA. A figure that makes every company look cheaper by an
+    amount nobody outside Yahoo can reconstruct does not belong in a
+    comparison. Measured for MSFT on 9 December 2026: normalised 218.32B
+    against 205.32B from the two figures below.
+
+    Operating income plus depreciation and amortisation is the ordinary
+    definition, both parts come straight off the filings, and the same
+    arithmetic is applied to the company and to every peer. Where a peer
+    is missing either part it has no EBITDA, which drops it out of the
+    EV/EBITDA median alone and leaves it in the group for the other
+    multiples.
+    """
+    if operating_income is None or depreciation is None:
+        return None, None
+    return (operating_income + depreciation,
+            "calculated from the filings (operating income plus "
+            "depreciation and amortisation)")
 
 
 def _get_json(url: str, params: dict, what: str, ticker: str) -> dict:
@@ -2160,7 +2222,9 @@ def fetch_market_figures(ticker: str) -> MarketFigures:
 
     now = int(time.time())
     data = _get_json(_TIMESERIES_URL.format(ticker),
-                     {"symbol": ticker, "type": ",".join(_FIGURE_SERIES.values()),
+                     {"symbol": ticker, "type": ",".join(
+                          name for names in _FIGURE_SERIES.values()
+                          for name in names),
                       "period1": now - _FIGURES_LOOKBACK_SECONDS, "period2": now},
                      "current financial figures", ticker)
     latest: dict[str, dict] = {}
@@ -2170,10 +2234,17 @@ def fetch_market_figures(ticker: str) -> MarketFigures:
         if series and rows:
             latest[series] = rows[-1]
 
+    def sourced(name: str) -> tuple[float | None, str | None]:
+        """The first candidate series that answered, and which one it was."""
+        for series in _FIGURE_SERIES[name]:
+            row = latest.get(series)
+            raw = (row.get("reportedValue") or {}).get("raw") if row else None
+            if raw is not None:
+                return float(raw), series
+        return None, None
+
     def value(name: str) -> float | None:
-        row = latest.get(_FIGURE_SERIES[name])
-        raw = (row.get("reportedValue") or {}).get("raw") if row else None
-        return float(raw) if raw is not None else None
+        return sourced(name)[0]
 
     try:
         close = price_source.latest_close(ticker)
@@ -2190,6 +2261,9 @@ def fetch_market_figures(ticker: str) -> MarketFigures:
     trailing_dates = [row.get("asOfDate") for series, row in latest.items()
                       if series.startswith("trailing") and row.get("asOfDate")]
     cash = value("cash_and_investments")
+    revenue, revenue_series = sourced("revenue")
+    ebitda, ebitda_source = _ebitda_of(value("operating_income"),
+                                       value("depreciation_amortization"))
 
     figures = MarketFigures(
         ticker=ticker,
@@ -2198,14 +2272,16 @@ def fetch_market_figures(ticker: str) -> MarketFigures:
         reporting_currency=next((row.get("currencyCode") for row in latest.values()
                                  if row.get("currencyCode")), None),
         price=float(price) if price is not None else None,
-        revenue=value("revenue"),
-        ebitda=value("ebitda"),
+        revenue=revenue,
+        ebitda=ebitda,
         net_income=value("net_income"),
         total_debt=value("total_debt"),
         cash=cash if cash is not None else value("cash"),
         shares=value("shares"),
         common_equity=value("common_equity"),
         as_of=max(trailing_dates) if trailing_dates else None,
+        revenue_source=revenue_series,
+        ebitda_source=ebitda_source,
     )
     _figures_cache.put(ticker, figures)
     return figures
