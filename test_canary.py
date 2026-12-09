@@ -243,6 +243,12 @@ class TestEveryCheckIsActuallyWiredIn:
             "current_price": 200.0,
             "wacc_build_up": {"weight_equity": 0.9, "wacc": 0.085,
                               "equity_value_source": "market cap"},
+            # A healthy company has a trailing base. Both of these
+            # fixtures went without one until the check for a universally
+            # lost input was added, which is the fixture being thin
+            # rather than the check being wrong.
+            "base_year": {"base_period": "ttm",
+                          "base_label": "TTM as of 2026-09-30"},
             "global_levers": [{"name": "terminal_growth", "value": 0.025}],
             "wacc_inputs": [{"name": "risk_free_rate",
                              "detail": "US Treasury 10-year par yield curve"}],
@@ -478,6 +484,12 @@ class TestTheCurrencyCheckReadsBothShapesToo:
             "current_price": 200.0,
             "wacc_build_up": {"weight_equity": 0.9, "wacc": 0.085,
                               "equity_value_source": "market cap"},
+            # A healthy company has a trailing base. Both of these
+            # fixtures went without one until the check for a universally
+            # lost input was added, which is the fixture being thin
+            # rather than the check being wrong.
+            "base_year": {"base_period": "ttm",
+                          "base_label": "TTM as of 2026-09-30"},
             "global_levers": [{"name": "terminal_growth", "value": 0.025}],
             "wacc_inputs": [{"name": "risk_free_rate",
                              "detail": "US Treasury 10-year par yield curve"}],
@@ -493,3 +505,101 @@ class TestTheCurrencyCheckReadsBothShapesToo:
         assert code == 0, out
         assert "'USD'" in out, "the printed line reads the same place"
         assert "no reporting currency" not in out
+
+
+class TestAnInputEveryCompanyLost:
+    """The check that would have caught 8 December 2026 in hours.
+
+    A retired provider field took the trailing base from every company on
+    earth. The app disclosed it per company, honestly, in the sentence it
+    is supposed to. Nothing added the sentences up, so nobody could see it
+    was true of all of them rather than of the odd awkward filer, and this
+    canary passed throughout because the figures stayed inside its
+    value-against-price band. It was found four days later by accident.
+    """
+
+    def annual(self, ticker="X"):
+        """A company valued off the last full financial year."""
+        return {"base_year": {"base_period": "annual",
+                              "base_label": "FY2025"}}
+
+    def trailing(self, ticker="X"):
+        return {"base_year": {"base_period": "ttm",
+                              "base_label": "TTM as of 2026-09-30"}}
+
+    def test_the_outage_is_reported_when_every_company_lost_it(self):
+        import tools.canary as C
+
+        problems = C.check_universal_degradation(
+            {"AAPL": self.annual(), "MSFT": self.annual()})
+
+        assert problems, (
+            "every company going without the trailing base on the same "
+            "morning is the outage this check exists for")
+        assert "trailing twelve-month base" in problems[0]
+        assert "AAPL" in problems[0] and "MSFT" in problems[0]
+
+    def test_one_company_without_it_is_not_an_outage(self):
+        """A 20-F filer has no quarterly figures and never had a trailing
+        base. Reporting that as an outage every single run is how a check
+        gets switched off."""
+        import tools.canary as C
+
+        assert C.check_universal_degradation(
+            {"AAPL": self.trailing(), "MSFT": self.annual()}) == []
+
+    def test_nothing_is_claimed_about_a_single_company(self):
+        """With one company, "all of them" is one company."""
+        import tools.canary as C
+
+        assert C.check_universal_degradation({"AAPL": self.annual()}) == []
+
+    def test_nothing_is_claimed_when_every_fetch_failed(self):
+        """No bodies is not evidence that every company lost anything. The
+        failed fetches are already their own problems."""
+        import tools.canary as C
+
+        assert C.check_universal_degradation({}) == []
+
+    def test_a_healthy_pair_reports_nothing(self):
+        import tools.canary as C
+
+        assert C.check_universal_degradation(
+            {"AAPL": self.trailing(), "MSFT": self.trailing()}) == []
+
+    def test_a_missing_base_block_counts_as_lost(self):
+        """Absent is not better than stated. A body with no base_year at
+        all is not evidence that the base is fine."""
+        import tools.canary as C
+
+        assert C.check_universal_degradation({"AAPL": {}, "MSFT": {}})
+
+    def test_it_reaches_the_exit_code(self, monkeypatch, capsys):
+        """THE WIRING. A check whose finding main() drops is dead code,
+        which is exactly how the currency check shipped once."""
+        import tools.canary as C
+
+        value = {
+            "suitable": True,
+            "intrinsic_value_per_share": 190.0,
+            "current_price": 200.0,
+            "wacc_build_up": {"weight_equity": 0.9, "wacc": 0.085,
+                              "equity_value_source": "market cap"},
+            "global_levers": [{"name": "terminal_growth", "value": 0.025}],
+            "wacc_inputs": [{"name": "risk_free_rate",
+                             "detail": "US Treasury 10-year par yield curve"}],
+            # The 8 December state, replayed.
+            "base_year": {"base_period": "annual", "base_label": "FY2025"},
+        }
+        relative = body(["A", "B", "C"])
+        relative["company_figures"] = {"reporting_currency": CURRENCY_EXPECTED}
+
+        monkeypatch.setattr(C, "fetch", lambda base, ticker: value)
+        monkeypatch.setattr(C, "fetch_relative", lambda base, ticker: relative)
+        monkeypatch.setattr(sys, "argv", ["canary", "--base", "http://x"])
+        code = C.main()
+        out = capsys.readouterr().out
+
+        assert code != 0, out
+        assert "trailing twelve-month base" in out
+        assert "all checks passed" not in out

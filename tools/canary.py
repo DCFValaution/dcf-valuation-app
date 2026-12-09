@@ -306,6 +306,66 @@ def check_currency(ticker: str, body: dict) -> list[str]:
     return []
 
 
+# ---------------------------------------------------------------------------
+# What no single company's disclosure can tell you
+
+
+def _lost_the_trailing_base(body: dict) -> bool:
+    return (body.get("base_year") or {}).get("base_period") != "ttm"
+
+
+# An optional input, and how to see from a /valuation body that a company
+# is going without it. Each of these is already disclosed per company, in
+# a sentence written for whoever is reading that company.
+UNIVERSAL_SIGNALS = (
+    ("the trailing twelve-month base", _lost_the_trailing_base),
+)
+
+# Below this many companies, "all of them" is not a finding.
+MIN_FOR_UNIVERSAL = 2
+
+
+def check_universal_degradation(bodies: dict) -> list[str]:
+    """
+    Report an optional input that EVERY company has lost at once.
+
+    WHY THIS EXISTS
+    ---------------
+    On 8 December 2026 a retired provider field took the trailing base away
+    from every company on earth. The app said so, per company, in the
+    sentence it is supposed to:
+
+        This valuation uses the last full financial year rather than the
+        latest twelve months, because the data source reported no trailing
+        revenue figure.
+
+    That is honest and it was not enough. Nothing added the sentences up,
+    so nobody could see that it was true of all of them rather than of the
+    odd awkward filer, and this canary passed throughout - the figures
+    stayed inside its value-against-price band, and the band was never the
+    question. It was found four days later, by accident, while someone
+    asked why one ticker had changed.
+
+    One company going without an optional input is a company. Every company
+    going without the same one, on the same morning, is an outage, and no
+    per-company disclosure can say so. That is the whole of this check.
+    """
+    if len(bodies) < MIN_FOR_UNIVERSAL:
+        return []
+
+    problems = []
+    for label, is_degraded in UNIVERSAL_SIGNALS:
+        without = sorted(t for t, body in bodies.items() if is_degraded(body))
+        if len(without) == len(bodies):
+            problems.append(
+                f"every company checked is going without {label} "
+                f"({', '.join(without)}). One company without it is a "
+                "company; all of them is the data source having changed "
+                "under us."
+            )
+    return problems
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default=DEFAULT_BASE)
@@ -313,12 +373,14 @@ def main() -> int:
 
     print(f"canary against {args.base}")
     problems: list[str] = []
+    bodies: dict[str, dict] = {}
     for ticker in TICKERS:
         try:
             body = fetch(args.base, ticker)
         except Failure as e:
             problems.append(str(e))
             continue
+        bodies[ticker] = body
         found = check(ticker, body)
         wacc = body.get("wacc_build_up") or {}
         print(f"  {ticker}: value={body.get('intrinsic_value_per_share')} "
@@ -349,6 +411,13 @@ def main() -> int:
               f"{figures.get('reporting_currency')!r} "
               f"-> {'ok' if not currency else 'FAILED'}")
         problems.extend(currency)
+
+    universal = check_universal_degradation(bodies)
+    for label, _ in UNIVERSAL_SIGNALS:
+        print(f"  all {len(bodies)} companies have {label}: "
+              f"{'no' if universal else 'yes'}"
+              f" -> {'FAILED' if universal else 'ok'}")
+    problems.extend(universal)
 
     if not problems:
         print("\nall checks passed")

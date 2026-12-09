@@ -662,3 +662,54 @@ def test_the_commit_is_resolved_once_not_per_request(client):
     finally:
         subprocess.run = original
     assert calls["n"] == 0
+
+
+class TestTheSecContactIsVisibleFromOutside:
+    """A variable set by hand in a dashboard, and invisible when it is not.
+
+    PUBLIC_DATA_CONTACT is `sync: false` in render.yaml because the SEC
+    requires an automated client to declare a contact address and the
+    address is a real person's. So it is set by hand, which means it can
+    be absent, and EDGAR returns nothing at all when it is. That is the
+    same shape of invisible misconfiguration the accounts block on this
+    endpoint was added for, after it twice cost a deploy cycle to find.
+
+    A boolean only. The address itself must never appear here.
+    """
+
+    def test_it_reports_false_when_no_contact_is_configured(self, monkeypatch):
+        import public_data
+
+        monkeypatch.delenv(public_data.PUBLIC_DATA_CONTACT_VAR, raising=False)
+        body = TestClient(api.app).get("/health").json()
+
+        assert body["sec_contact_configured"] is False
+
+    def test_it_reports_true_once_one_is(self, monkeypatch):
+        import public_data
+
+        monkeypatch.setenv(public_data.PUBLIC_DATA_CONTACT_VAR,
+                           "Intrinsic ops@example.com")
+        body = TestClient(api.app).get("/health").json()
+
+        assert body["sec_contact_configured"] is True
+
+    def test_the_address_itself_is_never_served(self, monkeypatch):
+        """The whole endpoint, not just the flag: it is public."""
+        import public_data
+
+        monkeypatch.setenv(public_data.PUBLIC_DATA_CONTACT_VAR,
+                           "Intrinsic nobody@example.com")
+        raw = TestClient(api.app).get("/health").text
+
+        assert "nobody@example.com" not in raw
+        assert "Intrinsic nobody" not in raw
+
+    def test_blank_or_spaces_is_not_configured(self, monkeypatch):
+        """The SEC refuses a blank declaration, so it is not 'set'."""
+        import public_data
+
+        monkeypatch.setenv(public_data.PUBLIC_DATA_CONTACT_VAR, "   ")
+        body = TestClient(api.app).get("/health").json()
+
+        assert body["sec_contact_configured"] is False

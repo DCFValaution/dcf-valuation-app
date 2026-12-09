@@ -118,6 +118,9 @@ import usage as usage_store
 from market_data import (DataUnavailableError, MarketDataError, RateLimitedError,
                          TickerNotFoundError, UnsupportedListingError,
                          data_source_name, requires_api_key, search_companies)
+# Read for one boolean on /health. public_data imports nothing of its own at
+# module level, so this does not touch the cold-start path.
+from public_data import public_data_contact
 
 # Mirrors the names derive_assumptions() accepts. Listing them explicitly gives
 # /docs a usable schema; derive_assumptions still validates independently, so a
@@ -2288,6 +2291,18 @@ def health() -> dict:
             # category only - never a token, a uid or an error message.
             "last_degraded_reason": _last_degraded,
         },
+        # The SEC refuses an automated client that does not declare a
+        # contact address, so EDGAR returns nothing at all without this.
+        # It is set by hand in the dashboard and is not in render.yaml,
+        # which makes its absence exactly the kind of invisible
+        # misconfiguration the accounts block above exists for.
+        #
+        # A BOOLEAN, like everything else here: the address itself is a
+        # real person's and does not belong on a public endpoint. And no
+        # request is made to find out - whether the SEC answers is a
+        # different question from whether we are configured to ask, and
+        # this endpoint is on the cold-start path.
+        "sec_contact_configured": bool(public_data_contact()),
     }
 
 
