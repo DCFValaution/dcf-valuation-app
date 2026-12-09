@@ -708,10 +708,11 @@ def _cost_of_debt_detail(fin: CompanyFinancials,
     ------------------------------------
     The first wording was "FY2024 to FY2026 report no interest expense",
     which blames APPLE for a gap in OUR DATA. Apple's own 10-K reports
-    interest expense for every one of those years; the provider we buy
-    from does not carry it. A company that reports no interest expense
-    against $100bn of debt would be a remarkable fact about that company,
-    and stating it is a worse failure than the vague line this replaced -
+    interest expense for every one of those years; the feed we read it
+    from (yfinance, per /health) does not carry it. A company that
+    reports no interest expense against $100bn of debt would be a
+    remarkable fact about that company, and stating it is a worse
+    failure than the vague line this replaced -
     it is confident and wrong rather than merely incomplete.
 
     So: "our data source has no interest expense for FY2024-FY2026". The
