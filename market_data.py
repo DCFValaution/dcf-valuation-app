@@ -1184,6 +1184,64 @@ def currency_pair_of(info: dict, profile: dict | None = None,
     return reporting, trading
 
 
+REPORTS_IN_ANOTHER_CURRENCY = (
+    "Companies that report in a currency other than US dollars cannot be "
+    "valued reliably yet")
+
+
+def refuse_unless_us_dollars(fin: "CompanyFinancials") -> None:
+    """
+    Refuse a listing whose statements are not in US dollars.
+
+    WHY THIS IS A REFUSAL AND NOT A WARNING
+    ---------------------------------------
+    Because the figures were wrong by five and ten times and looked fine.
+
+    Measured 9 December 2026, against the price on the same screen:
+
+        TM      $20.08 against $209.53      10.04x too many shares
+        TSM     $70.15 against $340.49       5.00x
+        BABA    $21.05 against  $87.89       7.99x
+        NVO    $141.56 against  $41.57       revenue 2.36x too high
+
+    Those multiples are the depositary ratios. One ADR is ten Toyota
+    shares, five TSMC, eight Alibaba. The equity value was right - TM's
+    came to $236.5bn against a $245.9bn market capitalisation, four per
+    cent apart - and it was divided by the whole company's ordinary share
+    count while being compared with the price of an ADR.
+
+    The share basis is what makes this a refusal rather than a disclosure.
+    A reader cannot be expected to notice that a figure is out by the
+    depositary ratio of a listing, and nothing on the screen said which
+    basis either number was on.
+
+    NVO is a second and separate fault: both of the provider's
+    TotalRevenue series are retired, and the OperatingRevenue that remains
+    reports DKK 729.42bn where its own statement reconciles twice to DKK
+    309.06bn, gross revenue set against net-basis costs.
+
+    So this is deliberately wider than either fault. Neither is about
+    being foreign - an ADR ratio is a listing structure and a revenue
+    series is a revenue series - but every listing that reaches either one
+    today reports in another currency, and until the basis is established
+    per figure rather than assumed, a plausible number is worse than none.
+    """
+    reporting = (fin.reporting_currency or "").upper()
+    if not reporting or reporting == "USD":
+        return
+    raise UnsupportedListingError(
+        f"{fin.company_name or ''} reports its results in {reporting}, not "
+        "US dollars.\n"
+        f"  {REPORTS_IN_ANOTHER_CURRENCY}. The share count a value per share "
+        "is divided by and the price it is compared with are not always "
+        "counted the same way, and on measurement that put several listings "
+        "out by five to ten times. Rather than show a figure that looks "
+        "exact and is not, it does not value this listing.\n"
+        "  This is a limit of this app today, not a judgement about the "
+        "company."
+    )
+
+
 def _unconvertible(ticker: str, reporting: str, trading: str) -> UnsupportedListingError:
     """The refusal for a listing whose rate could not be established."""
     return UnsupportedListingError(

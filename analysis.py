@@ -49,7 +49,8 @@ from market_data import (MARKET_DATA_UNAVAILABLE, CompanyFinancials,
                          DataUnavailableError, MarketDataError,
                          MarketFigures, RateLimitedError, TickerNotFoundError,
                          base_year_from, fetch_also_watched, fetch_classification,
-                         fetch_dividends, fetch_financials, fetch_market_figures, num)
+                         fetch_dividends, fetch_financials, fetch_market_figures, num,
+                         refuse_unless_us_dollars)
 from relative import (FINANCIAL_MULTIPLES, MAX_AUTO_PEERS, MAX_PEERS,
                       RELAXED_SIZE_BAND,
                       MIN_APPLICABLE_MULTIPLES, MIN_PEERS, SIZE_BAND,
@@ -1464,6 +1465,9 @@ def value_company(ticker: str,
     are still refused.
     """
     fin = fetch_financials(ticker)
+    # Before the model, not inside it: a listing whose share basis cannot be
+    # established is not valued at all, by any path below.
+    refuse_unless_us_dollars(fin)
 
     if uses_dividend_discount_model(fin):
         return _value_with_ddm(fin, overrides)
@@ -1878,6 +1882,7 @@ def value_company_speculatively(ticker: str,
     path to profitability does not apply to the company.
     """
     fin = fetch_financials(ticker)
+    refuse_unless_us_dollars(fin)
     name = fin.company_name
 
     if uses_dividend_discount_model(fin):
@@ -2531,6 +2536,7 @@ def value_company_hypothetically(ticker: str,
     validate(user)
 
     fin = fetch_financials(ticker)
+    refuse_unless_us_dollars(fin)
     name = fin.company_name
 
     # Banks and insurers first, before any DCF machinery is pointed at them.
@@ -2965,6 +2971,9 @@ def value_company_relatively(ticker: str, peers: list[str] | None = None,
         raise ValueError(f"At most {MAX_PEERS} peers can be supplied.")
 
     fin = fetch_financials(ticker)
+    # No gate here: value_company() above has already refused a non-USD
+    # reporter before this line can run. A second call would be a line that
+    # can never fire, which mutation testing showed it was.
     industry = fin.industry if fin.industry and fin.industry != "Unknown" else None
     multiples = FINANCIAL_MULTIPLES if intrinsic.method == "ddm" else STANDARD_MULTIPLES
     today = _today()

@@ -443,6 +443,14 @@ def test_the_clause_is_the_tail_of_the_full_note(monkeypatch):
         info=foreign_info(), income=frame(AAPL_INCOME),
         balance=frame(AAPL_BALANCE), cashflow=frame(AAPL_CASHFLOW)))
     monkeypatch.setattr(A, "fetch_financials", M.fetch_financials)
+    # The non-USD refusal gate is held off for this test ON PURPOSE. It
+    # stops any company that reports in another currency from being valued
+    # at all, which makes the conversion machinery below unreachable through
+    # the API while it is on. The machinery is still correct and still has
+    # to stay correct, so it keeps its test rather than rotting behind a
+    # gate that is meant to come off once the share basis is established.
+    monkeypatch.setattr(M, "refuse_unless_us_dollars", lambda fin: None)
+    monkeypatch.setattr(A, "refuse_unless_us_dollars", lambda fin: None)
 
     report = A.value_company("TSM")
     clause = A.fx_conversion_clause(report)
@@ -465,6 +473,14 @@ def test_the_api_sends_the_clause_for_a_converted_company(monkeypatch):
         info=foreign_info(), income=frame(AAPL_INCOME),
         balance=frame(AAPL_BALANCE), cashflow=frame(AAPL_CASHFLOW)))
     monkeypatch.setattr(A, "fetch_financials", M.fetch_financials)
+    # The non-USD refusal gate is held off for this test ON PURPOSE. It
+    # stops any company that reports in another currency from being valued
+    # at all, which makes the conversion machinery below unreachable through
+    # the API while it is on. The machinery is still correct and still has
+    # to stay correct, so it keeps its test rather than rotting behind a
+    # gate that is meant to come off once the share basis is established.
+    monkeypatch.setattr(M, "refuse_unless_us_dollars", lambda fin: None)
+    monkeypatch.setattr(A, "refuse_unless_us_dollars", lambda fin: None)
 
     body = TestClient(api.app).get("/valuation/TSM").json()
     assert body.get("fx_clause"), "fx_clause was null for a converted company"
