@@ -52,6 +52,19 @@ class AdjustableAssumption {
   /// False for a count rather than a rate - a number of years is not 500%.
   final bool isPercent;
 
+  /// The glossary entry this row opens, where that is not its label.
+  ///
+  /// The speculative discount rate is the case this exists for. Its row
+  /// says "Discount rate", which is what the reader needs to see - and
+  /// the alias map sent that label straight to the ordinary entry, so the
+  /// entry written for THIS rate, with the floor it is held to, could not
+  /// be opened from anywhere in the app. The label is what the screen
+  /// says; this is what it means.
+  final String? glossaryTerm;
+
+  /// The entry this row's label opens.
+  String get term => glossaryTerm ?? label;
+
   const AdjustableAssumption({
     required this.name,
     required this.label,
@@ -62,6 +75,7 @@ class AdjustableAssumption {
     this.isPercent = true,
     this.typedMin,
     this.typedMax,
+    this.glossaryTerm,
   });
 
   /// The same slider with its help text resolved.
@@ -78,6 +92,7 @@ class AdjustableAssumption {
         isPercent: isPercent,
         typedMin: typedMin,
         typedMax: typedMax,
+        glossaryTerm: glossaryTerm,
       );
 
   /// The same slider with bounds the backend supplied for this company.
@@ -103,6 +118,7 @@ class AdjustableAssumption {
       isPercent: isPercent,
       typedMin: typedMin,
       typedMax: typedMax,
+      glossaryTerm: glossaryTerm,
     );
   }
 
@@ -260,10 +276,14 @@ const List<AdjustableAssumption> kAdjustable = [
   AdjustableAssumption(
     name: 'terminal_roic',
     label: 'Return on capital, long run',
+    // PLAIN WORDS. "Growth costs g / this in reinvestment" is the
+    // formula written out with one of its symbols left as a symbol, which
+    // is the one form of explanation that helps nobody: a reader who
+    // knows what g is did not need the sentence, and a reader who does
+    // not has been handed algebra.
     help:
-        'What the company earns on new investment forever. Growth costs '
-        'g ÷ this in reinvestment, so a lower figure means growth buys '
-        'less.',
+        'What the company earns on money it puts back into the business. '
+        'The lower this is, the more it has to reinvest to grow at all.',
     min: 0.03,
     max: 0.40,
     step: 0.0025,
@@ -367,6 +387,10 @@ const List<AdjustableAssumption> kDdmAdjustable = [
   AdjustableAssumption(
     name: 'cost_of_equity',
     label: 'Cost of equity (discount rate)',
+    // This row had no entry at all and rendered as plain text. The
+    // general one fits it: a dividend model discounts at what the
+    // shareholders require, because theirs is the cash being discounted.
+    glossaryTerm: 'Discount rate',
     help: 'Overrides the CAPM build-up',
     min: 0.04,
     max: 0.20,
@@ -417,6 +441,9 @@ const List<AdjustableAssumption> kSpeculativeAdjustable = [
   AdjustableAssumption(
     name: 'wacc',
     label: 'Discount rate',
+    // Not the ordinary one: this rate is held to a floor the others are
+    // not, and the entry that says so is the entry this row must open.
+    glossaryTerm: 'Speculative discount rate',
     help: 'Overrides the build-up and its 10% floor',
     min: 0.06,
     max: 0.25,
@@ -425,6 +452,33 @@ const List<AdjustableAssumption> kSpeculativeAdjustable = [
 ];
 
 String formatPercent(double v) => percent(v, places: 2);
+
+/// Where the capital-spending glide ends, in a sentence.
+///
+/// Null where there is nothing to say: an anchor so close to the current
+/// rate that the fade is not a fact about this company. The threshold is
+/// half a percentage point, which is where the glide stops being visible
+/// in the figures it produces.
+///
+/// Out here beside the other note-builders rather than inside the screen
+/// that shows it, because the wording is the whole of it and a sentence
+/// buried in a `State` method has no test.
+String? capexGlideNote({
+  required double start,
+  required double anchor,
+  required int years,
+}) {
+  if ((anchor - start).abs() < 0.005) return null;
+  final direction = anchor < start ? 'down to' : 'up to';
+  // "The perpetuity beyond that assumes the lower rate" asks the reader to
+  // know what a perpetuity is and which rate is lower, in a note whose
+  // whole job is to stop them misreading the number above it. The forecast
+  // has an end; what happens after it is the thing to say.
+  return 'Capital spending glides $direction ${formatPercent(anchor)} of '
+      'revenue by year $years, the average of the last three years. '
+      'After the forecast, the long-run figure assumes the lower rate, '
+      'not this one.';
+}
 
 /// The message for terminal growth at or above the discount rate - one
 /// wording, used by the panel and by typed entry, so a dragged value and a
@@ -582,6 +636,7 @@ class AssumptionSliders extends StatelessWidget {
         'Derived from the filings. Drag to explore — the valuation '
         'updates as you go.',
     this.noteFor,
+    this.footerFor,
     this.finalYear = kDefaultProjectionYears,
   });
 
@@ -613,6 +668,15 @@ class AssumptionSliders extends StatelessWidget {
   /// assumption it contradicts. Null everywhere else, where the assumptions
   /// came from the filings and have nothing to contradict.
   final Widget? Function(String name)? noteFor;
+
+  /// A widget folded INSIDE one row's card, below its slider.
+  ///
+  /// Different from [noteFor], which places a note after the card as a
+  /// sibling. A note is commentary about the row; a footer is part of it.
+  /// The discount-rate build-up sat outside the card and read as a
+  /// section of its own that happened to follow the slider, rather than
+  /// as the card's own answer to "where did this number come from".
+  final Widget? Function(String name)? footerFor;
 
   /// The line under the heading. Overridden where "valuation" would be the
   /// wrong word - the speculative screen above all.
@@ -739,6 +803,7 @@ class AssumptionSliders extends StatelessWidget {
                 current: current,
                 specs: specs,
               ),
+              footer: footerFor?.call(spec.name),
             ),
             ?noteFor?.call(spec.name),
           ],
@@ -817,8 +882,11 @@ class ForecastHorizonControl extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          speculative
+        // The heading is the handle. Both of these name an entry, and
+        // the speculative one named the only entry written for the
+        // stage it heads - with nothing anywhere pointing at it.
+        GlossaryLabel(
+          term: speculative
               ? 'Forecast after profitability'
               : 'Forecast length',
           style: context.text.labelLarge
@@ -841,6 +909,21 @@ class ForecastHorizonControl extends StatelessWidget {
             height: 1.4,
           ),
         ),
+        // What happens AFTER the years this slider sets, which on the
+        // speculative path is the thing readers get wrong: beyond the
+        // forecast the company is assumed to earn exactly what its
+        // capital costs, so growth there adds nothing.
+        if (speculative) ...[
+          const SizedBox(height: AppSpacing.xs),
+          GlossaryLabel(
+            term: 'Growth in the long run',
+            text: 'What growth after that is worth',
+            style: context.text.labelSmall?.copyWith(
+              color: colors.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.sm),
         _SliderRow(
           spec: kForecastHorizon,
@@ -1020,6 +1103,7 @@ class _SliderRow extends StatelessWidget {
     required this.onChangeEnd,
     required this.onExactValue,
     required this.validate,
+    this.footer,
   });
 
   final AdjustableAssumption spec;
@@ -1032,6 +1116,12 @@ class _SliderRow extends StatelessWidget {
   final VoidCallback onChangeEnd;
   final ValueChanged<double> onExactValue;
   final ExactValue Function(String text) validate;
+
+  /// Folded in below the slider, inside this card's border and padding.
+  /// The padding is what keeps it clear of the rounded corners, so no
+  /// clip - and no extra compositing layer - is needed to contain it
+  /// while it expands.
+  final Widget? footer;
 
   /// Past this many notches the tick marks merge into a dotted smear, and the
   /// value on the right says where the thumb is better than they can.
@@ -1053,6 +1143,9 @@ class _SliderRow extends StatelessWidget {
     final accent = context.scheme.primary;
 
     return Container(
+      // The card itself, named so a footer folded into it can be shown to
+      // be inside it rather than merely under it.
+      key: ValueKey('row-${spec.name}'),
       margin: const EdgeInsets.only(bottom: AppSpacing.md),
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -1080,7 +1173,8 @@ class _SliderRow extends StatelessWidget {
                 // who does not know what a term means is looking at the
                 // term, so that is what has to be tappable.
                 child: GlossaryLabel(
-                  term: spec.label,
+                  term: spec.term,
+                  text: spec.label,
                   style: context.text.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -1196,6 +1290,24 @@ class _SliderRow extends StatelessWidget {
             ),
             _ => null,
           },
+          // The card's own footer, under a rule that says the row has
+          // ended and something about it follows. Transparent rather than
+          // absent where there is no footer, so a row with one is not a
+          // pixel taller than a row without.
+          if (footer != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            DecoratedBox(
+              // Named per row, because the rule is the visible part of
+              // this slot: a footer handed to every row would draw a
+              // hairline across the bottom of every card in the panel,
+              // which is a change to all of them rather than to this one.
+              key: ValueKey('footer-${spec.name}'),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: colors.hairline)),
+              ),
+              child: footer,
+            ),
+          ],
         ],
       ),
     );

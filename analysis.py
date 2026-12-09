@@ -51,9 +51,10 @@ from market_data import (MARKET_DATA_UNAVAILABLE, CompanyFinancials,
                          base_year_from, fetch_also_watched, fetch_classification,
                          fetch_dividends, fetch_financials, fetch_market_figures, num)
 from relative import (FINANCIAL_MULTIPLES, MAX_AUTO_PEERS, MAX_PEERS,
+                      RELAXED_SIZE_BAND,
                       MIN_APPLICABLE_MULTIPLES, MIN_PEERS, SIZE_BAND,
                       STANDARD_MULTIPLES, WIDE_RANGE_RATIO, RelativeResult,
-                      peer_exclusion, run_relative)
+                      peer_exclusion, run_relative, short_name)
 from hypothetical import (CAPEX_PCT_BOUNDS, FRAMING_PATH_TO_PROFIT,
                           FRAMING_WHAT_WOULD_HAVE_TO_BE_TRUE,
                           HYPOTHETICAL_HEADLINE, NEUTRAL_REVENUE_GROWTH,
@@ -623,7 +624,7 @@ def input_source_warnings(derived, *, dcf: bool,
             severity=SEVERITY_CAUTION, kind="annual_base",
             detail={"why": annual_base_reason},
             headline=("Built on the last full financial year, not the "
-                      "latest twelve months - so the starting figures may "
+                      "latest twelve months — so the starting figures may "
                       "be up to a year old.")))
 
     # --- A price from a previous session -----------------------------------
@@ -653,7 +654,7 @@ def input_source_warnings(derived, *, dcf: bool,
         out.append(Warning(
             "The current market price could not be read just now, so there "
             "is no comparison between this valuation and what the shares "
-            "actually cost. Every figure here is unaffected - the price is "
+            "actually cost. Every figure here is unaffected — the price is "
             "not an input to the valuation.",
             severity=SEVERITY_CAUTION, kind="price_unavailable",
             headline=("The market price is unavailable right now, so this "
@@ -708,7 +709,7 @@ def input_source_warnings(derived, *, dcf: bool,
     if dcf and debt_prov is not None:
         out.append(Warning(
             f"The rate this company pays on its debt could not be worked "
-            f"out from its accounts, so {debt_prov.value:.1%} was assumed - "
+            f"out from its accounts, so {debt_prov.value:.1%} was assumed — "
             "the risk-free rate plus a standard spread.",
             severity=SEVERITY_INFO, kind="cost_of_debt_default",
             detail={"cost_of_debt": debt_prov.value,
@@ -850,7 +851,7 @@ def stored_rate_warning(inputs: dict) -> "Warning | None":
     if risk_free_is_stale():
         headline = (f"The live interest rate was unavailable, so this uses a "
                     f"stored rate of {prov.value:.2%} from "
-                    f"{risk_free_as_of_text()} - old enough that it is "
+                    f"{risk_free_as_of_text()} — old enough that it is "
                     "probably no longer close to the real one.")
     return Warning(
         "The risk-free interest rate could not be fetched, so a stored "
@@ -950,7 +951,7 @@ def financial_refusal_reason(fin: CompanyFinancials,
             # the company holds investment assets, not what they are. Refused
             # rather than guessed, and the wording claims no more than that.
             return (
-                f"{fin.company_name} runs {classification.evidence} - filed as "
+                f"{fin.company_name} runs {classification.evidence} — filed as "
                 f"{classification.industry}, but holding an investment book of its own "
                 "rather than only collecting fees on other people's. That balance sheet is "
                 "usually an annuity or insurance business, and free cash flow to the firm "
@@ -969,7 +970,7 @@ def financial_refusal_reason(fin: CompanyFinancials,
             f"{fin.company_name} is {article} {classification.industry} company with "
             f"{evidence}. "
             "Lending is part of how it earns that revenue rather than how it is "
-            "financed, so - as for a bank - unlevered free cash flow and an "
+            "financed, so — as for a bank — unlevered free cash flow and an "
             "enterprise-to-equity bridge are not meaningful, and a DCF would produce "
             "a figure with no economic meaning. A dividend discount model is not "
             f"substituted either: {understated}. The appropriate tool is an "
@@ -985,7 +986,7 @@ def financial_refusal_reason(fin: CompanyFinancials,
             "is in just now, so it cannot be told apart from a bank, insurer "
             "or lender, for which a DCF is not meaningful. No value is "
             "reported rather than one that assumes it is an ordinary company. "
-            "This is usually a temporary upstream limit - try again shortly."
+            "This is usually a temporary upstream limit — try again shortly."
         )
 
     missing = ("its industry is not available from the data source"
@@ -1083,8 +1084,8 @@ def lending_not_itemised_warning(fin: CompanyFinancials) -> str:
     return (
         f"{fin.company_name} is a financial company, and its published statements do "
         "not itemise interest or a loan book. Part of its revenue may come from "
-        "lending activity - margin loans, securities lending, interest on customer "
-        "balances - that this data does not fully capture. A discounted cash flow "
+        "lending activity — margin loans, securities lending, interest on customer "
+        "balances — that this data does not fully capture. A discounted cash flow "
         "values a business by the cash its operations throw off, and it describes "
         "lending income poorly, so treat this valuation with extra caution."
     )
@@ -1215,8 +1216,8 @@ def assess_suitability(fin: CompanyFinancials, derived: DerivedAssumptions,
         reasons.append(
             f"Terminal growth ({a.terminal_growth:.1%}) is not below the "
             f"discount rate ({a.wacc:.1%}). A company cannot grow faster than "
-            "its discount rate forever - the maths gives an infinite or "
-            "negative value - so terminal growth must be set below it."
+            "its discount rate forever — the maths gives an infinite or "
+            "negative value — so terminal growth must be set below it."
         )
 
     # --- Blocking: the projection never produces cash ----------------------
@@ -1328,7 +1329,7 @@ def assess_suitability(fin: CompanyFinancials, derived: DerivedAssumptions,
 
         if result.intrinsic_value_per_share <= 0:
             warnings.append(Warning(
-                "Equity value came out negative - debt exceeds the value of "
+                "Equity value came out negative — debt exceeds the value of "
                 "the business plus its cash. Treat the per-share figure as an "
                 "indication of distress, not a price target.",
                 severity=SEVERITY_SERIOUS, kind="negative_equity",
@@ -1602,7 +1603,7 @@ def assess_ddm_suitability(fin: CompanyFinancials, dividends: DividendRecord,
         reasons.append(
             f"{name} has paid no dividends in the last ten years. A dividend "
             "discount model values the stream of dividends, so without one there "
-            "is nothing to discount - and assuming a dividend will start would "
+            "is nothing to discount — and assuming a dividend will start would "
             "invent the very cash flow the model then values."
         )
     elif (len(dividends.regular) < MIN_REGULAR_DIVIDEND_PAYMENTS
@@ -1619,7 +1620,7 @@ def assess_ddm_suitability(fin: CompanyFinancials, dividends: DividendRecord,
         reasons.append(
             f"{name}'s last regular dividend was paid on "
             f"{dividends.last_regular_date.isoformat()}, "
-            f"{dividends.days_since_last} days ago - well past its {schedule} "
+            f"{dividends.days_since_last} days ago — well past its {schedule} "
             "schedule. The dividend appears to have been suspended, and a "
             "dividend discount model cannot assume it resumes."
         )
@@ -1724,8 +1725,8 @@ def assess_ddm_suitability(fin: CompanyFinancials, dividends: DividendRecord,
             "done so at roughly annual intervals for the last "
             f"{dividends.variable_recurring_years} years running. It is counted as "
             f"part of the dividend at its {dividends.variable_average_years}-year "
-            f"average of ${dividends.variable_annual_dividend:,.2f} a year - the "
-            f"payments in that window were {listed} - with any year it was not paid "
+            f"average of ${dividends.variable_annual_dividend:,.2f} a year — the "
+            f"payments in that window were {listed} — with any year it was not paid "
             f"counting as zero. It has ranged from ${min(variable):,.2f} to "
             f"${max(variable):,.2f}, so the figure discounted here is an average, not "
             "a commitment the company has made, and growth is measured on the "
@@ -1786,7 +1787,7 @@ def _ddm_honesty_note(report: DDMReport) -> str | None:
         "average, and a different but defensible one moves the figure. It values "
         "only the dividends "
         "paid, so cash returned through share buybacks is not counted. Move any "
-        "of them and the figure moves materially - the sensitivity table shows "
+        "of them and the figure moves materially — the sensitivity table shows "
         "by how much."
     )
 
@@ -1993,8 +1994,8 @@ def assess_speculative_suitability(fin: CompanyFinancials,
             codes.append("break_even_too_far")
             reasons.append(
                 f"{name}'s operating margin was {d['operating_margin']:.0%} in its {fiscal_year} financial year. "
-                f"Even improving by {pace} percentage points every year - a fast pace to "
-                f"sustain - it would take about {d['years_to_break_even']} years to break even, "
+                f"Even improving by {pace} percentage points every year — a fast pace to "
+                f"sustain — it would take about {d['years_to_break_even']} years to break even, "
                 "beyond any horizon a projection can support.")
 
     # --- Blocking: assumptions under which the model has no meaning -------------
@@ -2020,7 +2021,7 @@ def assess_speculative_suitability(fin: CompanyFinancials,
                 f"On this path {name} burns ${r.cumulative_cash_burn / 1e3:,.1f}bn of cash "
                 f"before turning profitable, against ${inputs.cash / 1e3:,.1f}bn of cash and "
                 "investments today. It would have to raise the difference, most likely by "
-                "issuing shares that dilute existing holders - if it can raise it at all. The "
+                "issuing shares that dilute existing holders — if it can raise it at all. The "
                 "estimate subtracts the cost of those losses but assumes the money is found.")
         elif r.cumulative_cash_burn > 0:
             warnings.append(
@@ -2034,8 +2035,8 @@ def assess_speculative_suitability(fin: CompanyFinancials,
         share = r.share_from_after_profitability
         if share is not None and share >= 1:
             warnings.append(
-                "All of this estimate comes from after the assumed turn to profit - the years "
-                "before it subtract value rather than add it - so the figure is entirely a "
+                "All of this estimate comes from after the assumed turn to profit — the years "
+                "before it subtract value rather than add it — so the figure is entirely a "
                 "statement about a future that has not happened.")
         elif share is not None and share > HIGH_TV_SHARE:
             warnings.append(
@@ -2097,7 +2098,7 @@ def speculative_disclaimer(report: SpeculativeReport) -> str | None:
         "profitable business indefinitely. Loss-making companies often never reach sustained "
         "profitability; many raise money on terms that dilute existing shareholders, and some "
         "fail outright, in which case shareholders can lose everything. Modest changes to "
-        "these assumptions move this figure by multiples, not percentages - the sensitivity "
+        "these assumptions move this figure by multiples, not percentages — the sensitivity "
         "table shows how far. It is not investment advice, a price target, or a reason to "
         "buy or sell."
     )
@@ -2443,7 +2444,7 @@ def _reality_contrast(user: UserAssumptions,
         contradicts = False
     else:
         gross_note = ("" if gross is None else
-                      f" Its gross margin - what is left before operating costs - was "
+                      f" Its gross margin — what is left before operating costs — was "
                       f"{gross:.0%}.")
         # Both to one decimal place. They were printed to different
         # precisions, which on the route that OPENS with the two equal made
@@ -2561,8 +2562,8 @@ def value_company_hypothetically(ticker: str,
     if not codes or not codes <= HYPOTHETICAL_ELIGIBLE_CODES:
         raise HypotheticalRefused(
             f"{name} was refused a standard valuation for reasons your assumptions here do "
-            "not reach. This screen offers three figures - growth, a target margin and how "
-            "long it takes - and none of them answers why the model does not fit this "
+            "not reach. This screen offers three figures — growth, a target margin and how "
+            "long it takes — and none of them answers why the model does not fit this "
             "company.",
             reasons=standard.reasons)
 
@@ -2645,7 +2646,7 @@ def value_company_hypothetically(ticker: str,
         raise HypotheticalRefused(
             f"On these assumptions there is no value to show. {short_of(name)} earning "
             f"{user.target_operating_margin:.1%} and spending {spending} does not "
-            f"produce cash to put a value on - which is why the model would not value "
+            f"produce cash to put a value on — which is why the model would not value "
             f"it either. Raise the margin, or lower the investment, to see what would "
             f"have to be true.",
             code="hypothetical_incomplete")
@@ -2681,7 +2682,7 @@ def value_company_hypothetically(ticker: str,
     gross = derived.diagnostics["gross_margin"]
     if gross is not None and gross < user.target_operating_margin:
         warnings.append(
-            f"{short}'s gross margin was {gross:.0%} - below the "
+            f"{short}'s gross margin was {gross:.0%} — below the "
             f"{user.target_operating_margin:.0%} operating margin you have assumed. Operating "
             "profit comes out of gross profit, so this needs the product economics to change, "
             "not just costs to be cut.")
@@ -2731,7 +2732,7 @@ def hypothetical_disclaimer(report: HypotheticalReport) -> str:
             f"{signed_pct(u.revenue_growth)} growth, a "
             f"{u.target_operating_margin:.1%} margin and "
             f"{report.capex_pct:.1%} of revenue invested, this is the "
-            f"arithmetic - not a valuation, and not a price target.")
+            f"arithmetic — not a valuation, and not a price target.")
 
     actual = report.derived.diagnostics.get("operating_margin")
     actually = ("" if actual is None
@@ -2740,7 +2741,7 @@ def hypothetical_disclaimer(report: HypotheticalReport) -> str:
         f"These are your assumptions about {short}{actually}, not its "
         f"results: on {signed_pct(u.revenue_growth)} growth reaching a "
         f"{u.target_operating_margin:.1%} margin within "
-        f"{_count(u.years_to_target, 'year')}, this is the arithmetic - not "
+        f"{_count(u.years_to_target, 'year')}, this is the arithmetic — not "
         f"a valuation, and not a price target.")
 
 
@@ -2760,13 +2761,100 @@ def hypothetical_disclaimer(report: HypotheticalReport) -> str:
 # pairs JPMorgan with Coca-Cola and Apple with Tesla. Industry constituent lists
 # would be the natural source but need a crumb, and a second hop through the
 # co-watched companies' own lists added peers for one of twelve companies probed
-# while costing up to twenty requests. So automatic selection is "co-watched AND
-# same industry", and it often comes up short - Apple, Microsoft, Coca-Cola and
-# Tesla get no peer at all - which is why a user can supply the group, and why a
-# thin group declines rather than pretending.
+# while costing up to twenty requests. So automatic selection was "co-watched AND
+# same industry", and it came up short exactly as predicted here: on production,
+# Microsoft, Apple and Coca-Cola each had every one of their five co-watched
+# candidates rejected for being in another industry, and the lens refused.
+#
+# THE CONSTITUENT LIST WAS ALREADY ON DISK
+# ----------------------------------------
+# `company_sic_data.COMPANY_SIC` is the SEC's assigned SIC code for 512
+# tickers - the S&P 500 plus the ones this project is checked against - and it
+# needs no crumb and no request. That is the industry constituent list the
+# paragraph above wanted and could not get, so the POOL is now "same SIC
+# code" and co-watching is demoted to a ranking signal: a co-watched company
+# in the pool is tried first, because the behavioural signal is still real
+# evidence that two companies are read against each other.
+#
+# Measured over the whole 512: 272 (53%) have at least three others sharing
+# their exact four-digit code, and 344 (67%) have three within the
+# three-digit group, which is why a short exact group widens once and says so.
+# Two kinds of company are still refused and should be. SIC classifies the
+# REGISTRANT, so Amazon files as a mail-order house (5961, one other ticker in
+# the group) - no pool exists to find. And the size band holds: Apple's
+# widened group is enterprise IT, every member more than ten times smaller, so
+# a group that exists is still not a group that compares. Both end at "add
+# your own peers", which is the honest end.
 # ---------------------------------------------------------------------------
 
 RELATIVE_FRAMING = "How the market prices similar companies right now"
+
+# How many candidates we will fetch figures for before giving up.
+#
+# A bound on latency, not on quality. The pool can hold 34 companies
+# (Microsoft's three-digit software group) and each one costs a request, so
+# without a cap a company with a large pool and a tight size band would
+# probe every member. Fourteen is twice MAX_AUTO_PEERS plus room for the
+# size band to reject: Microsoft needs eight probes to find six peers at
+# its own scale, and the old code's five classification requests were in
+# the same order.
+MAX_PEER_PROBES = 14
+
+
+def _sic_pool(ticker: str, co_watched: list[str],
+              force_widen: bool = False) -> tuple[list[str], str, str]:
+    """Candidate peers for *ticker*, best first.
+
+    Returns the ordered candidates, how the group was formed ("exact",
+    "group" or "none"), and the industry name to show for it.
+
+    ORDER IS THE WHOLE OF THE SELECTION. Only MAX_AUTO_PEERS of these end
+    up in the group and only MAX_PEER_PROBES are even looked at, so what
+    comes first is what gets compared. Co-watched members of the pool
+    first - a behavioural signal is weak evidence of industry but good
+    evidence that a reader already holds the two side by side - then the
+    rest of the exact code, then the wider group. Alphabetical within each
+    band, so the same company gets the same group twice running.
+    """
+    from company_sic_data import COMPANY_SIC
+    from industry_betas import SIC_TO_INDUSTRY
+
+    code = COMPANY_SIC.get(ticker)
+    if not code:
+        # Not in the universe at all - a recent listing, or simply not in
+        # the S&P 500 when the file was last refreshed. There is no pool,
+        # and saying so is better than falling back to co-watching, which
+        # is what produced groups like Apple and Tesla.
+        return [], "none", ""
+
+    exact = sorted(t for t, c in COMPANY_SIC.items()
+                   if c == code and t != ticker)
+    wider = sorted(t for t, c in COMPANY_SIC.items()
+                   if c[:3] == code[:3] and c != code and t != ticker)
+
+    watched = [t for t in co_watched if t != ticker]
+
+    def ordered(band: list[str]) -> list[str]:
+        first = [t for t in watched if t in band]
+        return first + [t for t in band if t not in first]
+
+    name = SIC_TO_INDUSTRY.get(code) or ""
+    # [force_widen] is how the caller asks for the broader group on a later
+    # pass, after the exact one has been tried and come up short for a
+    # reason no reordering fixes - every member rejected on size, say.
+    if len(exact) >= MIN_PEERS and not force_widen:
+        return ordered(exact), "exact", name
+
+    # Short on the exact code, so widen once. The group name is every
+    # distinct industry in it, because "357x" means nothing to a reader
+    # and "Computers/Peripherals" alone would be a claim about companies
+    # that are not in it.
+    group = exact + wider
+    if not group:
+        return [], "none", name
+    names = sorted({SIC_TO_INDUSTRY.get(COMPANY_SIC[t], "") for t in group}
+                   - {""})
+    return ordered(group), "group", " and ".join(names) or name
 
 
 def _today() -> date:
@@ -2814,6 +2902,11 @@ class RelativeReport:
     # `result` to get one only when this report stands behind it.
     measured: RelativeResult | None
 
+    #: A qualification on the group itself, shown above the comparison:
+    #: set when the group had to be widened past the company's own exact
+    #: classification. None when no qualification is needed.
+    selection_note: str | None = None
+
     @property
     def suitable(self) -> bool:
         return self.suitability.suitable
@@ -2860,7 +2953,7 @@ def value_company_relatively(ticker: str, peers: list[str] | None = None,
     name = intrinsic.company_name
     if not intrinsic.suitable:
         raise RelativeNotApplicable(
-            f"{name} has no intrinsic valuation for a relative view to sit beside - the "
+            f"{name} has no intrinsic valuation for a relative view to sit beside — the "
             "standard valuation refused it. A relative figure is a second opinion, never a "
             "substitute for one, so none is produced.",
             reasons=intrinsic.suitability.reasons)
@@ -2879,6 +2972,14 @@ def value_company_relatively(ticker: str, peers: list[str] | None = None,
 
     excluded: list[ExcludedPeer] = []
     candidates: list[tuple[str, str, str, str | None]] = []   # ticker, provenance, detail, industry
+    #: Shown above the comparison when the group is not the company's own
+    #: exact classification at the ordinary size band. None when no
+    #: qualification is needed.
+    selection_note: str | None = None
+    #: The size band the automatic group was assembled under. Relaxed only
+    #: when the ordinary one leaves a company that is an outlier in its own
+    #: industry with no peers at all.
+    auto_band = SIZE_BAND
 
     if explicit is not None:
         mode = "your list"
@@ -2887,46 +2988,238 @@ def value_company_relatively(ticker: str, peers: list[str] | None = None,
         candidates = [(t, "chosen by you", "in the peer list you supplied", None) for t in explicit]
     else:
         mode = "automatic"
-        rule = (f"Companies commonly watched alongside {intrinsic.ticker} that are "
-                f"in the same industry ({industry or 'unknown'}), up to "
-                f"{MAX_AUTO_PEERS}. Left out: other share classes, companies whose results and "
-                "share price are in different currencies, out-of-date figures, and companies more "
-                "than ten times larger or smaller.")
-        for candidate in fetch_also_watched(intrinsic.ticker):
-            if candidate == intrinsic.ticker:
-                continue
-            classification = fetch_classification(candidate)
-            candidate_name = classification.get("name")
-            quote_type = classification.get("quote_type")
-            candidate_industry = classification.get("industry")
-            if quote_type and quote_type != "EQUITY":
-                excluded.append(ExcludedPeer(candidate, candidate_name,
-                                             f"it is {_LISTING_KINDS.get(quote_type, 'a ' + quote_type.lower() + ' listing')}"
-                                             ", not an operating company"))
-            elif industry is None:
-                excluded.append(ExcludedPeer(
-                    candidate, candidate_name,
-                    f"{name}'s own industry is unavailable, so no company can be confirmed as comparable"))
-            elif not candidate_industry:
-                excluded.append(ExcludedPeer(
-                    candidate, candidate_name,
-                    "its industry could not be confirmed from the data source just now, so it "
-                    "cannot be counted as comparable"))
-            elif not _same_industry(candidate_industry, industry):
-                excluded.append(ExcludedPeer(
-                    candidate, candidate_name,
-                    f"often looked at alongside {intrinsic.ticker}, but it is in {candidate_industry}, "
-                    f"not {industry}"))
-            elif sum(1 for c in candidates if c[1] == "selected") >= MAX_AUTO_PEERS:
-                excluded.append(ExcludedPeer(
-                    candidate, candidate_name,
-                    f"automatic selection stops at {MAX_AUTO_PEERS} companies"))
-            else:
-                candidates.append((
-                    candidate, "selected",
-                    f"in the same industry ({industry}), and among the companies "
-                    f"commonly watched alongside {intrinsic.ticker}",
-                    candidate_industry))
+        # The ranking signal, and nothing more. It used to BE the pool, and
+        # a failure here used to mean no peers at all; now it costs
+        # ordering and the group survives without it.
+        try:
+            co_watched = list(fetch_also_watched(intrinsic.ticker))
+        except MarketDataError:
+            co_watched = []
+
+        pool, pool_kind, group_name = _sic_pool(intrinsic.ticker, co_watched)
+        left_out = ("Left out: other share classes, companies whose results "
+                    "and share price are in different currencies, "
+                    "out-of-date figures, and companies more than ten times "
+                    "larger or smaller.")
+
+        if pool_kind == "exact":
+            rule = (f"Companies the SEC classifies in the same industry as "
+                    f"{intrinsic.ticker} ({group_name}), up to "
+                    f"{MAX_AUTO_PEERS}, the ones commonly watched alongside "
+                    f"it first. {left_out}")
+            detail_for = (lambda t: f"classified in {group_name}, "
+                                    f"like {intrinsic.ticker}")
+        elif pool_kind == "group":
+            # Said out loud, because it is a weaker claim. Fewer than three
+            # companies share this one's exact classification, so the group
+            # is the surrounding one and the multiples in it describe a
+            # broader kind of business.
+            selection_note = (
+                f"Too few companies share {short_name(name)}'s exact "
+                f"industry, so it is compared with the broader group: "
+                f"{group_name}.")
+            rule = (f"Fewer than {MIN_PEERS} companies share "
+                    f"{intrinsic.ticker}'s exact SEC industry "
+                    f"classification, so the group is the broader one "
+                    f"around it ({group_name}), up to {MAX_AUTO_PEERS}. "
+                    f"{left_out}")
+            detail_for = (lambda t: f"in the broader industry group around "
+                                    f"{intrinsic.ticker} ({group_name})")
+        else:
+            # NOT IN THE CLASSIFICATIONS ON FILE, so fall back to what this
+            # function used to do for everybody.
+            #
+            # `COMPANY_SIC` is the S&P 500 plus this project's own test
+            # tickers - 512 of them - and replacing the old path outright
+            # would have taken automatic peers away from every company
+            # outside that list, Rivian included. That is a worse failure
+            # than the one being fixed: the old rule worked rarely for
+            # everyone, and a SIC-only rule would work often for 512
+            # companies and never for anyone else.
+            #
+            # So this is the floor, not the ceiling: co-watched AND the
+            # same industry, with every one of its shortcomings, for the
+            # companies the better source has never heard of.
+            rule = (f"{intrinsic.ticker} is not in the industry "
+                    f"classifications on file, so its peers are the "
+                    f"companies commonly watched alongside it that are in "
+                    f"the same industry ({industry or 'unknown'}), up to "
+                    f"{MAX_AUTO_PEERS}. {left_out}")
+            detail_for = (lambda t: "")
+            for candidate in co_watched:
+                if candidate == intrinsic.ticker:
+                    continue
+                try:
+                    classification = fetch_classification(candidate)
+                except MarketDataError:
+                    excluded.append(ExcludedPeer(
+                        candidate, None,
+                        "its industry could not be confirmed from the data "
+                        "source just now, so it cannot be counted as "
+                        "comparable"))
+                    continue
+                candidate_name = classification.get("name")
+                quote_type = classification.get("quote_type")
+                candidate_industry = classification.get("industry")
+                if quote_type and quote_type != "EQUITY":
+                    excluded.append(ExcludedPeer(
+                        candidate, candidate_name,
+                        f"it is {_LISTING_KINDS.get(quote_type, 'a ' + quote_type.lower() + ' listing')}"
+                        ", not an operating company"))
+                elif industry is None:
+                    excluded.append(ExcludedPeer(
+                        candidate, candidate_name,
+                        f"{name}'s own industry is unavailable, so no company "
+                        f"can be confirmed as comparable"))
+                elif not candidate_industry:
+                    excluded.append(ExcludedPeer(
+                        candidate, candidate_name,
+                        "its industry could not be confirmed from the data "
+                        "source just now, so it cannot be counted as "
+                        "comparable"))
+                elif not _same_industry(candidate_industry, industry):
+                    excluded.append(ExcludedPeer(
+                        candidate, candidate_name,
+                        f"often looked at alongside {intrinsic.ticker}, but "
+                        f"it is in {candidate_industry}, not {industry}"))
+                else:
+                    candidates.append((
+                        candidate, "selected",
+                        f"in the same industry ({industry}), and among the "
+                        f"companies commonly watched alongside "
+                        f"{intrinsic.ticker}",
+                        candidate_industry))
+
+        # Bounded probing. Every candidate past the cap is named with the
+        # reason, so a reader can see the group was cut for cost rather
+        # than for comparability.
+        # Bounded probing. Every candidate past the cap is named with the
+        # reason, so a reader can see the group was cut for cost rather
+        # than for comparability. Empty for the fallback branch above,
+        # which has already filled `candidates` itself.
+        # --- CHOOSING THE GROUP, AND SAYING WHICH ONE IT IS ----------
+        #
+        # Up to four passes, stopping at the first that reaches MIN_PEERS:
+        #
+        #   1. the company's own SEC classification, ordinary size band
+        #   2. the same group, band relaxed to 1/50
+        #   3. the broader three-digit group, ordinary band
+        #   4. the broader group, relaxed band
+        #
+        # THE ORDER IS THE WHOLE DECISION, because both relaxations weaken
+        # the comparison and they weaken different things. A smaller peer
+        # is in the same business; a company from the surrounding group is
+        # the right size and the wrong business. A multiple is a statement
+        # about how the market prices a kind of earnings, and Adobe prices
+        # software earnings the way Microsoft does whatever the difference
+        # in size - so size gives way first, and the industry last.
+        #
+        # Measured before it was chosen: at the ordinary band Microsoft's
+        # correct group of eleven software companies yielded ONE peer and
+        # Apple's yielded none, every rejection reading "less than 1/10 the
+        # size". The band was guaranteeing refusal for exactly the
+        # companies most people look up.
+        #
+        # Figures are fetched once and shared, so the later passes re-run
+        # arithmetic rather than requests. Only a pass that introduces new
+        # tickers - widening to the broader group - costs anything.
+        figure_cache: dict[str, "MarketFigures | None"] = {}
+
+        def _peer_figures(candidate: str) -> "MarketFigures | None":
+            if candidate not in figure_cache:
+                try:
+                    figure_cache[candidate] = fetch_market_figures(candidate)
+                except MarketDataError:
+                    figure_cache[candidate] = None
+            return figure_cache[candidate]
+
+        def _survivors(group: list[str], band) -> int:
+            """How many of *group* would survive at *band*.
+
+            A dry run of the loop below, over the same exclusions, so the
+            pass that is chosen is the pass that was measured. It counts
+            only; every reason a reader sees is recorded once, by the real
+            loop, under the band that was actually used.
+            """
+            kept = 0
+            seen = {(company.name or "").lower()} - {""}
+            for candidate in group[:MAX_PEER_PROBES]:
+                if kept >= MAX_AUTO_PEERS:
+                    break
+                figures = _peer_figures(candidate)
+                if figures is None:
+                    continue
+                if peer_exclusion(company, figures, today, size_band=band):
+                    continue
+                if figures.name and figures.name.lower() in seen:
+                    continue
+                if figures.name:
+                    seen.add(figures.name.lower())
+                kept += 1
+            return kept
+
+        passes = [(pool, pool_kind, group_name, SIZE_BAND, None),
+                  (pool, pool_kind, group_name, RELAXED_SIZE_BAND, "size")]
+        if pool_kind == "exact":
+            wider, wider_kind, wider_name = _sic_pool(
+                intrinsic.ticker, co_watched, force_widen=True)
+            if wider_kind == "group" and wider != pool:
+                passes.append((wider, wider_kind, wider_name,
+                               SIZE_BAND, "group"))
+                passes.append((wider, wider_kind, wider_name,
+                               RELAXED_SIZE_BAND, "both"))
+
+        # The best pass if none reaches MIN_PEERS, so a refusal is at least
+        # a refusal of the widest honest attempt rather than of the first.
+        chosen = None
+        for group, kind, gname, band, weakened in passes:
+            found = _survivors(group, band)
+            if chosen is None or found > chosen[0]:
+                chosen = (found, group, kind, gname, band, weakened)
+            if found >= MIN_PEERS:
+                break
+
+        _, pool, pool_kind, group_name, auto_band, weakened = chosen
+        # SAID AS A SENTENCE, cause before effect, and naming the company
+        # the way a person would. The first version led with the
+        # consequence ("Compared with companies much smaller than Apple
+        # Inc.:") and left the reason trailing after a colon, which is the
+        # order a log entry uses rather than the order an explanation does.
+        short = short_name(name)
+        smaller_note = (f"{short} is far larger than others in its industry, "
+                        f"so it is compared with much smaller companies.")
+        broader_note = (f"Too few companies share {short}'s exact industry, "
+                        f"so it is compared with the broader group: "
+                        f"{group_name}.")
+        if weakened == "size":
+            selection_note = smaller_note
+            rule = (f"Companies the SEC classifies in the same industry as "
+                    f"{intrinsic.ticker} ({group_name}), up to "
+                    f"{MAX_AUTO_PEERS}. No company within ten times its "
+                    f"size was available, so the limit was widened to fifty "
+                    f"times. {left_out}")
+        elif weakened == "group":
+            selection_note = broader_note
+            rule = (f"No company within ten times {intrinsic.ticker}'s size "
+                    f"shares its exact SEC classification, so the group is "
+                    f"the broader one around it ({group_name}), up to "
+                    f"{MAX_AUTO_PEERS}. {left_out}")
+        elif weakened == "both":
+            selection_note = f"{broader_note} {smaller_note}"
+            rule = (f"Neither {intrinsic.ticker}'s own SEC classification "
+                    f"nor the ordinary size limit produced a group, so both "
+                    f"were widened: the broader industry group around it "
+                    f"({group_name}), and companies down to a fiftieth of "
+                    f"its size, up to {MAX_AUTO_PEERS}. {left_out}")
+
+        for candidate in pool[:MAX_PEER_PROBES]:
+            candidates.append(
+                (candidate, "selected", detail_for(candidate), group_name))
+        for candidate in pool[MAX_PEER_PROBES:]:
+            excluded.append(ExcludedPeer(
+                candidate, None,
+                f"in the group, but automatic selection looks at "
+                f"{MAX_PEER_PROBES} companies at most"))
 
         for extra in added:
             if extra not in [c[0] for c in candidates]:
@@ -2950,8 +3243,20 @@ def value_company_relatively(ticker: str, peers: list[str] | None = None,
     unavailable: list[MarketDataError] = []
     names_seen = {(company.name or "").lower()} - {""}
 
+    # MAX_AUTO_PEERS is enforced HERE rather than while building the pool.
+    # It used to cap the candidates, which meant the size band could reject
+    # five of six and leave a group of one with twenty untried companies
+    # sitting in the pool behind it. The cap belongs after the exclusions,
+    # not before them.
+    selected_so_far = 0
+
     for candidate, provenance, detail, candidate_industry in candidates:
         chosen_by_user = provenance != "selected"
+        if not chosen_by_user and selected_so_far >= MAX_AUTO_PEERS:
+            excluded.append(ExcludedPeer(
+                candidate, None,
+                f"automatic selection stops at {MAX_AUTO_PEERS} companies"))
+            continue
         try:
             figures = fetch_market_figures(candidate)
         except TickerNotFoundError:
@@ -2962,7 +3267,9 @@ def value_company_relatively(ticker: str, peers: list[str] | None = None,
             excluded.append(ExcludedPeer(candidate, None, "its figures could not be fetched just now"))
             continue
 
-        reason = peer_exclusion(company, figures, today, enforce_size=not chosen_by_user)
+        reason = peer_exclusion(company, figures, today,
+                                enforce_size=not chosen_by_user,
+                                size_band=auto_band)
         if reason is None and figures.name and figures.name.lower() in names_seen:
             reason = "another share class of a company already in the group"
         if reason:
@@ -2993,6 +3300,8 @@ def value_company_relatively(ticker: str, peers: list[str] | None = None,
                         "are often valued differently.")
 
         peer_figures.append(figures)
+        if not chosen_by_user:
+            selected_so_far += 1
         choices.append(PeerChoice(candidate, figures.name, candidate_industry, provenance, detail))
 
     # A throttled source must never be reported as a lack of peers.
@@ -3019,7 +3328,7 @@ def value_company_relatively(ticker: str, peers: list[str] | None = None,
         # list the user supplied outright.
         if explicit is not None:
             how = ("These are the companies you chose. Too few of them have figures that can "
-                   "be compared with this company's - try adding more you consider comparable.")
+                   "be compared with this company's — try adding more you consider comparable.")
         elif added or removed:
             how = ("This is the automatic selection with your changes. Add more companies you "
                    f"consider comparable to reach at least {MIN_PEERS}.")
@@ -3040,7 +3349,7 @@ def value_company_relatively(ticker: str, peers: list[str] | None = None,
                                 for m in measured.multiples if not m.applicable)
         if not applied:
             reasons.append(
-                f"None of the multiples appropriate to {name} could be applied - {not_applied}.")
+                f"None of the multiples appropriate to {name} could be applied — {not_applied}.")
         elif len(applied) < MIN_APPLICABLE_MULTIPLES:
             # One multiple is not a relative valuation. Salesforce's peer group left
             # only price-to-sales, pulled up by an unprofitable Snowflake at 21x
@@ -3053,7 +3362,7 @@ def value_company_relatively(ticker: str, peers: list[str] | None = None,
                 "too fragile to report: one outlying peer moves it, with nothing to cross-check "
                 f"it against. At least {MIN_APPLICABLE_MULTIPLES} are needed. The "
                 f"{applied[0].label} comparison is shown as information instead, without a value "
-                f"drawn from it. The others could not be applied - {not_applied}.")
+                f"drawn from it. The others could not be applied — {not_applied}.")
 
     if not reasons and measured is not None:
         for m in measured.multiples:
@@ -3078,6 +3387,7 @@ def value_company_relatively(ticker: str, peers: list[str] | None = None,
         company_figures=company,
         selection_mode=mode,
         selection_rule=rule,
+        selection_note=selection_note,
         peers=choices,
         excluded=excluded,
         suitability=Suitability(suitable=not reasons, reasons=reasons, warnings=warnings),
@@ -3096,8 +3406,8 @@ def relative_note(report: RelativeReport) -> str | None:
         f"{RELATIVE_FRAMING}: this is a relative, market-based figure, not an estimate of "
         f"intrinsic value. It applies the median {labels} multiple{'s' if len(applied) > 1 else ''} "
         f"of {len(report.peers)} peers ({names}) to {report.company_name}'s own trailing figures. "
-        "It inherits the market's own mispricing - if the whole group is overpriced or "
-        "underpriced, so is this figure - and agreeing with the intrinsic value would not make "
+        "It inherits the market's own mispricing — if the whole group is overpriced or "
+        "underpriced, so is this figure — and agreeing with the intrinsic value would not make "
         "either one right. It also rests on a judgement that these companies are comparable: "
         "change the peer group and the figure changes. Read it beside the intrinsic value as a "
         "second opinion, never as a replacement for it."
@@ -3119,9 +3429,9 @@ def relative_comparison(report: RelativeReport) -> dict:
                     else f"{abs(gap):.0%} {'above' if gap > 0 else 'below'}")
         statement = (
             f"The relative figure of ${central:,.2f} is {position} the {method} intrinsic value of "
-            f"${intrinsic_value:,.2f}. The two answer different questions - what the cash flows "
+            f"${intrinsic_value:,.2f}. The two answer different questions — what the cash flows "
             "are worth on stated assumptions, and what the market pays for similar companies "
-            "today - so a gap between them is information, not an error in either.")
+            "today — so a gap between them is information, not an error in either.")
     return {
         "intrinsic_method": report.intrinsic.method,
         "intrinsic_value_per_share": intrinsic_value,

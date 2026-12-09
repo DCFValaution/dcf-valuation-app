@@ -231,7 +231,7 @@ def check(ent: entitlement.Entitlement, *, used: int, address: str,
             code="valuation_limit",
             message=(
                 f"You have used your {ent.valuations} free valuations. "
-                "Signing in with Google lifts the limit - it is free, and "
+                "Signing in with Google lifts the limit — it is free, and "
                 "it keeps your work too."),
             limit=ent.valuations,
             window=ent.window,

@@ -42,6 +42,7 @@ class GlossaryEntry {
     required this.definition,
     required this.inThisApp,
     this.maths,
+    this.seeAlso,
     required this.source,
   });
 
@@ -61,6 +62,15 @@ class GlossaryEntry {
   /// formula offered to someone who did not ask is another thing to
   /// bounce off.
   final String? maths;
+
+  /// One other entry worth reading next, by its key.
+  ///
+  /// For terms that sit at different levels of the same idea: capital
+  /// expenditure and depreciation are both inputs to reinvestment, and a
+  /// reader who looked one up is often after the other. Not a general
+  /// cross-reference field - one link, where the next question is
+  /// obvious.
+  final String? seeAlso;
 
   /// Where the claim was checked. NEVER SHOWN. It exists so the drift
   /// tests can say which file to read when an entry stops being true.
@@ -97,14 +107,19 @@ const Map<String, String> kGlossaryAliases = {
   'Growth, years 2–5': 'Revenue growth',
   'Revenue growth (measured)': 'Revenue growth',
   'Revenue growth on the way': 'Revenue growth',
-  'Capital expenditure': 'Reinvestment',
   // Renamed from "Depreciation, year 10" when the forecast stopped being
   // ten years for every company. The old label is kept so a save, a
   // screenshot or a link written against it still resolves.
-  'Depreciation, final year': 'Reinvestment',
-  'Depreciation, year 10': 'Reinvestment',
+  //
+  // Both of these pointed at "Reinvestment" until a reader tapped them
+  // and found an entry that never uses either word: the ⓘ on "Capital
+  // expenditure" opened a sheet titled Reinvestment, which is a
+  // different idea at a different level. They resolve to their own
+  // entries now, and each of those points on to Reinvestment.
+  'Depreciation, final year': 'Depreciation',
+  'Depreciation, year 10': 'Depreciation',
+  'How growth is paid for': 'Reinvestment',
   'Tax rate, long run': 'Marginal tax rate',
-  'Discount rate': 'Discount rate',
   // Renamed from "Terminal value" when the bar it describes got a
   // handle. The screen says what the thing is in the words the rest of
   // the screen uses; the old name is what a reader who has met the term
@@ -133,53 +148,19 @@ const Map<String, String> kGlossaryAliases = {
 /// neither reachable nor named here fails, and so does one named here
 /// that turns out to be reachable.
 const Map<String, String> kReferenceOnly = {
-  'Market price': 'Shown in the headline panel as a plain `_Metric` label '
-      'beside the intrinsic value, and those labels carry no handles. '
-      'Giving the panel handles is the same decision the split bar just '
-      'had made for it.',
-  'Implied upside / downside': 'The figure is under the headline as a '
-      'signed percentage with no label of its own, so there is nothing '
-      'there to mark. A caption would have to be added first, which the '
-      'design has so far done without.',
-  'Risk-free rate': 'Never shown as a figure. The response already '
-      'carries `wacc_inputs` and `wacc_build_up` and the app renders '
-      'neither, so the row that would hold this mark does not exist yet; '
-      'a build-up panel would give this, the equity risk premium and beta '
-      'a home at once.',
-  'Equity risk premium': 'Named only inside the honesty note’s prose '
-      '(`buildHonestyNote`), where a handle would mean marking up a '
-      'sentence. Same unrendered `wacc_build_up` as the risk-free rate.',
-  'Beta': 'On no screen in any form. It is an input to the discount rate '
-      'the app does show, and the unrendered `wacc_build_up` is where it '
-      'would appear.',
-  'Free cash flow': 'What the model values, and named nowhere: the result '
-      'talks about value per share and the projection table about years, '
-      'never about the quantity being discounted.',
-  'Fade': 'The glide is explained where a reader meets it, in the growth '
-      'row’s own help text. "Fade" is this repository’s name for the '
-      'shape and appears on no screen, so the entry documents the word '
-      'rather than anything a reader can point at.',
-  'Dividend discount model': 'The method badge reads "Valued with a '
-      'Dividend Discount Model" - the words are there, but a badge is '
-      'plain text. The readiest candidate on this list for a mark, since '
-      'the label already exists.',
-  'Forecast after profitability': 'A plain `Text` heading above the '
-      'speculative horizon slider, not a label. Its sibling heading '
-      '"Forecast length" is reachable only because the slider row beneath '
-      'it is labelled "Years", which aliases to it; the speculative '
-      'heading has no such row.',
-  'Growth in the long run': 'Written for the speculative screen, where it '
-      'answers whether growth after the forecast adds value - and that '
-      'screen names it nowhere. PARKED.md leans on this entry ("the '
-      'glossary says so plainly"), which is worth knowing before the '
-      'parked item is picked up.',
-  'Speculative discount rate': 'Shadowed rather than orphaned: the '
-      'speculative screen’s slider is labelled "Discount rate", which '
-      'the alias map sends to the ordinary entry, so this one never '
-      'opens. It is also the only place `{speculative_wacc_floor}` is '
-      'used - the figure `test_speculative_floor_pin.py` pins to the '
-      'backend - so that pin currently protects a sentence no reader can '
-      'reach.',
+  // The risk-free rate, the equity risk premium and beta were all here,
+  // as one debt rather than three: the response carried `wacc_inputs`
+  // and `wacc_build_up` and the app rendered neither, so there was no row
+  // to hang a mark on. The build-up panel under the discount-rate slider
+  // is that row, and all three came off this list when it was built.
+  // Nothing replaced them, which is the point of keeping this comment.
+  //
+  // Not a missing label: a missing table.
+  'Free cash flow': 'What the model values, and there is no row anywhere '
+      'to hang it on. The response’s `projection` array is read for the '
+      'growth path and nothing else, so the app never renders a cash-flow '
+      'table — the figures leave only through the Excel export. A handle '
+      'needs that table built first, which is a screen, not a label.',
 };
 
 /// The entry for an on-screen label, following an alias if there is one.
@@ -222,19 +203,49 @@ const Map<String, GlossaryEntry> kGlossary = {
     definition: 'Money later is worth less than money now, and the discount '
         'rate is how much less.',
     inThisApp: 'One of the assumptions the figure is most sensitive to, '
-        'currently {wacc}. It is built from what this company’s '
-        'shareholders and lenders each require, weighted by how much of the '
-        'company each of them funds.',
+        'currently {wacc}. Where the forecast is of the whole business it '
+        'is built from what this company’s shareholders and lenders each '
+        'require, weighted by how much of the company each of them funds; '
+        'where the forecast is of dividends alone, the lenders are not in '
+        'it and the rate is the cost of equity on its own — what the '
+        'shareholders require, and nothing else.',
     source: 'assumptions.py:945-980',
+  ),
+  'Cost of equity': GlossaryEntry(
+    term: 'Cost of equity',
+    definition: 'What a company’s shareholders require for holding its '
+        'shares rather than something safe — the return that makes the '
+        'risk worth taking.',
+    inThisApp: 'Built, not looked up: the risk-free rate plus beta times '
+        'the equity risk premium. On the dividend path it IS the discount '
+        'rate, because a dividend reaches a shareholder and nobody else; '
+        'on the cash-flow path it is one of two costs, weighted against '
+        'what the lenders charge.',
+    maths: 'Risk-free rate + beta × equity risk premium.',
+    source: 'assumptions.py:945-980',
+  ),
+  'Cost of debt': GlossaryEntry(
+    term: 'Cost of debt',
+    definition: 'The interest rate a company actually pays on what it '
+        'owes.',
+    inThisApp: 'Measured from the filings — interest expense against '
+        'average debt — rather than taken from a credit rating. Counted '
+        'after tax, because interest is deductible and so a pound of '
+        'interest costs less than a pound.',
+    seeAlso: 'Weighted average cost of capital',
+    source: 'assumptions.py:860-900',
   ),
   'Weighted average cost of capital': GlossaryEntry(
     term: 'Weighted average cost of capital',
     definition: 'What a company’s money costs, counting both its '
-        'shareholders and its lenders.',
-    inThisApp: 'Currently {wacc}. Shareholders are weighted by what the '
-        'market says their shares are worth and lenders by what the '
-        'accounts say is owed; interest is counted after tax, because '
-        'interest reduces a tax bill.',
+        'shareholders and its lenders. Written WACC almost everywhere, '
+        'including on the slider that opens this.',
+    inThisApp: 'Currently {wacc}. This is the discount rate the forecast '
+        'uses: every future year is divided down by it, so a higher rate '
+        'makes distant cash worth less today. Shareholders are weighted '
+        'by what the market says their shares are worth and lenders by '
+        'what the accounts say is owed; interest is counted after tax, '
+        'because interest reduces a tax bill.',
     maths: 'The cost of equity times the share financed by equity, plus '
         'the after-tax cost of debt times the share financed by debt.',
     source: 'assumptions.py:945-980',
@@ -312,6 +323,33 @@ const Map<String, GlossaryEntry> kGlossary = {
         'of growth are counted first.',
     source: 'assumptions.py:1671-1690',
   ),
+  'Capital expenditure': GlossaryEntry(
+    term: 'Capital expenditure',
+    definition: 'Money spent on long-lived things: factories, equipment, '
+        'buildings, fleets. Not the cost of running them — the cost of '
+        'having them in the first place.',
+    inThisApp: 'Set as a share of revenue. Year one starts from the middle '
+        'of the years on file, and you can let it settle at a different '
+        'share by the final year — lighter as a company stops building '
+        'out, heavier if it is still laying track.',
+    seeAlso: 'Reinvestment',
+    source: 'assumption_sliders.dart; assumptions.py:17',
+  ),
+  'Depreciation': GlossaryEntry(
+    term: 'Depreciation',
+    definition: 'The accounting charge that spreads the cost of a '
+        'long-lived asset over the years it is used, rather than counting '
+        'all of it in the year it was bought. It is not money leaving the '
+        'business — the money left when the asset was paid for.',
+    inThisApp: 'A growing company spends more on new assets than it writes '
+        'off on old ones, so the write-off is allowed to rise toward '
+        'capital expenditure WITHOUT reaching it. You set where it lands '
+        'in the final year of the forecast; the gap still open then is '
+        'real money going into growth rather than into keeping the lights '
+        'on.',
+    seeAlso: 'Reinvestment',
+    source: 'assumption_sliders.dart',
+  ),
   'Reinvestment': GlossaryEntry(
     term: 'Reinvestment',
     definition: 'Growth has to be paid for. Selling more means buying '
@@ -333,8 +371,9 @@ const Map<String, GlossaryEntry> kGlossary = {
   'Fade': GlossaryEntry(
     term: 'Fade',
     definition: 'No company grows at the same rate forever. The forecast '
-        'slides from the near-term rate down to the long-run one rather '
-        'than dropping in one step.',
+        'glides from the near-term rate down to the long-run one rather '
+        'than dropping in one step, and the shape of that glide is '
+        'whether it gives way evenly or steeply at first.',
     inThisApp: 'Growth holds for years two to five, then declines to the '
         'long-run rate by the end of the forecast — year '
         '{projection_years} here. You can choose whether that decline is in '
@@ -390,8 +429,8 @@ const Map<String, GlossaryEntry> kGlossary = {
   'Return on invested capital': GlossaryEntry(
     term: 'Return on invested capital',
     definition: 'How much profit a business earns on the money tied up in '
-        'it. Set against what that money costs, it says whether the '
-        'business creates value or destroys it.',
+        'it. A company that earns above its cost of capital creates value '
+        'with every pound it puts in; one that earns below destroys it.',
     inThisApp: 'Measured from what the business owns and uses, with cash '
         'and money owed to suppliers excluded, and taken as the middle '
         'value across the years available so one bad year cannot decide '
@@ -401,8 +440,9 @@ const Map<String, GlossaryEntry> kGlossary = {
   ),
   'Sensitivity': GlossaryEntry(
     term: 'Sensitivity',
-    definition: 'How far the answer moves when you change the two '
-        'assumptions it leans on hardest.',
+    definition: 'How far the answer swings when you change the two '
+        'assumptions it leans on hardest — which is to say how sensitive '
+        'the figure is to being wrong about them.',
     inThisApp: 'The grid re-runs the whole model at each pair of discount '
         'rate and long-run growth. The spread across it is the honest '
         'width of the estimate; the single figure above is one cell of it.',
@@ -422,12 +462,25 @@ const Map<String, GlossaryEntry> kGlossary = {
   ),
 
   // --- Companies valued on their dividends -----------------------------
+  'Discounted cash flow': GlossaryEntry(
+    term: 'Discounted cash flow',
+    definition: 'Valuing a company on the cash the business itself is '
+        'expected to produce, counting cash that arrives later as worth '
+        'less than cash that arrives now.',
+    inThisApp: 'This company was valued with it, as is every company '
+        'except the banks and insurers the dividend model covers. It '
+        'forecasts '
+        '{projection_years} years of cash, reduces each year by {wacc} for '
+        'every year of waiting, adds what the years after the forecast are '
+        'worth, and takes off the debt to leave what one share is worth.',
+    source: 'dcf.py:453-531',
+  ),
   'Dividend discount model': GlossaryEntry(
     term: 'Dividend discount model',
     definition: 'Valuing a company on the dividends it pays rather than the '
         'cash the business produces.',
-    inThisApp: 'Used for banks and insurers. For them the usual approach '
-        'doesn’t work well: borrowing is the raw material of the '
+    inThisApp: 'Banks and insurers are valued with it. For them the usual '
+        'approach doesn’t work well: borrowing is the raw material of the '
         'business rather than a way of financing it, so the cash left over '
         'after investment does not mean what it means elsewhere.',
     source: 'ddm.py',
@@ -516,7 +569,11 @@ Map<String, String> glossaryValuesFor(
   double? at(String name) => assumptions[name];
 
   return {
-    'wacc': pct(at('wacc')),
+    // The dividend model calls the same thing `cost_of_equity`, and
+    // its slider now opens the `Discount rate` entry - which quotes
+    // this token. Without the fallback that reader is shown a literal
+    // {wacc}.
+    'wacc': pct(at('wacc') ?? at('cost_of_equity')),
     'risk_free_rate': pct(at('risk_free_rate')),
     'equity_risk_premium': pct(at('equity_risk_premium')),
     'beta': (at('beta') ?? 0) == 0 ? '' : at('beta')!.toStringAsFixed(2),

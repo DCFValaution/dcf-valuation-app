@@ -116,7 +116,7 @@ class TestCapex:
         del fin.cashflow[0]["capitalExpenditure"]
         rate, p = prov(fin, "capex_terminal_pct")
         assert rate == pytest.approx(0.04, abs=2e-3), "the reported years decide"
-        assert "1 more reported no figure" in p.detail
+        assert "our data source has no figure for 1 more" in p.detail
 
     def test_with_no_capex_at_all_it_assumes_depreciation_not_nil(self):
         """Nil capex is worth +111% on Alphabet. A company that reported
@@ -125,7 +125,9 @@ class TestCapex:
         rate, p = prov(make_fin(capex=OMITTED), "capex_terminal_pct")
         assert rate > 0.0
         assert rate == pytest.approx(0.0476, abs=1e-3), "the D&A ratio"
-        assert "no capital spending reported" in p.detail
+        assert "our data source has no capital spending" in p.detail
+        assert "reported no" not in p.detail, \
+            "every cash flow statement carries capital spending"
         assert "assumed equal to depreciation" in p.detail
 
     def test_the_start_of_the_glide_says_the_same_thing(self):
@@ -139,6 +141,14 @@ class TestCapex:
                        "capex_terminal_pct")
         assert rate == 0.0
         assert "flatters the valuation" in p.detail
+        # AND WHOSE FIGURES ARE MISSING. The clause above is the half
+        # of the sentence the rewording did not touch, so on its own
+        # it held nothing in place - a company that neither invests
+        # nor depreciates anything does not exist, and the note used
+        # to say that one had.
+        assert "our data source has neither capital spending" in p.detail
+        assert "depreciation reported" not in p.detail, \
+            "both lines are in every filing that carries either"
 
     def test_it_never_reports_a_derived_zero_from_an_absent_line(self):
         for fin in (make_fin(capex=OMITTED),
@@ -173,20 +183,23 @@ class TestTheOtherRatios:
         del fin.income[0]["operatingIncome"]
         rate, p = prov(fin, "operating_margin")
         assert rate > 0.0, "a missing year must not drag the margin to nil"
-        assert "1 more reported no figure" in p.detail
+        assert "our data source has no figure for 1 more" in p.detail
 
     def test_with_no_operating_income_the_reason_is_named(self):
         rate, p = prov(make_fin(operating_income=OMITTED), "operating_margin")
         assert rate == 0.0
         assert p.source == "default"
-        assert "operating income not reported in any year" in p.detail
+        assert ("our data source has no operating income for any year"
+                in p.detail)
+        assert "not reported" not in p.detail, \
+            "every income statement carries an operating income line"
 
     def test_a_year_without_depreciation_is_skipped(self):
         fin = make_fin()
         del fin.cashflow[0]["depreciationAndAmortization"]
         rate, p = prov(fin, "da_pct")
         assert rate > 0.0
-        assert "1 more reported no figure" in p.detail
+        assert "our data source has no figure for 1 more" in p.detail
 
     def test_the_detail_never_counts_years_it_did_not_measure(self):
         fin = make_fin()
@@ -218,8 +231,10 @@ class TestWorkingCapital:
         rate, p = prov(fin, "nwc_pct")
         assert rate == 0.0
         assert p.source == "default"
-        assert "did not report current assets" in p.detail or \
-               "no balance sheet reported current assets" in p.detail
+        assert ("our data source has no current assets and liabilities"
+                in p.detail)
+        assert "balance sheet reported" not in p.detail, \
+            "the balance sheets have them; our copy does not"
 
     def test_it_does_not_land_on_the_clamp_floor(self):
         """The old reading produced -40% of revenue - the floor - which is

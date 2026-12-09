@@ -825,6 +825,7 @@ def fetch_reporting_currency(ticker: str) -> str | None:
     Returns None when the endpoint does not answer or the rows disagree about
     the currency; the caller treats that as "unknown", which is a refusal.
     """
+    ticker = yahoo_symbol(ticker)
     cached = _reporting_currency_cache.get(ticker)
     if cached is not None:
         return cached or None
@@ -986,7 +987,7 @@ def _unconvertible(ticker: str, reporting: str, trading: str) -> UnsupportedList
         f"  A value worked out from {reporting} figures cannot be compared "
         f"with a share price in {trading} without it. Rather than convert at "
         "a guessed rate, it does not value this listing. This is usually a "
-        "temporary limit on the data provider's side - try again shortly."
+        "temporary limit on the data provider's side — try again shortly."
     )
 
 
@@ -1064,6 +1065,7 @@ def probe_symbol(ticker: str) -> tuple[str, str]:
     with HTTP 200 and an empty result list - a positive statement that the
     symbol does not exist, rather than an absence of evidence.
     """
+    ticker = yahoo_symbol(ticker)
     # The chart endpoint is an exact-symbol lookup: HTTP 200 describing that
     # symbol for a real listing, HTTP 404 with a "Not Found" error for an
     # unknown one. It replaced the search endpoint here because search is
@@ -1116,6 +1118,7 @@ def endpoint_report(ticker: str) -> dict:
     "this data source is not available from this IP", so the diagnosis is
     measured rather than assumed.
     """
+    ticker = yahoo_symbol(ticker)
     session = _browser_session()
     out: dict[str, str] = {}
 
@@ -1211,7 +1214,7 @@ def _call(description: str, ticker: str, fn: Callable[[], Any]) -> Any:
                                         ticker, description, last)
     raise DataUnavailableError(
         f"The market data provider did not return {description} for '{ticker}' just now. "
-        "This is usually temporary - try again shortly."
+        "This is usually temporary — try again shortly."
     ) from last
 
 
@@ -1372,10 +1375,32 @@ def _clean_name(quote: dict) -> str:
     return " ".join(name.split())
 
 
+def yahoo_symbol(ticker: str) -> str:
+    """Rewrite a dotted class share into Yahoo's spelling: BRK.B -> BRK-B.
+
+    WHY THIS IS NOT ONLY FOR SEARCH, WHICH IS WHERE IT STARTED
+    ----------------------------------------------------------
+    It was `_search_query`, applied to the search box and nowhere else, so
+    looking up "BRK.B" found Berkshire and then valuing it failed with "The
+    price source returned no price for BRK.B" - the lookup and the
+    valuation disagreeing about the same company. Measured: `BF.B` and
+    `BRK.B` both raise, `BF-B` and `BRK-B` both return figures.
+
+    It reached the peer groups too. `company_sic_data.COMPANY_SIC` carries
+    the index's own spelling, which is dotted, so `BF.B` entered Coca-Cola's
+    peer group and was dropped as "no figures" every time - a real peer lost
+    to a punctuation mark.
+
+    Idempotent, so applying it at several layers is safe, and a hyphenated
+    or ordinary ticker passes through untouched.
+    """
+    match = _CLASS_SHARE_WITH_DOT.match(ticker)
+    return f"{match.group(1)}-{match.group(2)}" if match else ticker
+
+
 def _search_query(query: str) -> str:
-    """Rewrite a dotted class share into Yahoo's spelling: BRK.B -> BRK-B."""
-    match = _CLASS_SHARE_WITH_DOT.match(query)
-    return f"{match.group(1)}-{match.group(2)}" if match else query
+    """Kept as the name the search path already calls."""
+    return yahoo_symbol(query)
 
 
 def search_companies(query: str) -> list[SearchResult]:
@@ -1460,6 +1485,7 @@ def crumb_free_profile(ticker: str) -> dict | None:
     share count is unaffected: it comes from the income statement's diluted
     average, which the statements carry.
     """
+    ticker = yahoo_symbol(ticker)
     session = _browser_session()
 
     # Search carries name, quote type, sector and industry without a crumb.
@@ -1622,6 +1648,7 @@ def fetch_beta_regression(ticker: str) -> BetaRegression | None:
     Cached, and the market series is cached separately so a batch of
     valuations costs one index fetch.
     """
+    ticker = yahoo_symbol(ticker)
     cached = _beta_cache.get(ticker)
     if cached is not None:
         return cached
@@ -1668,8 +1695,10 @@ def fetch_beta_regression(ticker: str) -> BetaRegression | None:
     result = BetaRegression(
         beta=beta, std_error=std_error, t_statistic=t_statistic,
         r_squared=r_squared, months=n,
-        source=f"computed from {n} monthly returns vs {MARKET_INDEX} "
-               f"(5y), the convention market data providers use")
+        # "the S&P 500", not "^GSPC". The ticker is how the data is
+        # fetched; it is not how the index is named to a reader.
+        source=f"computed from {n} monthly returns against the S&P 500 "
+               f"over five years, the convention market data providers use")
     _beta_cache.put(ticker, result)
     return result
 
@@ -1682,6 +1711,7 @@ def fetch_beta(ticker: str) -> tuple[float, str] | None:
     want nothing else; `fetch_beta_regression` carries how well it was
     measured, which is what decides whether it should be used at all.
     """
+    ticker = yahoo_symbol(ticker)
     found = fetch_beta_regression(ticker)
     return None if found is None else (found.beta, found.source)
 
@@ -1704,6 +1734,7 @@ def fetch_dividends(ticker: str) -> list[tuple[int, float]]:
     is load-bearing - reading a throttled request as "pays no dividend" would
     refuse a bank for a reason that is simply untrue.
     """
+    ticker = yahoo_symbol(ticker)
     ticker = _validate_ticker(ticker)
     try:
         events = price_source.dividend_events(ticker)
@@ -1817,6 +1848,7 @@ def _get_json(url: str, params: dict, what: str, ticker: str) -> dict:
 
 def fetch_also_watched(ticker: str) -> list[str]:
     """Symbols Yahoo Finance commonly watched alongside *ticker*: candidates, not peers."""
+    ticker = yahoo_symbol(ticker)
     ticker = _validate_ticker(ticker)
     key = ("also_watched", ticker)
     cached = _peer_cache.get(key)
@@ -1842,6 +1874,7 @@ def fetch_classification(ticker: str) -> dict:
     three times, with backoff, before concluding there is no match, and a miss
     is not cached: an unlucky response must not exclude a genuine peer for hours.
     """
+    ticker = yahoo_symbol(ticker)
     ticker = _validate_ticker(ticker)
     key = ("classification", ticker)
     cached = _peer_cache.get(key)
@@ -1872,6 +1905,7 @@ def fetch_classification(ticker: str) -> dict:
 
 def fetch_market_figures(ticker: str) -> MarketFigures:
     """Current price and trailing figures for *ticker*: two requests, cached."""
+    ticker = yahoo_symbol(ticker)
     ticker = _validate_ticker(ticker)
     cached = _figures_cache.get(ticker)
     if cached is not None:
@@ -2090,7 +2124,7 @@ def _with_computed_beta(profile: dict, ticker: str) -> None:
 
     profile["beta"] = None
     profile["betaSource"] = (
-        "unavailable - neither computable from price history nor quoted")
+        "unavailable — neither computable from price history nor quoted")
 
 
 def fetch_financials(ticker: str,
@@ -2101,6 +2135,7 @@ def fetch_financials(ticker: str,
     Cached, so repeated valuations of the same company during a session make
     one round trip rather than many.
     """
+    ticker = yahoo_symbol(ticker)
     ticker = _validate_ticker(ticker)
     key = (ticker, years)
 
@@ -2195,7 +2230,7 @@ def fetch_financials(ticker: str,
                 f"The market data provider returned no financial statements for '{ticker}' "
                 "just now.\n"
                 "  The ticker is valid and trading, so this is most likely a "
-                "temporary limit on the data provider's side. Try again shortly - "
+                "temporary limit on the data provider's side. Try again shortly — "
                 "if it keeps happening, the company may be newly listed or not "
                 "covered."
             )
@@ -2250,7 +2285,7 @@ def fetch_financials(ticker: str,
             "it cannot be told whether a discounted cash flow applies to it.\n"
             "  Banks and insurers need a different model, and valuing one as an "
             "ordinary company produces a confident but meaningless figure. This "
-            "is usually a temporary limit on the data provider's side - try again "
+            "is usually a temporary limit on the data provider's side — try again "
             "shortly."
         )
 
@@ -2416,6 +2451,7 @@ def fetch_ttm_base(ticker: str) -> TTMBase | None:
     quarter-end do not, or when a figure is absent that the base cannot be
     built without. Everything else degrades field by field.
     """
+    ticker = yahoo_symbol(ticker)
     ticker = _validate_ticker(ticker)
     cached = _ttm_cache.get(ticker)
     if cached is not None:
@@ -2454,7 +2490,8 @@ def fetch_ttm_base(ticker: str) -> TTMBase | None:
     stale: dict[str, str] = {}
 
     if values.get("revenue") is None:
-        _ttm_declined[ticker] = "no trailing revenue figure was reported"
+        _ttm_declined[ticker] = ("the data source reported no "
+                                 "trailing revenue figure")
         return None
 
     # --- One balance sheet, not several ------------------------------------

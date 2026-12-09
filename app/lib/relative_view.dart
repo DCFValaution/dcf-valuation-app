@@ -17,6 +17,8 @@
 ///     considered answer with its reasons, not as a failure.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -573,6 +575,43 @@ class _PeerGroup extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
 
+        // WHAT THE GROUP IS NOT, before the figures it produced.
+        //
+        // The backend relaxes two things when a company has no peers its
+        // own size in its own industry: the size band, then the industry
+        // group. Microsoft is the plain case - every software company the
+        // SEC files beside it is less than a tenth its size, so the
+        // ordinary band left it with one peer and the lens refused. It
+        // produces a figure now, and that figure is a comparison with
+        // companies much smaller.
+        //
+        // Not folded into "How these peers were chosen" with the rest of
+        // the fine print. A reader who does not open a disclosure would
+        // see a multiple and no sign that the group behind it was widened
+        // to get one, and the concession is part of what the figure
+        // means. Above the card, not inside it, so it reads as a
+        // qualification on the group rather than as a row of it.
+        if (selection.note != null && !edited) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline_rounded,
+                  size: 15, color: colors.textSecondary),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  selection.note!,
+                  key: const Key('peer-selection-note'),
+                  style: context.text.bodySmall?.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+
         AppCard(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
@@ -600,7 +639,16 @@ class _PeerGroup extends StatelessWidget {
               else
                 for (final (i, row) in rows.indexed) ...[
                   if (i > 0) Divider(height: 1, color: colors.hairline),
-                  _PeerRowTile(row: row, controller: controller, busy: busy),
+                  _PeerRowTile(
+                    row: row,
+                    controller: controller,
+                    busy: busy,
+                    // SAID ONCE, ABOVE. The header's pill already says
+                    // "Chosen automatically" about the whole group, and
+                    // repeating it under each of eight names made the one
+                    // line that might have differed invisible.
+                    groupIsAutomatic: !edited,
+                  ),
                 ],
             ],
           ),
@@ -712,11 +760,19 @@ class _PeerRowTile extends StatelessWidget {
     required this.row,
     required this.controller,
     required this.busy,
+    required this.groupIsAutomatic,
   });
 
   final PeerRow row;
   final RelativeController controller;
   final bool busy;
+
+  /// True while every peer came from the backend's own selection.
+  ///
+  /// A row's provenance is worth saying only where it could differ from
+  /// the group's: once one peer is hand-added, "Chosen automatically" on
+  /// the others is the thing that tells them apart.
+  final bool groupIsAutomatic;
 
   @override
   Widget build(BuildContext context) {
@@ -781,6 +837,20 @@ class _PeerRowTile extends StatelessWidget {
       ),
     };
 
+    // Where the whole group is automatic the per-row provenance says
+    // nothing the header has not. A STAGED CHANGE still speaks for
+    // itself: "Will be removed" is about this row and only this row.
+    final provenance = groupIsAutomatic && row.isAutomatic
+        ? null
+        : row.provenance;
+    // Whichever of the two are present, joined. Written as a join rather
+    // than as a four-way switch on the pair, because one of those four
+    // arms could not be reached - staging a change is what makes the
+    // group non-automatic, so a row with a status always has a
+    // provenance - and an unreachable arm is a claim nothing can check.
+    final parts = [provenance, status].whereType<String>();
+    final subtitle = parts.isEmpty ? null : parts.join(' · ');
+
     return Container(
       key: ValueKey('peer-row-${row.ticker}'),
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
@@ -812,16 +882,16 @@ class _PeerRowTile extends StatelessWidget {
                       color: struck ? colors.textSecondary : null,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    status == null
-                        ? row.provenance
-                        : '${row.provenance} · $status',
-                    style: context.text.labelSmall?.copyWith(
-                      color: staged ? accent : colors.textSecondary,
-                      fontWeight: staged ? FontWeight.w600 : null,
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: context.text.labelSmall?.copyWith(
+                        color: staged ? accent : colors.textSecondary,
+                        fontWeight: staged ? FontWeight.w600 : null,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -1087,29 +1157,90 @@ class _Panel extends StatelessWidget {
   }
 }
 
-class _Loading extends StatelessWidget {
+/// The wait while a peer group is being priced.
+///
+/// CENTRED BY A [Center], not by the Column's own default. A Column
+/// centres its children within its OWN width, and this one is returned
+/// into a parent laid out with `CrossAxisAlignment.start` - so the
+/// Column shrank to the width of its widest line and sat against the
+/// left edge, taking the spinner and both lines with it. Reported from a
+/// phone as "the spinner is left of centre", which is exactly what it
+/// was. The second line's `textAlign` was already centre and could not
+/// help: it was centring text inside a box that was itself off to one
+/// side.
+class _Loading extends StatefulWidget {
   const _Loading();
+
+  /// How long a reader waits before the screen admits it is slow.
+  ///
+  /// Longer than the Value tab's four seconds on purpose. One valuation
+  /// is one company; this prices up to six of them against a source that
+  /// rate-limits, so several seconds is the NORMAL case and a notice at
+  /// four would be crying wolf on every single open.
+  static const Duration slowAfter = Duration(seconds: 8);
+
+  @override
+  State<_Loading> createState() => _LoadingState();
+}
+
+class _LoadingState extends State<_Loading> {
+  /// This widget exists only while the fetch is in flight, so its own
+  /// lifetime IS the elapsed time. No controller state needed.
+  Timer? _timer;
+  bool _slow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(_Loading.slowAfter, () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxxl),
-      child: Column(
-        children: [
-          const SizedBox(
-            width: 26,
-            height: 26,
-            child: CircularProgressIndicator(strokeWidth: 2.5),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          Text('Finding comparable companies', style: context.text.titleMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Pricing several companies can take a little while.',
-            style: context.text.bodySmall,
-            textAlign: TextAlign.center,
-          ),
-        ],
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxxl),
+        child: Column(
+          children: [
+            const SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            Text(
+              'Finding comparable companies',
+              style: context.text.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Pricing several companies can take a little while.',
+              style: context.text.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            if (_slow) ...[
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                key: const Key('relative-slow-notice'),
+                'Still working — each company is a separate request, and '
+                'the source limits how fast they can be asked for.',
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.textSecondary,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

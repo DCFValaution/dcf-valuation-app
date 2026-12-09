@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
 import 'dcf_engine.dart';
+import 'formatting.dart';
 import 'user_data_store.dart';
 
 /// Where the backend lives, as seen from the app.
@@ -192,6 +193,14 @@ class Assumption {
   final String? asOf;
   final bool isStale;
 
+  /// Where a clamped value was held, and the figure it was held from.
+  ///
+  /// The backend's `source` says "derived (clamped)", which is the word
+  /// for what the code did rather than an answer to "clamped to what?".
+  /// See [sourceLabel].
+  final double? limit;
+  final double? raw;
+
   const Assumption({
     required this.name,
     required this.value,
@@ -202,9 +211,37 @@ class Assumption {
     this.maxValue,
     this.asOf,
     this.isStale = false,
+    this.limit,
+    this.raw,
   });
 
   bool get isOverridden => source == 'override';
+
+  /// The source, as a reader can read it.
+  ///
+  /// "derived (clamped)" sat on the slider beside a terminal return on
+  /// capital that had been held to 25%, and said neither the number nor
+  /// which direction it was held from. A floor and a ceiling are not the
+  /// same event and must not share a word: Apple's net working capital is
+  /// held UP to -10% from a measured -28.7%, and calling that "capped"
+  /// would be a second wrong answer in place of a vague one.
+  ///
+  /// [raw] decides the direction rather than the backend's `why`, which
+  /// is "range" whichever end of the range caught the value. Without a
+  /// raw figure there is nothing to compare, so the token stands.
+  ///
+  /// The token itself stays on [source]: three branches in the backend
+  /// and the saved-valuation format both depend on its exact text.
+  String get sourceLabel {
+    if (source != 'derived (clamped)' || limit == null) return source;
+    final bound = isPercent
+        ? percentTrim(limit!)
+        : limit!.toStringAsFixed(2);
+    if (raw == null) return 'derived (capped at $bound)';
+    return raw! < limit!
+        ? 'derived (floored at $bound)'
+        : 'derived (capped at $bound)';
+  }
 
   factory Assumption.fromJson(Map<String, dynamic> json) => Assumption(
     name: json['name'] as String? ?? '',
@@ -214,6 +251,8 @@ class Assumption {
     isPercent: json['is_percent'] as bool? ?? false,
     minValue: (json['min_value'] as num?)?.toDouble(),
     maxValue: (json['max_value'] as num?)?.toDouble(),
+    limit: (json['limit'] as num?)?.toDouble(),
+    raw: (json['raw'] as num?)?.toDouble(),
     asOf: json['as_of'] as String?,
     isStale: json['is_stale'] as bool? ?? false,
   );
@@ -268,6 +307,16 @@ class MarketSnapshot {
   /// division is arithmetic rather than a liquidity measure.
   final double? currentRatio;
 
+  /// Which of these the backend worked out from the filings and today's
+  /// price rather than reading off a quote.
+  ///
+  /// Not a detail. A market capitalisation computed from a filed share
+  /// count and a four-day-old close is a different claim from one an
+  /// exchange quoted, and the card has to be able to say which it is
+  /// showing. Empty when the provider supplied its own figures, so the
+  /// note it drives is absent on the happy path rather than permanent.
+  final Set<String> calculated;
+
   const MarketSnapshot({
     required this.currency,
     this.marketCap,
@@ -278,6 +327,7 @@ class MarketSnapshot {
     this.netMargin,
     this.eps,
     this.currentRatio,
+    this.calculated = const {},
   });
 
   /// Nothing to show rather than a card of dashes.
@@ -304,6 +354,9 @@ class MarketSnapshot {
       netMargin: d('net_margin'),
       eps: d('eps'),
       currentRatio: d('current_ratio'),
+      calculated: ((json['calculated'] as List?) ?? const [])
+          .whereType<String>()
+          .toSet(),
     );
     return snapshot.hasAnything ? snapshot : null;
   }
@@ -493,6 +546,26 @@ class ValuationSuccess extends ValuationResult {
   /// which is exactly how it was first reported.
   final String? growthCostNote;
 
+  /// The four measured inputs the discount rate is built from, each with
+  /// where it came from and when: the risk-free rate, the equity risk
+  /// premium, the beta and the cost of debt.
+  ///
+  /// `Assumption` already carries exactly this shape - value, source,
+  /// detail, as-of, staleness - because these ARE assumptions; they are
+  /// simply the ones a reader cannot move. Shown under the discount-rate
+  /// slider rather than beside the others for that reason.
+  final List<Assumption> waccInputs;
+
+  /// The arithmetic between those inputs and the rate on the slider:
+  /// `cost_of_equity`, `after_tax_cost_of_debt`, `tax_rate`,
+  /// `weight_equity`, `weight_debt`, `wacc`.
+  ///
+  /// A plain map because it is read key by key and a class of nine
+  /// doubles would be nine chances to mis-wire one. A key the backend
+  /// stops sending reads as absent and the row is left out, which is the
+  /// right failure: a weight shown as 0% would be a claim.
+  final Map<String, double> waccBuildUp;
+
   const ValuationSuccess({
     required this.ticker,
     required this.companyName,
@@ -515,6 +588,8 @@ class ValuationSuccess extends ValuationResult {
     this.capitalReturns,
     this.snapshot,
     this.growthCostNote,
+    this.waccInputs = const [],
+    this.waccBuildUp = const {},
     this.growthPath = const [],
     this.currentRoic,
     this.referenceWacc = 0.0,
@@ -620,6 +695,15 @@ class ValuationSuccess extends ValuationResult {
           (json['growth_cost_note'] as String?)?.trim().isEmpty ?? true
           ? null
           : (json['growth_cost_note'] as String).trim(),
+      waccInputs: [
+        for (final i in (json['wacc_inputs'] as List<dynamic>? ?? const []))
+          Assumption.fromJson(i as Map<String, dynamic>),
+      ],
+      waccBuildUp: {
+        for (final e in (json['wacc_build_up'] as Map<String, dynamic>? ??
+            const {}).entries)
+          if (e.value is num) e.key: (e.value as num).toDouble(),
+      },
       growthPath: [
         for (final y in (json['projection'] as List<dynamic>? ?? const []))
           ((y as Map<String, dynamic>)['revenue_growth'] as num?)?.toDouble() ??
@@ -1026,11 +1110,27 @@ class PeerSelection {
   final List<RelativePeer> peers;
   final List<ExcludedPeer> excluded;
 
+  /// A qualification on the GROUP, shown above the comparison.
+  ///
+  /// Set when the group is not the company's own exact classification at
+  /// the ordinary size band - "Compared with companies much smaller than
+  /// Microsoft Corporation", "Compared with a broader industry group:
+  /// Household Products". Null when no qualification is needed, which is
+  /// most companies.
+  ///
+  /// The backend has sent this since the band could relax, and this model
+  /// dropped it on the floor: twelve of fourteen measured subjects
+  /// produce a figure now, and several of those are standing on a
+  /// widened group a reader was never told about. A silent concession is
+  /// worse than the refusal it replaced.
+  final String? note;
+
   const PeerSelection({
     required this.mode,
     required this.rule,
     required this.peers,
     required this.excluded,
+    this.note,
   });
 
   bool get isAutomatic => mode == 'automatic';
@@ -1038,6 +1138,9 @@ class PeerSelection {
   factory PeerSelection.fromJson(Map<String, dynamic> json) => PeerSelection(
     mode: json['mode'] as String? ?? '',
     rule: json['rule'] as String? ?? '',
+    note: (json['note'] as String?)?.trim().isEmpty ?? true
+        ? null
+        : (json['note'] as String).trim(),
     peers: (json['peers'] as List<dynamic>? ?? const [])
         .map((p) => RelativePeer.fromJson(p as Map<String, dynamic>))
         .toList(),
@@ -1697,7 +1800,7 @@ class ValuationApi {
     } on TimeoutException {
       return const RelativeFailure(
         'The server did not respond in time. Comparing peers fetches several '
-        'companies, and the server may also be waking up - try again.',
+        'companies, and the server may also be waking up — try again.',
       );
     } catch (_) {
       return const RelativeFailure(
@@ -1793,7 +1896,7 @@ class ValuationApi {
                 .timeout(_timeout);
     } on TimeoutException {
       return const SpeculativeFailure(
-        'The server did not respond in time. It may be waking up - try again.',
+        'The server did not respond in time. It may be waking up — try again.',
       );
     } catch (_) {
       return const SpeculativeFailure(
@@ -1876,7 +1979,7 @@ class ValuationApi {
           .timeout(_timeout);
     } on TimeoutException {
       return const HypotheticalFailure(
-        'The server did not respond in time. It may be waking up - try again.',
+        'The server did not respond in time. It may be waking up — try again.',
       );
     } catch (_) {
       return const HypotheticalFailure(

@@ -28,12 +28,21 @@ class GuestTab extends StatefulWidget {
     super.key,
     required this.accounts,
     required this.icon,
+    required this.pageTitle,
     required this.title,
     required this.body,
   });
 
   final AccountService accounts;
   final IconData icon;
+
+  /// The tab's own name - "Watchlist", "Saved" - for the bar at the top.
+  ///
+  /// Separate from [title], which is the headline INSIDE the tab. This
+  /// stands in for the real screen, so it needs the real screen's title
+  /// and the system inset that comes with having one; without it a guest
+  /// got content drawn over the clock where a signed-in reader did not.
+  final String pageTitle;
 
   /// What this tab would hold, named as the reader would name it.
   final String title;
@@ -83,47 +92,50 @@ class _GuestTabState extends State<GuestTab> {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 380),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Icon(widget.icon, size: 40, color: context.scheme.primary),
-              const SizedBox(height: AppSpacing.xl),
-              Text(
-                widget.title,
-                textAlign: TextAlign.center,
-                style: context.text.titleLarge,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                widget.body,
-                textAlign: TextAlign.center,
-                style: context.text.bodyMedium
-                    ?.copyWith(color: colors.textSecondary),
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              if (_error != null) ...[
-                Callout(text: _error!, tone: Tone.caution),
-                const SizedBox(height: AppSpacing.lg),
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.pageTitle)),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Icon(widget.icon, size: 40, color: context.scheme.primary),
+                const SizedBox(height: AppSpacing.xl),
+                Text(
+                  widget.title,
+                  textAlign: TextAlign.center,
+                  style: context.text.titleLarge,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  widget.body,
+                  textAlign: TextAlign.center,
+                  style: context.text.bodyMedium
+                      ?.copyWith(color: colors.textSecondary),
+                ),
+                const SizedBox(height: AppSpacing.xxl),
+                if (_error != null) ...[
+                  Callout(text: _error!, tone: Tone.caution),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
+                SignInWithGoogleButton(
+                  key: const Key('guest-tab-sign-in'),
+                  onPressed: _busy ? null : _signIn,
+                  busy: _busy,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Signing in is free.',
+                  textAlign: TextAlign.center,
+                  style: context.text.bodySmall
+                      ?.copyWith(color: colors.textSecondary),
+                ),
               ],
-              SignInWithGoogleButton(
-                key: const Key('guest-tab-sign-in'),
-                onPressed: _busy ? null : _signIn,
-                busy: _busy,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'Signing in is free.',
-                textAlign: TextAlign.center,
-                style: context.text.bodySmall
-                    ?.copyWith(color: colors.textSecondary),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -94,7 +94,7 @@ def clamp_warning(prov: Provenance, company: str) -> str:
 
     if name == "revenue_growth":
         if above:
-            return (f"{whose} revenue grew {_pct(raw)} a year over the period used - faster "
+            return (f"{whose} revenue grew {_pct(raw)} a year over the period used — faster "
                     "than a company can usually keep up for a whole forecast. The forecast "
                     f"uses {_pct(limit)} a year instead, to keep the estimate realistic.")
         return (f"{whose} revenue shrank over the period used. The forecast assumes it holds "
@@ -119,7 +119,7 @@ def clamp_warning(prov: Provenance, company: str) -> str:
     if name == "year_one_growth":
         if above:
             return (f"{whose} revenue grew {_pct(raw)} in its latest financial year. "
-                    f"The forecast uses {_pct(limit)} for year one instead - the most "
+                    f"The forecast uses {_pct(limit)} for year one instead — the most "
                     "a company of any size has been seen to repeat.")
         return (f"{whose} revenue fell in its latest financial year. The forecast "
                 "holds year one flat rather than projecting the fall forward.")
@@ -149,7 +149,7 @@ def clamp_warning(prov: Provenance, company: str) -> str:
 
     if name == "dividend_growth":
         if why == "sustainable":
-            return (f"{whose} dividend grew {_pct(raw)} a year recently - faster than its "
+            return (f"{whose} dividend grew {_pct(raw)} a year recently — faster than its "
                     f"profits can support for long. The model uses {_pct(limit)} a year, "
                     "the rate the company can pay for out of the earnings it keeps.")
         if above:
@@ -157,7 +157,7 @@ def clamp_warning(prov: Provenance, company: str) -> str:
                     f"dividend can usually keep growing. The model uses {_pct(limit)} a year "
                     "instead.")
         return (f"{whose} dividend has been shrinking. The model assumes it holds steady "
-                "rather than continuing to fall - if cuts continue, the estimate will be "
+                "rather than continuing to fall — if cuts continue, the estimate will be "
                 "too high.")
 
     if name == "speculative_revenue_growth":

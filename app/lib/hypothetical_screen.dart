@@ -243,7 +243,7 @@ class _HypotheticalScreenState extends State<HypotheticalScreen> {
       // there they really are the reader's from the first frame.
       if (!profitable) return 'you set this';
       if (name == 'years_to_target') {
-        return 'unchanged - the margin is the company’s own';
+        return 'unchanged — the margin is the company’s own';
       }
       return 'the company’s own figure, until you move it';
     }

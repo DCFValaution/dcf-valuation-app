@@ -886,3 +886,54 @@ reachable. Note that `glossary_drift_test.dart` compares entries against the
 tokens the code supplies, which is a different question - an orphaned entry
 passes it, which is why this one lived unseen. A reachability check over
 every entry would say how many others are in the same position.
+
+## The provider drops interest expense, and the note blamed the company
+
+Apple's cost-of-debt label read "median interest expense / average debt
+(FY2023; FY2024 to FY2026 report no interest expense)". Apple's own 10-K
+reports interest expense in every one of those years. The gap is the
+aggregator's. A company carrying $100bn of debt and paying nothing on it
+would be a remarkable fact about that company, and the label asserted it
+with a straight face - confidently wrong, which is worse than the vague
+line it replaced. Reworded so the subject of the sentence is us: "our
+data source has no interest expense for FY2024-FY2026".
+
+**How widespread it is.** A sweep of 50 large caps across sectors, four
+fiscal years each (`scratchpad/sweep_interest.py`, detail in
+`sweep_interest.txt`): **12 of 200 company-years blank against debt over
+$500m, 4 of 50 companies affected.**
+
+| | blank | usable |
+| --- | --- | --- |
+| AAPL | FY2024-FY2026 | FY2023 |
+| CRM | FY2023-FY2026 | none |
+| NKE | FY2023-FY2026 | none |
+| LLY | FY2025 | FY2022-FY2024 |
+
+Salesforce and Nike have **no usable year at all**, so their entire cost
+of debt is the risk-free + 2% fallback. Both report interest expense in
+their 10-Ks. Apple keeps one real year out of four, which is a median of
+one observation. Only Lilly degrades gracefully.
+
+**Why EDGAR fixes it.** The gap is the aggregator failing to carry a line
+the filer tagged - the same bug class as the fifteen cases above, and the
+third time this project has been bitten by it. `edgar_data.py` already
+names `InterestExpense`, `InterestExpenseDebt`,
+`InterestExpenseNonoperating` and `InterestExpenseOperating` in its tag
+chain, so the figures come from the filings themselves and the note gets
+to describe the company again rather than our supplier.
+
+**The wording failure generalised.** Auditing for the same mistake turned
+up nine more notes that described a gap in our data as a fact about the
+company: the tax provision, capital spending, capex-and-depreciation
+together, the Alibaba trailing-capex fallback, working capital, book value
+in the peer multiples, trailing revenue, operating income, and the
+cost-of-debt fallback itself. All reworded to name the source. The test is
+whether the figure appears in *every* filing of its kind - a tax provision
+and an operating income line always do, so their absence is never the
+filer's. Two notes were already correct and are the model for it:
+`market_data.py` distinguishes "X reports no borrowings" (guarded by
+`debt_was_reported()`, a real statement about the company) from the
+balance sheet not naming a debt line at all. `edgar_data.py`'s "not
+reported in any quarterly filing" is also right, because there EDGAR *is*
+the filings.

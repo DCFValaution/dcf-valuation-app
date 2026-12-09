@@ -348,10 +348,24 @@ void main() {
           findsOneWidget,
         );
       }
+      // SAID ONCE, FOR THE GROUP. `findsWidgets` here used to pass on
+      // the header pill alone, so it would have gone on passing while the
+      // same three words were repeated under every one of eight names.
       expect(
         find.descendant(of: group, matching: find.text('Chosen automatically')),
-        findsWidgets,
+        findsOneWidget,
       );
+      expect(find.byKey(const Key('peer-mode')), findsOneWidget);
+      for (final p in peers) {
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('peer-row-${p['ticker']}')),
+            matching: find.text('Chosen automatically'),
+          ),
+          findsNothing,
+          reason: 'the header already said so about the whole group',
+        );
+      }
     });
 
     testWidgets(

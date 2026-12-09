@@ -43,6 +43,7 @@ import 'delete_account_route.dart';
 import 'theme.dart';
 import 'ticker_search.dart';
 import 'valuation_api.dart';
+import 'wacc_build_up.dart';
 import 'valuation_requests.dart';
 
 /// Which analysis of a valued company is on screen.
@@ -634,25 +635,21 @@ class _ValuationScreenState extends State<ValuationScreen>
 
   /// The line under the capex slider describing where the glide ends.
   ///
-  /// Null where there is nothing to say: no anchor, or an anchor so close to
-  /// the current rate that the fade is not a fact about this company. The
-  /// threshold is half a percentage point, which is where the glide stops
-  /// being visible in the figures it produces.
+  /// Null where there is no anchor to glide to. The wording itself, and
+  /// the threshold below which the glide is not worth mentioning, are in
+  /// [capexGlideNote] beside the panel's other note-builders.
   Widget? _capexFadeNote() {
     final start = _slider['capex_pct'] ?? _fullAssumptions['capex_pct'];
     final anchor = _fullAssumptions['capex_terminal_pct'];
     if (start == null || anchor == null) return null;
-    if ((anchor - start).abs() < 0.005) return null;
-    final years = (_fullAssumptions['projection_years'] ??
-            kDefaultProjectionYears)
-        .round();
-    final direction = anchor < start ? 'down to' : 'up to';
-    return _CapexFadeNote(
-      text:
-          'Capital spending glides $direction ${formatPercent(anchor)} of '
-          'revenue by year $years, the average of the last three years. The '
-          'perpetuity beyond that assumes the lower rate, not this one.',
+    final text = capexGlideNote(
+      start: start,
+      anchor: anchor,
+      years: (_fullAssumptions['projection_years'] ??
+              kDefaultProjectionYears)
+          .round(),
     );
+    return text == null ? null : _CapexFadeNote(text: text);
   }
 
   /// Locally computed result shown while dragging. Null when the displayed
@@ -1063,7 +1060,10 @@ class _ValuationScreenState extends State<ValuationScreen>
         _sources = {
           for (final spec in specs)
             if (result.assumption(spec.name) != null)
-              spec.name: result.assumption(spec.name)!.source,
+              // The label, not the token: "derived (capped at 25%)" rather
+              // than "derived (clamped)", which named the mechanism and
+              // not the bound.
+              spec.name: result.assumption(spec.name)!.sourceLabel,
         };
         _slider = Map.of(_derived);
         _baselineValue = result.intrinsicValuePerShare;
@@ -1524,6 +1524,12 @@ class _ValuationScreenState extends State<ValuationScreen>
       },
       child: Scaffold(
         appBar: AppBar(
+          // The rule belongs under the SEARCH FIELD on this screen, not
+          // under the bar: the field is pinned below the bar and outside
+          // the scroll view, so it is the field that content passes
+          // beneath. See [ScrolledUnderDivider]. Every other screen's
+          // header IS its bar, and keeps the theme's default.
+          scrolledUnderElevation: 0,
           titleSpacing: _hasResult ? 0 : AppSpacing.xl,
           // Styled as the sub-pages' back arrow, because it does the same
           // thing: leaves what is on screen for what came before it. Absent on
@@ -1614,84 +1620,86 @@ class _ValuationScreenState extends State<ValuationScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
-                  AppSpacing.sm,
-                  AppSpacing.xl,
-                  AppSpacing.lg,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _controller,
-                        textCapitalization: TextCapitalization.characters,
-                        textInputAction: TextInputAction.go,
-                        autocorrect: false,
-                        // Never disabled. A valuation can take a minute and a
-                        // half against a sleeping free-tier instance, and a
-                        // field that refuses focus and the keyboard for that
-                        // long is indistinguishable from a frozen app - which
-                        // is exactly how it read on an iPhone, where the rest
-                        // of the screen went on answering taps.
-                        style: context.text.titleMedium?.copyWith(
-                          letterSpacing: 0.6,
-                          fontFeatures: const [],
-                        ),
-                        inputFormatters: [
-                          UpperCaseFormatter(),
-                          // Company names as well as tickers: spaces, and the
-                          // punctuation in names like AT&T and Moody's.
-                          FilteringTextInputFormatter.allow(
-                            RegExp(r"[A-Za-z0-9.\-&', ]"),
+              ScrolledUnderDivider(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    AppSpacing.sm,
+                    AppSpacing.xl,
+                    AppSpacing.lg,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _controller,
+                          textCapitalization: TextCapitalization.characters,
+                          textInputAction: TextInputAction.go,
+                          autocorrect: false,
+                          // Never disabled. A valuation can take a minute and a
+                          // half against a sleeping free-tier instance, and a
+                          // field that refuses focus and the keyboard for that
+                          // long is indistinguishable from a frozen app - which
+                          // is exactly how it read on an iPhone, where the rest
+                          // of the screen went on answering taps.
+                          style: context.text.titleMedium?.copyWith(
+                            letterSpacing: 0.6,
+                            fontFeatures: const [],
                           ),
-                          LengthLimitingTextInputFormatter(50),
-                        ],
-                        decoration: InputDecoration(
-                          hintText: 'Ticker or company name',
-                          prefixIcon: Icon(
-                            Icons.search_rounded,
-                            size: 20,
-                            color: colors.textSecondary,
+                          inputFormatters: [
+                            UpperCaseFormatter(),
+                            // Company names as well as tickers: spaces, and the
+                            // punctuation in names like AT&T and Moody's.
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r"[A-Za-z0-9.\-&', ]"),
+                            ),
+                            LengthLimitingTextInputFormatter(50),
+                          ],
+                          decoration: InputDecoration(
+                            hintText: 'Ticker or company name',
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              size: 20,
+                              color: colors.textSecondary,
+                            ),
+                            prefixIconConstraints: const BoxConstraints(
+                              minWidth: 44,
+                              minHeight: 24,
+                            ),
                           ),
-                          prefixIconConstraints: const BoxConstraints(
-                            minWidth: 44,
-                            minHeight: 24,
-                          ),
-                        ),
-                        // Fires for typing only, not for the ticker a selection
-                        // writes in - which is what keeps a pick from searching
-                        // for itself.
-                        onChanged: _search.onQueryChanged,
-                        onTapOutside: (_) {
-                          FocusManager.instance.primaryFocus?.unfocus();
-                          _search.dismiss(currentText: _controller.text);
-                        },
-                        onSubmitted: (_) => _submit(),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    // Part of the search, not outside it: otherwise pressing
-                    // Value closes the dropdown before the press is handled, and
-                    // a company name submitted by mistake would be told to pick
-                    // from a list that had just disappeared.
-                    TextFieldTapRegion(
-                      child: SizedBox(
-                        height: 54,
-                        // The press is answered the instant the finger
-                        // lands, which is what separates a control that
-                        // feels native from one that feels like a page.
-                        child: PressFeedback(
-                          child: FilledButton(
-                            onPressed: _submit,
-                            child: const Text('Value'),
-                          ),
+                          // Fires for typing only, not for the ticker a selection
+                          // writes in - which is what keeps a pick from searching
+                          // for itself.
+                          onChanged: _search.onQueryChanged,
+                          onTapOutside: (_) {
+                            FocusManager.instance.primaryFocus?.unfocus();
+                            _search.dismiss(currentText: _controller.text);
+                          },
+                          onSubmitted: (_) => _submit(),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: AppSpacing.md),
+                      // Part of the search, not outside it: otherwise pressing
+                      // Value closes the dropdown before the press is handled, and
+                      // a company name submitted by mistake would be told to pick
+                      // from a list that had just disappeared.
+                      TextFieldTapRegion(
+                        child: SizedBox(
+                          height: 54,
+                          // The press is answered the instant the finger
+                          // lands, which is what separates a control that
+                          // feels native from one that feels like a page.
+                          child: PressFeedback(
+                            child: FilledButton(
+                              onPressed: _submit,
+                              child: const Text('Value'),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               // The last one, and only the last one. Above the result
@@ -1797,8 +1805,8 @@ class _ValuationScreenState extends State<ValuationScreen>
         notice: !_wakingServer
             ? null
             : _serverAwake
-            ? 'This one is taking longer than usual - still working.'
-            : 'Waking up the server - the first valuation after a while '
+            ? 'This one is taking longer than usual — still working.'
+            : 'Waking up the server — the first valuation after a while '
                   'can take up to a minute. Later ones are quick.',
       );
     }
@@ -1999,6 +2007,34 @@ class _ValuationScreenState extends State<ValuationScreen>
                                   // does not hold it there.
                                   if (name == 'capex_pct') {
                                     return _capexFadeNote();
+                                  }
+                                  return null;
+                                },
+                                // INSIDE the rate's own card, folded
+                                // shut. The discount rate is the
+                                // assumption the answer is most
+                                // sensitive to and the one a reader could
+                                // do least with: the slider said 9.57%
+                                // and nothing on any screen connected
+                                // that to this company.
+                                //
+                                // A footer rather than a note after the
+                                // card, because it is not commentary
+                                // about the row - it is where the row's
+                                // own number came from.
+                                //
+                                // Both names, because the DDM path calls
+                                // the same control `cost_of_equity` - and
+                                // on that path the panel shows the equity
+                                // side only, which is correct: there are
+                                // no weights in a dividend valuation.
+                                footerFor: (name) {
+                                  if (name == 'wacc' ||
+                                      name == 'cost_of_equity') {
+                                    return WaccBuildUp(
+                                      inputs: result.waccInputs,
+                                      figures: result.waccBuildUp,
+                                    );
                                   }
                                   return null;
                                 },
@@ -2530,6 +2566,7 @@ class _SuccessCard extends StatelessWidget {
                   Expanded(
                     child: _Metric(
                       label: 'Market price',
+                      term: 'Market price',
                       value: _money(result.currentPrice),
                       footnote: result.priceAsOfText,
                     ),
@@ -2540,11 +2577,16 @@ class _SuccessCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        // All three wordings open the same entry: what
+                        // the reader is asking is what this percentage is
+                        // measured against, and the answer does not change
+                        // with the sign or with whether the comparison
+                        // stood up.
+                        Eyebrow(
                           !comparable
                               ? 'VS MARKET PRICE'
                               : (up ? 'IMPLIED UPSIDE' : 'IMPLIED DOWNSIDE'),
-                          style: context.text.labelMedium,
+                          term: 'Implied upside / downside',
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         // Colour, an arrow and an explicit sign all carry
@@ -3096,6 +3138,12 @@ class _MethodBadge extends StatelessWidget {
           ? Icons.payments_outlined
           : Icons.waterfall_chart_rounded,
       label: 'Valued with a ${method.label}',
+      // The badge is the only place either method is named on screen, so
+      // it is the only possible door to the entry explaining it. It said
+      // the words already and opened nothing.
+      term: method == ValuationMethod.ddm
+          ? 'Dividend discount model'
+          : 'Discounted cash flow',
     );
   }
 }
@@ -3457,10 +3505,24 @@ class BaselineDelta extends StatelessWidget {
 }
 
 class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value, this.footnote});
+  const _Metric({
+    required this.label,
+    required this.value,
+    this.footnote,
+    this.term,
+  });
 
   final String label;
   final String value;
+
+  /// The glossary entry this metric's label opens, where it names one.
+  ///
+  /// The market price was the reason this exists: the label was plain
+  /// text, so the entry written for it could not be opened anywhere -
+  /// while the figure beside it, the intrinsic value, had a handle from
+  /// the start. The two sit side by side under one rule, and only one of
+  /// them could be asked about.
+  final String? term;
 
   /// A quieter line under the figure, for something the figure cannot say
   /// about itself. The share price uses it for the date it closed on:
@@ -3474,7 +3536,7 @@ class _Metric extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label.toUpperCase(), style: context.text.labelMedium),
+        Eyebrow(label.toUpperCase(), term: term),
         const SizedBox(height: AppSpacing.sm),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),

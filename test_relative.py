@@ -69,6 +69,43 @@ def test_a_multiple_above_its_ceiling_is_skipped_not_averaged_in():
     assert "earnings are too small" in reason
 
 
+def test_a_normal_member_of_a_high_multiple_sector_is_kept():
+    """PALO ALTO, AND WHY THE CEILING MOVED.
+
+    PANW at 31x sales was being dropped from Apple's peer group and told
+    its sales were "too small" - in a group where ANET sits at 20.8x and
+    FTNT at 16.6x. 31x is not a collapsed denominator; it is what a
+    software company trades at. The ceiling exists to drop ratios whose
+    DIVISOR has gone, not normal members of an expensive sector.
+    """
+    value, reason = R.multiple_of(figs(revenue=3_226.0), "ps")      # 31x
+    assert reason is None
+    assert value == pytest.approx(31.0, abs=0.01)
+
+
+def test_a_multiple_just_over_the_line_is_not_accused_of_a_small_divisor():
+    """A TRUE EXCLUSION MUST NOT CARRY A FALSE EXPLANATION.
+
+    Above the ceiling but nowhere near collapse: the honest thing to say
+    is that a line exists and this is on the far side of it, not that the
+    company has no sales.
+    """
+    value, reason = R.multiple_of(figs(revenue=1_818.0), "ps")      # 55x
+    assert value is None
+    assert "55x" in reason
+    assert "above the 50x ceiling" in reason
+    assert "too small" not in reason, \
+        "at 55x the sales are ordinary; only the ratio is not"
+
+
+def test_far_past_the_ceiling_still_says_the_divisor_has_gone():
+    """The other half of the pair, so neither message can absorb both."""
+    value, reason = R.multiple_of(figs(revenue=500.0), "ps")        # 200x
+    assert value is None
+    assert "far outside the normal range" in reason
+    assert "sales are too small" in reason
+
+
 def test_negative_enterprise_value_is_not_a_multiple():
     value, reason = R.multiple_of(figs(cash=500_000.0), "ev_ebitda")
     assert value is None
@@ -169,8 +206,8 @@ def test_the_median_is_robust_to_one_outlying_peer():
     (figs("ADR", report="CNY"), "reports its results in CNY but its shares trade in USD"),
     (figs("OLD", as_of="2024-12-31"), "too old"),
     (figs("NOPRICE", price=None), "no current price"),
-    (figs("TINY", price=0.5), "less than 1/10 the size of CO - too different in size"),
-    (figs("HUGE", price=2_000.0), "more than 10 times the size of CO - too different in size"),
+    (figs("TINY", price=0.5), "less than 1/10 the size of CO — too different in size"),
+    (figs("HUGE", price=2_000.0), "more than 10 times the size of CO — too different in size"),
 ])
 def test_peers_that_cannot_be_compared_are_excluded_with_a_reason(peer, phrase):
     assert phrase in R.peer_exclusion(COMPANY, peer, TODAY)

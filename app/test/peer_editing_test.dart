@@ -692,8 +692,68 @@ void main() {
         tester.widget<Text>(find.byKey(const Key('relative-figure'))).data,
         automatic,
       );
-      expect(find.text('Chosen automatically'), findsWidgets);
+      // Back to one, in the header, because the group is whole again.
+      expect(find.text('Chosen automatically'), findsOneWidget);
+      expect(find.byKey(const Key('peer-mode')), findsOneWidget);
       expect(find.byKey(const Key('peer-reset')), findsNothing);
+    });
+
+    testWidgets('a mixed group says where each peer came from', (
+      tester,
+    ) async {
+      // THE REASON THE RULE HAS A CONDITION. While every peer is the
+      // backend's choice, "Chosen automatically" under each of them says
+      // nothing the header pill has not, and it buried the one line that
+      // might have differed. Once a peer is hand-added it is the thing
+      // that tells the two kinds apart, so it comes back - on every row,
+      // including the ones that did not change.
+      final backend = Backend();
+      await tester.pumpWidget(DcfApp(api: backend.api()));
+      await value(tester, 'JPM');
+      await openRelative(tester);
+
+      // While it is whole: once, in the header.
+      expect(find.text('Chosen automatically'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('peer-row-C')),
+          matching: find.text('Chosen automatically'),
+        ),
+        findsNothing,
+      );
+
+      await addViaSheet(tester, ['ms']);
+      await apply(tester);
+
+      expect(find.text('Added by you'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('peer-row-C')),
+          matching: find.text('Chosen automatically'),
+        ),
+        findsOneWidget,
+        reason: 'now it distinguishes this row from the added one',
+      );
+      // And the header stops claiming the group is automatic.
+      expect(find.text('Edited by you'), findsOneWidget);
+
+      // BOTH PARTS, JOINED. A row can carry a provenance and a staged
+      // status at once, and the subtitle is the two of them - not
+      // whichever the code reached last. Staging a removal inside an
+      // already-mixed group is the only way to see both, which is why a
+      // mutation that kept only one of them survived the first pass.
+      final remove = find.byKey(const ValueKey('peer-remove-C'));
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('peer-row-C')),
+          matching: find.text('Chosen automatically · Will be removed'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('editing peers leaves the intrinsic side exactly as it was', (

@@ -108,8 +108,17 @@ def main() -> int:
 
     import edgar_data as E
 
-    wanted: dict[str, str] = {row["ticker"]: row["cik"] for row in sp500()}
-    for ticker in (t.strip().upper() for t in args.extra.split(",")):
+    # Wikipedia spells class shares with a dot (BRK.B); the SEC's ticker
+    # list and the price provider both use a hyphen (BRK-B). Writing the
+    # dotted form here put BF.B in Coca-Cola's peer group, where it was
+    # dropped as "no figures" on every single run - a real peer lost to a
+    # punctuation mark. One spelling, chosen at the edge, for the app.
+    from market_data import yahoo_symbol
+
+    wanted: dict[str, str] = {yahoo_symbol(row["ticker"]): row["cik"]
+                              for row in sp500()}
+    for ticker in (yahoo_symbol(t.strip().upper())
+                   for t in args.extra.split(",")):
         if not ticker or ticker in wanted:
             continue
         found = E.ciks_for(ticker)

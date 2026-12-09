@@ -212,7 +212,9 @@ class TestWhatTheReaderIsTold:
         fin = make_fin([0.192, 0.207, 0.181, 0.20])
         del fin.income[2]["operatingIncome"]
         prov = derive_assumptions(fin).provenance["operating_margin"]
-        assert "1 more reported no figure" in prov.detail
+        assert "our data source has no figure for 1 more" in prov.detail
+        assert "reported no figure" not in prov.detail, \
+            "the company filed it; our provider dropped it"
 
     def test_the_window_is_recorded_so_the_choice_can_be_checked(self):
         d = derived([0.192, 0.207, -0.436, 0.181])

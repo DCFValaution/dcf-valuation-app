@@ -142,6 +142,7 @@ class _AppShellState extends State<AppShell> {
       return GuestTab(
         accounts: _accounts ?? FakeAccountService(),
         icon: Icons.visibility_outlined,
+        pageTitle: 'Watchlist',
         title: 'Keep an eye on companies',
         body: 'Sign in to follow companies and see what has changed since '
             'you last valued them.',
@@ -161,6 +162,7 @@ class _AppShellState extends State<AppShell> {
       return GuestTab(
         accounts: _accounts ?? FakeAccountService(),
         icon: Icons.bookmark_border_rounded,
+        pageTitle: 'Saved',
         title: 'Keep your valuations',
         body: 'Sign in to save a valuation with the assumptions you set, '
             'and come back to it later.',
@@ -228,55 +230,70 @@ class _AppShellState extends State<AppShell> {
     //
     // So the shape never changes: three children in the Row, the
     // ConstrainedBox always present, and only what fills them differs.
-    // ONE TREE FOR BOTH WIDTHS, and this is not tidiness.
-    //
-    // Returning a different Scaffold per width meant that crossing 600px
-    // gave the IndexedStack a new position in a new tree, so Flutter
-    // discarded all four tabs and rebuilt them. A reader who resized a
-    // browser window lost the valuation they were looking at, and the
-    // allowance the pill was showing went with it - observed as "the
-    // pill vanished", which is the symptom that found this.
-    //
-    // So the shape never changes: three children in the Row, the
-    // ConstrainedBox always present, and only what fills them differs.
     return Scaffold(
-      body: Row(
-        children: [
-          if (rail)
-            NavigationRail(
-              key: const Key('side-rail'),
-              selectedIndex: _index,
-              onDestinationSelected: _select,
-              labelType: NavigationRailLabelType.all,
-              destinations: [
-                for (final d in _destinations)
-                  NavigationRailDestination(
-                    icon: Icon(d.icon),
-                    label: Text(d.label),
+      // THE BACKSTOP, not the fix. Every tab carries its own AppBar and
+      // that is what reserves the status bar; this is here for the
+      // bottom and the sides.
+      //
+      // `bottom: true` in both layouts, and the reason is measured
+      // rather than assumed. This read `bottom: rail` first, on the
+      // belief that padding the body below the breakpoint would be the
+      // inset twice, as a gap above the NavigationBar. It would not:
+      // Scaffold hands its body EdgeInsets.zero at the bottom whenever
+      // it has a bottom bar, and the full inset when it has none.
+      //
+      //     WITH a bottom bar, body sees:    EdgeInsets.zero
+      //     WITHOUT a bottom bar, body sees: bottom 34.0
+      //
+      // So `true` is a no-op in the narrow layout and the whole of the
+      // protection in the wide one, where there is no bottom bar at all
+      // and the last row of a list would otherwise sit under the gesture
+      // area. `rail` would have been a condition that read as a
+      // behaviour difference and was not one. Pinned by a test.
+      //
+      // Left and right stay on for landscape, where the notch is at one
+      // end of the screen rather than the top - which is the orientation
+      // the overlap was reported in as well as portrait.
+      body: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            if (rail)
+              NavigationRail(
+                key: const Key('side-rail'),
+                selectedIndex: _index,
+                onDestinationSelected: _select,
+                labelType: NavigationRailLabelType.all,
+                destinations: [
+                  for (final d in _destinations)
+                    NavigationRailDestination(
+                      icon: Icon(d.icon),
+                      label: Text(d.label),
+                    ),
+                ],
+              )
+            else
+              const SizedBox.shrink(),
+            if (rail)
+              const VerticalDivider(width: 1, thickness: 1)
+            else
+              const SizedBox.shrink(),
+            Expanded(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  // Capped beside the rail; uncapped below the breakpoint,
+                  // where the window is already narrower than the cap and
+                  // the constraint would only exist to be inert.
+                  constraints: BoxConstraints(
+                    maxWidth: rail ? kContentMaxWidth : double.infinity,
                   ),
-              ],
-            )
-          else
-            const SizedBox.shrink(),
-          if (rail)
-            const VerticalDivider(width: 1, thickness: 1)
-          else
-            const SizedBox.shrink(),
-          Expanded(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                // Capped beside the rail; uncapped below the breakpoint,
-                // where the window is already narrower than the cap and
-                // the constraint would only exist to be inert.
-                constraints: BoxConstraints(
-                  maxWidth: rail ? kContentMaxWidth : double.infinity,
+                  child: body,
                 ),
-                child: body,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       bottomNavigationBar: rail
           ? null

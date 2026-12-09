@@ -252,7 +252,7 @@ class _SpeculativeScreenState extends State<SpeculativeScreen> {
                         specs: kSpeculativeAdjustable,
                         subtitle:
                             'These are what the estimate rests on. Move '
-                            'them and see how far the figure swings - that is '
+                            'them and see how far the figure swings — that is '
                             'the point of looking.',
                         derived: _derived,
                         current: _slider,
@@ -347,7 +347,7 @@ class _SpeculativeScreenState extends State<SpeculativeScreen> {
             explanation:
                 'Each cell is the estimate if the company reached a '
                 'different margin, sooner or later. Nothing here says which '
-                'of them - if any - will happen. That is what makes it '
+                'of them — if any — will happen. That is what makes it '
                 'speculative.',
             stale: _status != _Status.confirmed,
           ),
@@ -525,8 +525,8 @@ class _EstimateFigure extends StatelessWidget {
             Text(
               'Negative: even on these assumptions, the losses on the way and '
               'the debt outweigh the profitable business at the end. It does '
-              'not mean a share is worth less than nothing - a shareholder can '
-              'lose at most what they paid - but it is no case for value either.',
+              'not mean a share is worth less than nothing — a shareholder can '
+              'lose at most what they paid — but it is no case for value either.',
               style: context.text.bodySmall,
             ),
           ],

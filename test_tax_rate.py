@@ -137,13 +137,17 @@ class TestAMissingTaxLine:
     def test_the_provenance_does_not_claim_the_years_it_skipped(self):
         _, p = tax(make_fin([OMITTED, OMITTED, 0.20]))
         assert "1 profitable year(s)" in p.detail
-        assert "2 more reported no tax figure" in p.detail
+        assert "our data source has no tax figure for 2 more" in p.detail
+        assert "reported no tax" not in p.detail, \
+            "a tax provision is in every income statement filed"
 
     def test_a_statement_with_no_tax_line_falls_to_the_normalized_rate(self):
         rate, p = tax(make_fin([OMITTED] * 3, normalized=[0.19] * 3))
         assert rate == pytest.approx(0.19)
         assert "normalized effective rate" in p.detail
-        assert "no tax figure reported in 3 profitable year(s)" in p.detail
+        assert ("our data source has no tax figure for 3 profitable "
+                "year(s)") in p.detail
+        assert "no tax figure reported in" not in p.detail
 
     def test_with_no_tax_data_at_all_it_says_so_and_uses_statutory(self):
         rate, p = tax(make_fin([OMITTED] * 3))

@@ -230,7 +230,14 @@ class TestTheRefusalReasons:
         rows = self._rows()
         del rows[M._TTM_SERIES["revenue"]]
         assert self._fetch(monkeypatch, rows) is None
-        assert "revenue" in M.ttm_declined_reason("TEST")
+        reason = M.ttm_declined_reason("TEST")
+        assert "revenue" in reason
+        # And the data source is the subject. This reason reaches
+        # the reader as a warning through input_source_warnings,
+        # so "no trailing revenue figure was reported" told them
+        # the company had filed nothing.
+        assert "the data source reported no" in reason
+        assert "was reported" not in reason
 
     def test_no_cash_is_recorded(self, monkeypatch):
         rows = self._rows()

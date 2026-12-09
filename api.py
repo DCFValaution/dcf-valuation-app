@@ -427,7 +427,7 @@ async def _rate_limit_middleware(request: Request, call_next):
             content={
                 "code": "rate_limited",
                 "message": (
-                    f"Too many requests - please slow down. This service "
+                    f"Too many requests — please slow down. This service "
                     f"allows about {limit} requests a minute "
                     f"per user. Wait a moment and try again."
                 ),
@@ -627,6 +627,26 @@ class AssumptionOut(BaseModel):
     is_stale: bool = Field(
         False, description="True when a dated input is old enough to need "
                            "refreshing")
+    # THE LIMIT, SO A CLIENT CAN NAME IT.
+    #
+    # "derived (clamped)" is an internal discriminator - three places in
+    # analysis.py branch on that exact string - and it is also what the app
+    # printed at the reader, beside a terminal return on capital it had
+    # silently held to 25%. "Clamped" is the word for what the code did; it
+    # is not an answer to "clamped to what?". The figure was already
+    # recorded; it was simply never sent.
+    limit: float | None = Field(
+        None, description="The bound a clamped value was held to")
+    # BOTH, because the bound alone does not say which way it bit.
+    #
+    # `Provenance.why` is "range" whether the clamp caught a value from
+    # above or from below, so a label built from it called Apple's net
+    # working capital "capped at -10%" - a figure that had been raised
+    # there from -28.7%. The raw figure settles it: below the bound and
+    # the value was held up, above it and the value was held down.
+    raw: float | None = Field(
+        None, description="The figure the company's own history gave, "
+                          "before the bound was applied")
 
 
 class SensitivityOut(BaseModel):
@@ -762,6 +782,12 @@ class MarketSnapshotOut(BaseModel):
         description="Current assets over current liabilities. Null for banks, "
                     "insurers and anyone else without a classified balance "
                     "sheet, where the division is arithmetic without meaning.")
+    calculated: list[str] = Field(
+        default_factory=list,
+        description="Field names here that were worked out from the filings "
+                    "and today's price rather than read off a quote, so the "
+                    "card can say so. Empty when the provider supplied its "
+                    "own market capitalisation and earnings per share.")
 
 
 class CapitalReturnsOut(BaseModel):
@@ -1296,6 +1322,13 @@ class ExcludedPeerOut(BaseModel):
 class PeerSelectionOut(BaseModel):
     mode: str = Field(..., description="automatic | your list | automatic, edited by you")
     rule: str
+    note: str | None = Field(
+        None,
+        description="A qualification on the group, to show above the "
+                    "comparison: set when fewer than three companies share "
+                    "this one's exact SEC classification and the group had "
+                    "to be widened to the surrounding one. Null when the "
+                    "group is the company's own classification.")
     peers: list[PeerOut]
     excluded: list[ExcludedPeerOut]
 
@@ -1544,7 +1577,8 @@ def _assumption_list(store: dict) -> list[AssumptionOut]:
                       detail=prov.detail, is_percent=name in PERCENT_NAMES,
                       min_value=prov.allowed_min, max_value=prov.allowed_max,
                       as_of=_as_of(name, prov),
-                      is_stale=_is_stale(name, prov))
+                      is_stale=_is_stale(name, prov),
+                      limit=prov.limit, raw=prov.raw)
         for name, prov in store.items()
     ]
 
@@ -2046,6 +2080,7 @@ def _snapshot_out(snapshot) -> "MarketSnapshotOut | None":
         net_margin=snapshot.net_margin,
         eps=snapshot.eps,
         current_ratio=snapshot.current_ratio,
+        calculated=list(getattr(snapshot, "calculated", ()) or ()),
     )
 
 
@@ -2769,6 +2804,7 @@ def _peer_selection_out(report: RelativeReport) -> PeerSelectionOut:
     return PeerSelectionOut(
         mode=report.selection_mode,
         rule=report.selection_rule,
+        note=getattr(report, "selection_note", None),
         peers=[PeerOut(ticker=p.ticker, name=p.name, industry=p.industry,
                        provenance=p.provenance, detail=p.detail) for p in report.peers],
         excluded=[ExcludedPeerOut(ticker=e.ticker, name=e.name, reason=e.reason)

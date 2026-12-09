@@ -13,7 +13,7 @@ where that bites.
     source:  https://data.sec.gov/submissions/CIK##########.json
     index:   https://en.wikipedia.org/wiki/List_of_S%26P_500_companies
     fetched: 2026-11-18
-    size:    512 tickers, 184 distinct codes
+    size:    511 tickers, 184 distinct codes
 """
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ COMPANY_SIC: dict[str, str] = {
     'BDX': '3841',
     'BE': '3620',
     'BEN': '6282',
-    'BF.B': '2080',
+    'BF-B': '2080',
     'BG': '2070',
     'BIIB': '2836',
     'BKNG': '4700',
@@ -88,7 +88,6 @@ COMPANY_SIC: dict[str, str] = {
     'BP': '2911',
     'BR': '7389',
     'BRK-B': '6331',
-    'BRK.B': '6331',
     'BRO': '6411',
     'BSX': '3841',
     'BX': '6282',

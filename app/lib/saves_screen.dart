@@ -44,28 +44,42 @@ class SavesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LoadingStream<List<SavedRef>>(
-      stream: store.saves,
-      what: 'your saved valuations',
-      builder: (context, saves) {
-        if (saves.isEmpty) return _empty(context);
+    return Scaffold(
+      // A TITLE AND THE SYSTEM INSET, which on a phone are one problem.
+      //
+      // These two tabs had no Scaffold of their own, so their content
+      // started at y=0: on a real device "Updated 6 Dec" was drawn over
+      // the clock and the first card sat under the status icons, in
+      // portrait and in landscape. Every other screen in the app already
+      // had an AppBar doing this, which is why only these two broke.
+      //
+      // The AppBar is the fix for both halves at once - it reserves the
+      // inset AND it names the tab, which the bottom bar's label alone
+      // did not do once a reader had scrolled.
+      appBar: AppBar(title: const Text('Saved')),
+      body: LoadingStream<List<SavedRef>>(
+        stream: store.saves,
+        what: 'your saved valuations',
+        builder: (context, saves) {
+          if (saves.isEmpty) return _empty(context);
 
-        return ListView.separated(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          itemCount: saves.length,
-          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-          itemBuilder: (context, i) => SwipeToRemove(
-            removalKey: Key('dismiss-save-${saves[i].id}'),
-            onRemove: () => deleteSave(context, store, saves[i]),
-            child: _SaveTile(
-              key: Key('save-${saves[i].id}'),
-              save: saves[i],
-              store: store,
-              onOpen: onOpen,
+          return ListView.separated(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            itemCount: saves.length,
+            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (context, i) => SwipeToRemove(
+              removalKey: Key('dismiss-save-${saves[i].id}'),
+              onRemove: () => deleteSave(context, store, saves[i]),
+              child: _SaveTile(
+                key: Key('save-${saves[i].id}'),
+                save: saves[i],
+                store: store,
+                onOpen: onOpen,
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 

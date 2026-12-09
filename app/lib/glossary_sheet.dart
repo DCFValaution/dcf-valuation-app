@@ -262,6 +262,16 @@ class _GlossarySheetState extends State<_GlossarySheet> {
                 ),
               ),
             ],
+            if (entry.seeAlso != null) ...[
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                key: const Key('glossary-see-also'),
+                'See also: ${entry.seeAlso}',
+                style: context.text.bodySmall?.copyWith(
+                  color: colors.textSecondary,
+                ),
+              ),
+            ],
           ],
         ),
       ),

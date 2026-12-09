@@ -154,6 +154,54 @@ def test_every_assumption_carries_a_source_label(client):
         assert a["source"] in {"derived", "derived (clamped)", "default", "override"}
 
 
+def test_a_clamped_assumption_sends_the_bound_it_was_held_to():
+    """SO THE APP CAN NAME IT.
+
+    "derived (clamped)" is the word for what the code did, not an answer
+    to "clamped to what?" - and it was what the slider printed, beside a
+    terminal return on capital the model had quietly held to 25%. The
+    figure was already recorded in the provenance; it was simply never
+    serialised, so the app had nothing truer to say.
+
+    Tested on the serialiser rather than through a route, because whether
+    a given fixture company happens to clamp is not the thing under test.
+    """
+    from api import _assumption_list
+    from assumptions import Provenance
+
+    out = {a.name: a for a in _assumption_list({
+        "terminal_roic": Provenance(
+            name="terminal_roic", value=0.25, source="derived (clamped)",
+            detail="halfway from 48.2% to its 9.6% cost of capital, "
+                   "capped at 25%",
+            raw=0.288, limit=0.25, why="range"),
+        "wacc": Provenance(
+            name="wacc", value=0.10, source="derived (clamped)",
+            detail="held to the speculative floor",
+            raw=0.072, limit=0.10, why="floor"),
+        "operating_margin": Provenance(
+            name="operating_margin", value=0.25, source="derived",
+            detail="the median of three years"),
+    })}
+
+    assert out["terminal_roic"].limit == pytest.approx(0.25)
+    assert out["terminal_roic"].raw == pytest.approx(0.288)
+
+    # BOTH FIGURES, because the bound alone does not say which way it bit.
+    # `Provenance.why` is "range" whether the clamp caught a value from
+    # above or from below, so a label built from it called Apple's net
+    # working capital "capped at -10%" - a figure held UP to there from a
+    # measured -28.7%. The raw figure settles it.
+    assert out["wacc"].limit == pytest.approx(0.10)
+    assert out["wacc"].raw == pytest.approx(0.072)
+    assert out["wacc"].raw < out["wacc"].limit, "this one bit from below"
+
+    # An unclamped figure carries neither, rather than a zero that would
+    # read as a bound of nothing.
+    assert out["operating_margin"].limit is None
+    assert out["operating_margin"].raw is None
+
+
 def test_global_levers_are_reported(client):
     body = client.get(f"/valuation/{PROFITABLE}").json()
     names = [lever["name"] for lever in body["global_levers"]]

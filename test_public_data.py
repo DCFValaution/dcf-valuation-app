@@ -66,7 +66,11 @@ def test_treasury_reads_the_newest_row_for_the_right_column(served):
     rate, source = P.treasury_par_yield("year10")
     assert rate == pytest.approx(0.0515)
     assert "10-year" in source
-    assert "2026-11-13" in source
+    # In words, not ISO. The price beside this on screen says "4 December
+    # 2026"; a provenance line reading "2026-12-04" is the same app
+    # speaking two languages about the same kind of fact.
+    assert "13 November 2026" in source
+    assert "2026-11-13" not in source
     assert "Par Yield Curve" in source
 
 
@@ -91,7 +95,7 @@ def test_treasury_picks_the_latest_date_not_the_first_row(served):
         [header, oldest, newest, middle]) + "\n"
     rate, source = P.treasury_par_yield("year10")
     assert rate == pytest.approx(0.0515)
-    assert "2026-11-13" in source
+    assert "13 November 2026" in source
 
 
 def test_treasury_skips_a_blank_cell_and_uses_the_next_day(served):
@@ -105,7 +109,7 @@ def test_treasury_skips_a_blank_cell_and_uses_the_next_day(served):
     assert P.treasury_par_yield("year10")[0] == pytest.approx(0.0515)
     rate, source = P.treasury_par_yield("year30")
     assert rate == pytest.approx(0.0543)
-    assert "2026-11-12" in source
+    assert "12 November 2026" in source
 
 
 def test_treasury_falls_back_to_last_year_in_early_january(served):
@@ -121,7 +125,7 @@ def test_treasury_falls_back_to_last_year_in_early_january(served):
     bodies["par-yield-curve-rates-2025"] = 'Date,"10 Yr"\n12/31/2025,4.57\n'
     rate, source = P.treasury_par_yield("year10", today=date(2026, 1, 2))
     assert rate == pytest.approx(0.0457)
-    assert "2025-12-31" in source
+    assert "31 December 2025" in source
     assert len(asked) == 3
 
 
@@ -132,7 +136,7 @@ def test_treasury_prefers_the_current_month_over_the_archive(served):
     bodies["par-yield-curve-rates-2026"] = 'Date,"10 Yr"\n11/13/2026,5.15\n'
     rate, source = P.treasury_par_yield("year10", today=date(2026, 12, 2))
     assert rate == pytest.approx(0.0506)
-    assert "2026-12-01" in source
+    assert "1 December 2026" in source
     assert len(asked) == 1, "the archive should not have been fetched"
 
 
@@ -181,7 +185,7 @@ def test_treasury_unparseable_date_is_skipped(served):
         'Date,"10 Yr"\nnot-a-date,5.99\n11/12/2026,5.10\n')
     rate, source = P.treasury_par_yield("year10")
     assert rate == pytest.approx(0.0510)
-    assert "2026-11-12" in source
+    assert "12 November 2026" in source
 
 
 def test_treasury_no_response_is_none(served):

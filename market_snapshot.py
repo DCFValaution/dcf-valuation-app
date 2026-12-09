@@ -40,6 +40,11 @@ class MarketSnapshot:
     eps: float | None
     current_ratio: float | None
 
+    #: Fields worked out from the filings and today's price rather than
+    #: read off a quote, so the card can say so. Empty when the provider
+    #: supplied its own market capitalisation and earnings per share.
+    calculated: tuple[str, ...] = ()
+
     @property
     def has_anything(self) -> bool:
         return any(v is not None for v in (
@@ -93,6 +98,42 @@ def _current_ratio(fin: CompanyFinancials,
     return assets / liabilities if (assets and liabilities) else None
 
 
+def _shares(fin: CompanyFinancials, price: float | None) -> float | None:
+    """The diluted share count the valuation itself divides by, in units.
+
+    THE SAME RESOLVER, and this is the whole of the dashes bug.
+
+    This module used to look in two places - `profile.sharesOutstanding`
+    and the LATEST income row's `weightedAverageShsOutDil` - and a cloud
+    deployment has neither. The crumb-free profile omits the first, and
+    Yahoo served production annual statements with no share count in any
+    row at all. `_resolve_shares` already knew that; its own comment
+    records the outage, and it falls through to the trailing count the
+    base year uses. That is how one production response divided equity
+    value by 7,427m shares while the card beside it showed a dash for
+    market capitalisation - two readers of the same filing, one of which
+    had been taught the fallbacks and one of which had not.
+
+    Imported inside the function, the way `assumptions.py` imports it,
+    because `market_data` is where the fallback chain lives and a
+    top-level import the other way is a cycle.
+
+    It RAISES when it finds nothing, because for a valuation that is
+    fatal. Here it is not: a reference card missing one figure is still
+    worth showing, so the failure becomes None.
+    """
+    from market_data import _resolve_shares
+
+    try:
+        millions, _source = _resolve_shares(fin, price)
+    except Exception:
+        # Deliberately broad. This is a reference card: no figure on it is
+        # worth taking a valuation down for, and the resolver reaches into
+        # several providers' shapes.
+        return None
+    return millions * 1e6 if millions and millions > 0 else None
+
+
 def market_snapshot(fin: CompanyFinancials,
                     price: float | None) -> MarketSnapshot | None:
     """Build the snapshot, leaving out anything that is not knowable.
@@ -115,16 +156,15 @@ def market_snapshot(fin: CompanyFinancials,
     eps = float(eps) if eps is not None else None
 
     # Market capitalisation from the quote where there is one, and from
-    # price times the diluted share count where there is not. The crumb-free
-    # profile a cloud deployment usually gets omits market cap entirely, and
-    # the share count it does carry comes off the income statement, so the
-    # product is available on the path where the quoted figure is not.
+    # price times the resolved diluted share count where there is not.
+    derived: list[str] = []
+    shares = _shares(fin, price)
     market_cap = fin.profile.get("marketCap")
-    shares = fin.profile.get("sharesOutstanding") or income.get(
-        "weightedAverageShsOutDil")
-    if market_cap is None and price and shares:
-        market_cap = float(price) * float(shares)
     market_cap = _positive(float(market_cap) if market_cap else None)
+    if market_cap is None and price and shares:
+        market_cap = _positive(float(price) * shares)
+        if market_cap is not None:
+            derived.append("market_cap")
 
     # A price/earnings ratio on a loss is not a low multiple, it is not a
     # multiple: the arithmetic returns a negative number that reads like a
@@ -135,12 +175,29 @@ def market_snapshot(fin: CompanyFinancials,
     # hiding it would put a dash beside a net margin of -2.0% printed in
     # the next column - two fields disagreeing about whether the company
     # made money. The ratio is meaningless; the number is not.
+    # Earnings per share from the statement where it is reported, and
+    # from net income over the diluted count where it is not - which is
+    # the definition of the reported figure, not a substitute for it.
+    # Production reports neither `dilutedEPS` nor a share count on the
+    # income statement, so this is the only path to it there, and without
+    # it the price/earnings ratio below has nothing to divide by either.
+    if eps is None and net_income is not None and shares:
+        eps = net_income / shares
+        derived.append("eps")
+        derived.append("pe_ratio")
+
     profitable_eps = _positive(eps)
     pe_ratio = (price / profitable_eps
                 if profitable_eps and price and price > 0 else None)
+    if pe_ratio is None and "pe_ratio" in derived:
+        # A loss: the ratio is withheld as it always was, so there is
+        # nothing derived to declare.
+        derived.remove("pe_ratio")
 
     equity = _positive(num(balance, "commonStockEquity"))
     pb_ratio = market_cap / equity if (market_cap and equity) else None
+    if pb_ratio is not None and "market_cap" in derived:
+        derived.append("pb_ratio")
 
     # Dividends are reported as a negative number on the cash flow
     # statement. A company that pays none is not yielding zero in any
@@ -149,6 +206,8 @@ def market_snapshot(fin: CompanyFinancials,
     paid = abs(float(paid)) if paid is not None else None
     dividend_yield = (paid / market_cap
                       if (paid and paid > 0 and market_cap) else None)
+    if dividend_yield is not None and "market_cap" in derived:
+        derived.append("dividend_yield")
 
     net_margin = (net_income / revenue
                   if (net_income is not None and revenue) else None)
@@ -165,5 +224,6 @@ def market_snapshot(fin: CompanyFinancials,
         net_margin=net_margin,
         eps=eps,
         current_ratio=current_ratio,
+        calculated=tuple(derived),
     )
     return snapshot if snapshot.has_anything else None

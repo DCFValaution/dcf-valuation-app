@@ -192,7 +192,7 @@ def derive_speculative_assumptions(fin: CompanyFinancials, base: BaseYearData,
         years, bit = _clamp(raw_years, YEARS_TO_PROFITABILITY_BOUNDS)
         detail = (f"the distance from today's {operating_margin:.0%} operating margin to the "
                   f"{target:.0%} target, closed at {MARGIN_IMPROVEMENT_PACE * 100:.0f} "
-                  "percentage points a year - a fast pace to sustain")
+                  "percentage points a year — a fast pace to sustain")
         if bit:
             detail += (f"; {raw_years} year(s) clamped to "
                        f"[{YEARS_TO_PROFITABILITY_BOUNDS[0]}, {YEARS_TO_PROFITABILITY_BOUNDS[1]}]")

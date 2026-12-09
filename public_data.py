@@ -208,8 +208,19 @@ SANE_YIELD = (0.0, 0.25)
 TREASURY_PAR_ATTRIBUTION = "Daily Treasury Par Yield Curve Rates"
 
 
+def long_date(when: date) -> str:
+    """"4 December 2026". The one spelling of a date the app shows.
+
+    An ISO date is how a machine stores one; it is not how a sentence
+    reads. The risk-free rate's provenance line said "as of 2026-12-04"
+    while the price beside it said "close as of 4 December 2026", which is
+    one app speaking two languages about the same kind of fact.
+    """
+    return f"{when.day} {when:%B %Y}"
+
+
 def _parse_treasury(body: str, column: str) -> tuple[float, str] | None:
-    """The newest non-blank value of *column*, as (percent, iso date)."""
+    """The newest non-blank value of *column*, as (percent, date in words)."""
     rows = list(csv.DictReader(io.StringIO(body)))
     if not rows or column not in rows[0]:
         return None
@@ -232,7 +243,7 @@ def _parse_treasury(body: str, column: str) -> tuple[float, str] | None:
         return None
     when, cell = max(dated)
     try:
-        return float(cell), when.isoformat()
+        return float(cell), long_date(when)
     except ValueError:
         return None
 

@@ -224,7 +224,7 @@ def long_run_growth_source(today: date | None = None) -> str:
             f"{LONG_RUN_GROWTH_AS_OF:%b %Y}: 2.0% real GDP + 2.0% PCE "
             f"inflation)")
     if sep_is_stale(today):
-        text += (f" - those projections are {sep_age_days(today)} days old "
+        text += (f" — those projections are {sep_age_days(today)} days old "
                  "and a newer set is due")
     return text
 
@@ -330,11 +330,11 @@ def erp_is_stale(today: date | None = None) -> bool:
 
 def erp_detail(today: date | None = None) -> str:
     """The provenance line, which says how old the figure is when it matters."""
-    text = (f"Damodaran implied ERP, "
+    text = (f"Damodaran's implied equity risk premium, "
             f"{DAMODARAN_ERP_AS_OF:%B %Y}")
     if erp_is_stale(today):
-        text += (f" - published {erp_age_days(today)} days ago and due an "
-                 "update; check pages.stern.nyu.edu/~adamodar")
+        text += (f" — published {erp_age_days(today)} days ago and due "
+                 "an update; check pages.stern.nyu.edu/~adamodar")
     return text
 
 
@@ -364,7 +364,7 @@ def fallback_risk_free_detail(today: date | None = None) -> str:
             f"stored {FALLBACK_RISK_FREE_RATE:.2%} rate from "
             f"{risk_free_as_of_text()}")
     if risk_free_is_stale(today):
-        text += (f" - {risk_free_age_days(today)} days old and no longer a "
+        text += (f" — {risk_free_age_days(today)} days old and no longer a "
                  "reliable stand-in for the curve")
     return text
 
@@ -649,6 +649,10 @@ def _net_working_capital(balance_row: dict) -> float | None:
     return operating_assets - operating_liabilities
 
 
+# A span of years takes an en dash, not a hyphen: "FY2024-FY2026".
+EN_DASH = "–"
+
+
 def _cost_of_debt_history(fin: CompanyFinancials) -> list[tuple[str, float]]:
     """
     Implied cost of debt for each year with usable data.
@@ -681,6 +685,56 @@ def _cost_of_debt_history(fin: CompanyFinancials) -> list[tuple[str, float]]:
         rates.append((str(income_row.get("fiscalYear", "?")), interest / debt))
     return rates
 
+
+
+def _cost_of_debt_detail(fin: CompanyFinancials,
+                         history: list[tuple[str, float]]) -> str:
+    """Which years the rate came from, and why the newer ones are absent.
+
+    WHY THIS IS NOT JUST A LIST OF YEARS
+    ------------------------------------
+    Apple in December 2026 produced "median interest expense / average debt
+    (FY2023)". Every word true, and the whole line misleading: it reads as
+    an app three years behind its filings. It is not. FY2024, FY2025 and
+    FY2026 are all on file; the provider reports ZERO interest expense for
+    each of them against $80-107bn of debt, which is a reporting gap rather
+    than a company that borrows for nothing, so
+    [_cost_of_debt_history] skips them.
+
+    A reader who sees one old year is owed the reason. Silence here is what
+    turns a careful exclusion into something that looks like neglect.
+
+    AND THE REASON NAMES THE RIGHT PARTY
+    ------------------------------------
+    The first wording was "FY2024 to FY2026 report no interest expense",
+    which blames APPLE for a gap in OUR DATA. Apple's own 10-K reports
+    interest expense for every one of those years; the provider we buy
+    from does not carry it. A company that reports no interest expense
+    against $100bn of debt would be a remarkable fact about that company,
+    and stating it is a worse failure than the vague line this replaced -
+    it is confident and wrong rather than merely incomplete.
+
+    So: "our data source has no interest expense for FY2024-FY2026". The
+    subject of the sentence is us.
+    """
+    used = [y for y, _ in history]
+    years_used = ", ".join(f"FY{y}" for y in used)
+    base = f"median interest expense / average debt ({years_used}"
+
+    # Only years NEWER than the newest one used are worth explaining: older
+    # gaps are ordinary history running out, which no one misreads.
+    newest_used = max(used)
+    skipped = [str(row.get("fiscalYear", "?")) for row in fin.income
+               if str(row.get("fiscalYear", "?")) > newest_used]
+    if not skipped:
+        return base + ")"
+
+    skipped.sort()
+    # An en dash for a span of years, which is what it is for.
+    span = (f"FY{skipped[0]}" if len(skipped) == 1
+            else f"FY{skipped[0]}{EN_DASH}FY{skipped[-1]}")
+    return (f"{base}; our data source has no interest expense "
+            f"for {span})")
 
 
 def margin_from_history(series: list[float]) -> tuple[float, str, str]:
@@ -900,7 +954,7 @@ def _industry_beta(fin: CompanyFinancials) -> tuple[float, str]:
 
     detail = f"{where}; Damodaran industry data, {as_of_text()}"
     if leverage > MAX_DEBT_TO_EQUITY:
-        detail += (f" - leverage of {leverage:.1f}x capped at "
+        detail += (f" — leverage of {leverage:.1f}x capped at "
                    f"{MAX_DEBT_TO_EQUITY:.0f}x for the relevering")
     return beta, detail
 
@@ -1016,10 +1070,9 @@ def _derive_wacc(fin: CompanyFinancials, tax_rate: float,
 
     if history:
         candidate = median([rate for _, rate in history])
-        years_used = ", ".join(f"FY{y}" for y, _ in history)
         if SANE_COST_OF_DEBT[0] <= candidate <= SANE_COST_OF_DEBT[1]:
             cost_of_debt = record_input("cost_of_debt", candidate, "derived",
-                                        f"median interest expense / average debt ({years_used})")
+                                        _cost_of_debt_detail(fin, history))
         else:
             cost_of_debt = record_input(
                 "cost_of_debt", rf + DEFAULT_DEBT_SPREAD, "default",
@@ -1028,9 +1081,31 @@ def _derive_wacc(fin: CompanyFinancials, tax_rate: float,
     else:
         cost_of_debt = record_input(
             "cost_of_debt", rf + DEFAULT_DEBT_SPREAD, "default",
-            f"no year with usable interest expense; used risk-free + {DEFAULT_DEBT_SPREAD:.0%} spread")
+            f"our data source has no usable interest expense in any "
+            f"year; used risk-free + {DEFAULT_DEBT_SPREAD:.0%} spread")
 
-    after_tax_cost_of_debt = cost_of_debt * (1 - tax_rate)
+    # THE MARGINAL RATE, NOT THE EFFECTIVE ONE, and the two disagree on
+    # screen often enough that the reason belongs here.
+    #
+    # Interest is deducted against the NEXT pound of taxable income, so the
+    # shield is worth the rate that pound is taxed at. An effective rate is
+    # low for reasons - credits, where profits are booked, timing - that do
+    # not make a marginal deduction worth less. Damodaran and Koller both
+    # say marginal; this used the effective rate, which understated the
+    # shield for exactly the companies whose effective rate is furthest
+    # below statutory.
+    #
+    # It also squared badly with the rest of the model: the cash flows are
+    # taxed at an effective rate CONVERGING to this same marginal rate by
+    # the final forecast year, so discounting them with a shield priced at
+    # today's effective rate was two different answers to one question.
+    #
+    # Measured over AAPL, MSFT, KO, IBM, VZ and F, the largest move in WACC
+    # is KO's 0.026pp. The companies with a low effective rate have almost
+    # no debt, and the leveraged ones already sit near the marginal rate.
+    # The change is right rather than consequential, which is the best kind
+    # to make.
+    after_tax_cost_of_debt = cost_of_debt * (1 - MARGINAL_TAX_RATE)
 
     # --- Capital structure weights -----------------------------------------
     equity_value, equity_source = equity_value_of(fin)
@@ -1060,7 +1135,13 @@ def _derive_wacc(fin: CompanyFinancials, tax_rate: float,
         "cost_of_equity": cost_of_equity,
         "cost_of_debt": cost_of_debt,
         "after_tax_cost_of_debt": after_tax_cost_of_debt,
-        "tax_rate": tax_rate,
+        # The rate the SHIELD is priced at, which is the marginal one. Named
+        # so the panel can say "at 25% tax" and have that agree with the
+        # "Tax rate, long run" slider a reader can see further down.
+        "tax_rate": MARGINAL_TAX_RATE,
+        # What the company actually paid, kept because the workbook and the
+        # diagnostics both report it and it is a different fact.
+        "effective_tax_rate": tax_rate,
         "equity_value": equity_value,
         "debt_value": debt_value,
     })
@@ -1304,7 +1385,8 @@ def derive_assumptions(fin: CompanyFinancials,
     def measured(detail: str, years: int, skipped: int) -> str:
         """The detail line, with the years it could not measure named."""
         if skipped:
-            return f"{detail}; {skipped} more reported no figure"
+            return (f"{detail}; our data source has no figure "
+                    f"for {skipped} more")
         return detail
 
     # Operating margin, over its OWN window - wider than RATIO_WINDOW,
@@ -1325,13 +1407,15 @@ def derive_assumptions(fin: CompanyFinancials,
         diagnostics["operating_margin_trend_span"] = margin_trend_span(
             margin_history)
         if margin_skipped:
-            margin_why += f"; {margin_skipped} more reported no figure"
+            margin_why += (f"; our data source has no figure for "
+                           f"{margin_skipped} more")
     else:
         margin_value, margin_why = None, ""
     operating_margin = derive(
         "operating_margin", margin_value, CLAMP_OPERATING_MARGIN, margin_why,
         0.0,
-        ("operating income not reported in any year; assumed nil"
+        ("our data source has no operating income for any year; "
+         "assumed nil"
          if margin_skipped else "no usable revenue history; assumed nil"),
     )
     diagnostics["operating_margin_by_year"] = [
@@ -1389,8 +1473,12 @@ def derive_assumptions(fin: CompanyFinancials,
     # reported figures are set aside. Neither fires on a number that is
     # merely unusual - only on one the data cannot support.
     if reported_rate is None:
-        rejected = (f"no tax figure reported in {profitable_years} "
-                    "profitable year(s)" if profitable_years
+        # "no profitable year" IS a fact about the company, drawn
+        # from figures we have. A missing tax provision is not: it
+        # is in every income statement ever filed.
+        rejected = (f"our data source has no tax figure for "
+                    f"{profitable_years} profitable year(s)"
+                    if profitable_years
                     else "no profitable year in the window")
     elif reported_rate <= 0:
         rejected = (f"the reported provisions median to {reported_rate:.1%}, "
@@ -1417,7 +1505,8 @@ def derive_assumptions(fin: CompanyFinancials,
         if unreported_years:
             # Said out loud, because a rate drawn from one year of three is
             # a weaker number than the same rate drawn from three.
-            tax_detail += f"; {unreported_years} more reported no tax figure"
+            tax_detail += (f"; our data source has no tax figure "
+                           f"for {unreported_years} more")
     elif normalized_rate is not None:
         tax_value = normalized_rate
         tax_detail = (f"normalized effective rate as published, median over "
@@ -1488,12 +1577,14 @@ def derive_assumptions(fin: CompanyFinancials,
         if da_value is not None:
             capex_assumed = da_value
             capex_missing_detail = (
-                f"no capital spending reported in {capex_skipped} year(s); "
-                f"assumed equal to depreciation at {da_value:.1%} of revenue")
+                f"our data source has no capital spending for "
+                f"{capex_skipped} year(s); assumed equal to "
+                f"depreciation at {da_value:.1%} of revenue")
         else:
             capex_missing_detail = (
-                "neither capital spending nor depreciation reported; "
-                "assumed nil, which flatters the valuation")
+                "our data source has neither capital spending nor "
+                "depreciation; assumed nil, which flatters the "
+                "valuation")
 
     capex_terminal_pct = derive(
         "capex_terminal_pct", capex_terminal_value, CLAMP_CAPEX_PCT,
@@ -1518,7 +1609,8 @@ def derive_assumptions(fin: CompanyFinancials,
             f"{ttm_capex_ratio:.1%} (current) to {capex_terminal_pct:.1%} "
             f"(3-yr mean) over the forecast")
     else:
-        # Alibaba reports no trailing capital expenditure. Falling back to the
+        # Our data source carries no trailing capital expenditure for
+        # Alibaba, which files one. Falling back to the
         # median keeps the old behaviour for the start as well as the anchor,
         # which collapses the fade to a flat line - the honest outcome when
         # there is nothing current to fade from.
@@ -1526,7 +1618,8 @@ def derive_assumptions(fin: CompanyFinancials,
             cf_window, "capitalExpenditure", window, absolute=True)
         capex_detail = measured(
             f"median capex / revenue over {capex_years} years "
-            "(no trailing figure reported)", capex_years, skipped)
+            "(our data source has no trailing figure)",
+            capex_years, skipped)
     capex_pct = derive(
         "capex_pct", capex_value, CLAMP_CAPEX_PCT, capex_detail,
         capex_assumed, capex_missing_detail or "no cash flow history",
@@ -1592,8 +1685,8 @@ def derive_assumptions(fin: CompanyFinancials,
     nwc_pct = derive(
         "nwc_pct", nwc_value, CLAMP_NWC_PCT, nwc_detail,
         0.0,
-        ("no balance sheet reported current assets and liabilities; "
-         "working capital assumed to stay flat"
+        ("our data source has no current assets and liabilities on "
+         "any balance sheet; working capital assumed to stay flat"
          if nwc_skipped else
          "no year had revenue to measure working capital against"),
     )

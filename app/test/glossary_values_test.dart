@@ -124,7 +124,12 @@ void main() {
     for (final term in [
       'Years to profitability',
       'Target operating margin',
-      'Discount rate',
+      // Was 'Discount rate', and that was the shadowing: this slider is
+      // labelled "Discount rate" and the alias map sent the label to the
+      // ordinary entry, so the entry written for THIS rate - the only
+      // place {speculative_wacc_floor} is quoted - opened nowhere. The
+      // row now names the entry it means.
+      'Speculative discount rate',
     ]) {
       final text = await openFromLabel(tester, term);
       expect(text, isNot(contains('{')),
@@ -135,6 +140,29 @@ void main() {
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('THE DIVIDEND MODEL’S RATE IS NOT CALLED WACC',
+      (tester) async {
+    // The row labelled "Cost of equity (discount rate)" had no entry of
+    // any kind and rendered as dead text; it now opens the general
+    // `Discount rate` entry, which quotes {wacc}. The dividend model
+    // names that assumption `cost_of_equity`, so without the fallback
+    // the one sheet this change exists to give a reader opens with a
+    // literal brace in it.
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    await valueTicker(tester, 'JPM');
+    await tester.pumpAndSettle();
+
+    final text = await openFromLabel(tester, 'Discount rate');
+
+    expect(text, isNot(contains('{')),
+        reason: 'the dividend model’s discount rate shows a literal '
+            'token: "$text"');
+    expect(text, contains('10.7%'),
+        reason: 'the fixture’s cost of equity is 10.70%; a different '
+            'figure means the token resolved to something else');
   });
 
   test('the speculative floor matches the backend that enforces it', () {

@@ -63,6 +63,22 @@ String fixed(double value, int places) {
 String percent(double fraction, {int places = 1}) =>
     '${fixed(fraction * 100, places)}%';
 
+/// A percentage with no trailing zeros: "25%", "12.5%", "7.25%".
+///
+/// For a POLICY limit rather than a measurement. Every cap in the model is
+/// a round number - 25%, 40%, 10% - and "capped at 25.00%" claims a
+/// precision the policy does not have. Rounding to whole points would be
+/// worse the one time a limit is not round, so the zeros come off rather
+/// than the digits.
+String percentTrim(double fraction) {
+  final text = fixed(fraction * 100, 2);
+  if (!text.contains('.')) return '$text%';
+  final trimmed = text
+      .replaceFirst(RegExp(r'0+$'), '')
+      .replaceFirst(RegExp(r'\.$'), '');
+  return '$trimmed%';
+}
+
 /// A percentage carrying an explicit sign, as a change figure does.
 ///
 /// The sign is taken from the rounded text rather than from the input, so a

@@ -141,6 +141,89 @@ def check(ticker: str, body: dict) -> list[str]:
     return problems
 
 
+# The relative lens needs at least this many peers to produce a figure,
+# and MSFT is the case that found the bug: on production every one of its
+# co-watched candidates was rejected for being in another industry, so the
+# lens refused for the largest, most-compared software company there is.
+# A pool drawn from the SEC's own classification fixes it, and this is
+# what stops it regressing quietly.
+#
+# MSFT ONLY, and deliberately not AAPL. Apple shares its exact SIC code
+# with two companies, so its group is the widened one, and every member of
+# it is more than ten times smaller - the size band leaves it short and
+# that is the correct answer, not a regression. Asserting a peer count for
+# Apple would be asserting a bug.
+RELATIVE_TICKER = "MSFT"
+RELATIVE_MIN_PEERS = 3
+
+
+def fetch_relative(base: str, ticker: str) -> dict:
+    url = f"{base}/valuation/{ticker}/relative"
+    last: Exception | None = None
+    for attempt in range(RETRIES + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code == 422:
+                return json.loads(e.read().decode("utf-8"))
+            last = e
+        except Exception as e:                      # noqa: BLE001
+            last = e
+        if attempt < RETRIES:
+            print(f"  {ticker} relative: {last!r} - retrying once")
+    raise Failure(f"{ticker}: the relative lens could not be reached "
+                  f"({last!r})")
+
+
+def _relative_selection(body: dict) -> dict:
+    """The peer selection inside a /relative response.
+
+    It is nested under `relative_valuation`, NOT at the top level, where
+    the first version of this check looked for it. On a live response that
+    read as "only 0 peer(s), need 3 - nothing was even considered" for a
+    Microsoft group of six, so the check would have cried wolf every
+    morning and buried the signal it exists to carry.
+    """
+    return ((body.get("relative_valuation") or {})
+            .get("peer_selection") or {})
+
+
+def check_relative(ticker: str, body: dict) -> list[str]:
+    """Whether the lens found a group, and said sensible things about it."""
+    problems: list[str] = []
+
+    def bad(text: str) -> None:
+        problems.append(f"{ticker} relative: {text}")
+
+    if body.get("code") == "upstream_error":
+        bad(f"upstream error - {str(body.get('message'))[:160]}")
+        return problems
+
+    selection = _relative_selection(body)
+    peers = selection.get("peers") or []
+    if len(peers) < RELATIVE_MIN_PEERS:
+        excluded = selection.get("excluded") or []
+        # The reasons are the whole diagnosis: "another industry" for every
+        # candidate is the bug this check exists for, while "ten times
+        # smaller" or "figures could not be fetched" is the lens working.
+        sample = "; ".join(
+            f"{e.get('ticker')}: {str(e.get('reason'))[:70]}"
+            for e in excluded[:4]) or "nothing was even considered"
+        bad(f"only {len(peers)} peer(s), need {RELATIVE_MIN_PEERS} - "
+            f"excluded: {sample}")
+        return problems
+
+    # A group of peers that produced no comparison at all means the group
+    # was found and then nothing could be computed from it, which is a
+    # different failure and worth separating.
+    rv = body.get("relative_valuation") or {}
+    if body.get("code") != "not_suitable" and not rv:
+        bad(f"{len(peers)} peers but no relative_valuation block")
+
+    return problems
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default=DEFAULT_BASE)
@@ -161,6 +244,21 @@ def main() -> int:
               f"w_eq={wacc.get('weight_equity')} wacc={wacc.get('wacc')} "
               f"equity_source={wacc.get('equity_value_source')!r} "
               f"-> {'ok' if not found else 'FAILED'}")
+        problems.extend(found)
+
+    try:
+        relative = fetch_relative(args.base, RELATIVE_TICKER)
+    except Failure as e:
+        problems.append(str(e))
+    else:
+        found = check_relative(RELATIVE_TICKER, relative)
+        selection = _relative_selection(relative)
+        peers = [p.get("ticker") for p in (selection.get("peers") or [])]
+        note = selection.get("note")
+        print(f"  {RELATIVE_TICKER} relative: peers={len(peers)} "
+              f"{peers} mode={selection.get('mode')!r}"
+              + (f" note={note!r}" if note else "")
+              + f" -> {'ok' if not found else 'FAILED'}")
         problems.extend(found)
 
     if not problems:

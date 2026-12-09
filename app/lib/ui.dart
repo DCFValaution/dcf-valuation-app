@@ -358,9 +358,17 @@ class Pill extends StatelessWidget {
     this.tone = Tone.neutral,
     this.icon,
     this.outlined = false,
+    this.term,
   });
 
   final String label;
+
+  /// The glossary entry this pill names, where it names one.
+  ///
+  /// Given rather than inferred, like [Eyebrow.term]: the method badge
+  /// reads "Valued with a Dividend Discount Model" and the entry is
+  /// titled "Dividend discount model".
+  final String? term;
   final Tone tone;
   final IconData? icon;
 
@@ -393,13 +401,22 @@ class Pill extends StatelessWidget {
           // effect once there is not enough room, which on a compact phone
           // is what the method badge runs into.
           Flexible(
-            child: Text(
-              label,
-              style: context.text.labelSmall?.copyWith(
-                color: fg,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            child: term == null
+                ? Text(
+                    label,
+                    style: context.text.labelSmall?.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : GlossaryLabel(
+                    term: term!,
+                    text: label,
+                    style: context.text.labelSmall?.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
           ),
         ],
       ),
@@ -1109,9 +1126,32 @@ class _LensTransitionState extends State<LensTransition>
 /// takes a market multiple for a second opinion from the model has been
 /// misled by the layout rather than by the numbers.
 ///
-/// Absent is absent. A figure that cannot be computed honestly shows a
-/// dash: a loss-maker has no price/earnings ratio, and a company that pays
-/// no dividend has no yield, which is not the same as a yield of zero.
+/// Absent is absent, and that is still true of a loss-maker's price/earnings
+/// ratio and a non-payer's yield - neither is a gap in the data, and neither
+/// is a zero.
+///
+/// WHAT CHANGED, AND WHY A DASH IS NOT ALWAYS THAT
+/// -----------------------------------------------
+/// On production five of the eight rows showed a dash - market cap, P/E,
+/// P/B, dividend yield, EPS - and every one of them was our plumbing
+/// rather than the company: one unresolved share count, reported five
+/// times. A reader cannot tell those two dashes apart, and the card was
+/// telling them "Microsoft has no market capitalisation".
+///
+/// The backend now computes those figures from the filings it already
+/// values the company on, so most of them come back. What remains is
+/// handled two ways here. A row that still has no figure is LEFT OUT
+/// rather than dashed, because an empty row says nothing a missing row
+/// does not. And when the figures that did arrive were calculated rather
+/// than quoted, the card says so: that is a weaker claim than an exchange
+/// quote and the difference belongs on screen.
+///
+/// The threshold matters. Hiding every dash unconditionally would have
+/// thrown away real information - a loss-maker's missing P/E beside a
+/// negative net margin is the card agreeing with itself - so the "market
+/// data is unavailable" note is reserved for when MOST of the card is
+/// gone, which is the only shape that means an outage rather than a fact
+/// about the company.
 class MarketSnapshotCard extends StatelessWidget {
   const MarketSnapshotCard({super.key, required this.snapshot});
 
@@ -1132,7 +1172,7 @@ class MarketSnapshotCard extends StatelessWidget {
     String perShare(double? v) =>
         v == null ? _dash : '${v < 0 ? '-' : ''}$symbol${fixed(v.abs(), 2)}';
 
-    final fields = <(String, String)>[
+    final all = <(String, String)>[
       ('Market cap', money(s.marketCap)),
       ('P/E', ratio(s.peRatio)),
       ('Revenue (TTM)', money(s.revenueTtm)),
@@ -1140,10 +1180,29 @@ class MarketSnapshotCard extends StatelessWidget {
       ('Net margin', pct(s.netMargin)),
       ('Dividend yield', pct(s.dividendYield)),
       ('EPS', perShare(s.eps)),
-      // No "x" suffix: a current ratio is read as a bare number, and the
-      // dash carries real information here - it marks a balance sheet the
-      // ratio does not describe, not a figure that happened to be missing.
-      ('Current ratio', s.currentRatio == null ? _dash : fixed(s.currentRatio!, 1)),
+      // No "x" suffix: a current ratio is read as a bare number.
+      ('Current ratio',
+          s.currentRatio == null ? _dash : fixed(s.currentRatio!, 1)),
+    ];
+    final fields = [for (final f in all) if (f.$2 != _dash) f];
+
+    // MOST of it gone, not some of it. One dash is a fact about the
+    // company; six is the data source having failed, and only the second
+    // is worth a sentence.
+    final mostlyMissing = fields.length * 2 < all.length;
+
+    // Named rather than counted, because "market cap and P/E" tells a
+    // reader which claims are the weaker ones and "5 figures" does not.
+    const labels = {
+      'market_cap': 'market cap',
+      'eps': 'EPS',
+      'pe_ratio': 'P/E',
+      'pb_ratio': 'P/B',
+      'dividend_yield': 'dividend yield',
+    };
+    final worked = [
+      for (final key in labels.keys)
+        if (s.calculated.contains(key)) labels[key]!,
     ];
 
     return AppCard(
@@ -1170,6 +1229,30 @@ class MarketSnapshotCard extends StatelessWidget {
               color: context.colors.textSecondary,
             ),
           ),
+          // Most of the card gone is an outage, and saying nothing left
+          // the reader to read six missing rows as six facts about the
+          // company.
+          if (mostlyMissing) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.cloud_off_rounded,
+                    size: 14, color: context.colors.textSecondary),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'Some market figures are unavailable just now. What is '
+                    'missing is the data source, not the company.',
+                    key: const Key('snapshot-mostly-missing'),
+                    style: context.text.labelSmall?.copyWith(
+                      color: context.colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: AppSpacing.lg),
           // Two columns where there is room for two, one where there is
           // not: at a large text scale a pair of columns turns every value
@@ -1203,6 +1286,25 @@ class MarketSnapshotCard extends StatelessWidget {
               return Column(children: rows);
             },
           ),
+          // Where the weaker figures came from. A market capitalisation
+          // worked out from a filed share count and the last close is not
+          // the same claim as one an exchange quoted, and on the path
+          // where the quote is missing that is every figure here that
+          // depends on it. Absent entirely when the provider supplied its
+          // own, so this is a statement rather than boilerplate.
+          if (worked.isNotEmpty)
+            Text(
+              worked.length == 1
+                  ? '${worked.single[0].toUpperCase()}${worked.single.substring(1)} '
+                      'is calculated from the filings and today’s price.'
+                  : '${worked.take(worked.length - 1).join(', ')} and '
+                      '${worked.last} are calculated from the filings and '
+                      'today’s price.',
+              key: const Key('snapshot-calculated'),
+              style: context.text.labelSmall?.copyWith(
+                color: context.colors.textSecondary,
+              ),
+            ),
         ],
       ),
     );
@@ -1301,4 +1403,84 @@ class BrandMarkPainter extends CustomPainter {
   @override
   bool shouldRepaint(BrandMarkPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+/// A hairline under a pinned header, drawn only while content is beneath it.
+///
+/// WHY THIS EXISTS RATHER THAN THE APPBAR'S OWN
+/// --------------------------------------------
+/// Material's `scrolledUnderElevation` draws its rule at the bottom of the
+/// AppBar, which is the right place on every screen whose header IS the
+/// AppBar. The Value screen's header is not: the search field sits below
+/// the bar, outside the scroll view, and the content emerges from under
+/// the FIELD. A rule at the bar's bottom edge therefore marks a boundary
+/// nothing crosses, and leaves the one that content does cross unmarked -
+/// which was the half-cut text that started this.
+///
+/// It listens the same way the AppBar does, through the
+/// [ScrollNotificationObserver] the Scaffold already provides, so there is
+/// no second scroll listener and no state threaded down from the screen.
+class ScrolledUnderDivider extends StatefulWidget {
+  const ScrolledUnderDivider({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<ScrolledUnderDivider> createState() => _ScrolledUnderDividerState();
+}
+
+class _ScrolledUnderDividerState extends State<ScrolledUnderDivider> {
+  ScrollNotificationObserverState? _observer;
+  bool _scrolledUnder = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _observer?.removeListener(_handle);
+    _observer = ScrollNotificationObserver.maybeOf(context);
+    _observer?.addListener(_handle);
+  }
+
+  @override
+  void dispose() {
+    _observer?.removeListener(_handle);
+    _observer = null;
+    super.dispose();
+  }
+
+  void _handle(ScrollNotification notification) {
+    // `depth == 0` is the page itself, not a scroll view nested inside a
+    // row of it - which would otherwise light the rule while the page had
+    // not moved at all. It is the same test Flutter's own AppBar makes,
+    // through `defaultScrollNotificationPredicate`.
+    //
+    // There is deliberately no check on the axis here. Nothing in this app
+    // scrolls sideways, so a clause for it would be a guard against a
+    // shape that does not exist - and while it was there it quietly
+    // absorbed the horizontal case this check was being tested with, so
+    // the depth test below passed whether this line was right or not.
+    if (notification is! ScrollUpdateNotification || notification.depth != 0) {
+      return;
+    }
+    final under = notification.metrics.extentBefore > 0;
+    if (under != _scrolledUnder) setState(() => _scrolledUnder = under);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            // Transparent rather than absent, so the header's height does
+            // not change by a pixel the moment the first scroll lands.
+            color: _scrolledUnder
+                ? context.colors.hairline
+                : Colors.transparent,
+          ),
+        ),
+      ),
+      child: widget.child,
+    );
+  }
 }

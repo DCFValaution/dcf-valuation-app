@@ -101,7 +101,11 @@ def test_zero_interest_expense_is_skipped_not_treated_as_zero_rate():
     prov = d.wacc_inputs["cost_of_debt"]
     assert prov.source == "default"
     assert prov.value > 0, "a 0% cost of debt would understate WACC"
-    assert "no year with usable interest expense" in prov.detail
+    assert "no usable interest expense in any year" in prov.detail
+    # And whose gap it is. Salesforce and Nike both land here, and
+    # both report interest expense in their own 10-Ks.
+    assert "our data source" in prov.detail
+    assert "no year with usable" not in prov.detail
 
 
 def test_absurd_cost_of_debt_falls_back_to_spread():

@@ -1103,7 +1103,10 @@ def test_beta_matches_the_textbook_covariance_ratio(monkeypatch):
 
     beta, source = REAL_FETCH_BETA("TWOX")
     assert beta == pytest.approx(2.0, abs=1e-9)
-    assert "monthly returns" in source and M.MARKET_INDEX in source
+    # "the S&P 500", not "^GSPC". The ticker is how the series is
+    # fetched; it is not the index's name to a reader.
+    assert "monthly returns" in source and "S&P 500" in source
+    assert M.MARKET_INDEX not in source
 
 
 def test_beta_is_identical_across_repeated_calls(monkeypatch):

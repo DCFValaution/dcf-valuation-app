@@ -122,7 +122,7 @@ Future<DeliveryOutcome> deliverWorkbook({
   if (_isIos && _isStandalone) {
     return const DeliveryInstruction(
       'This home-screen app can’t save files on your version of iOS. Open the '
-      'same page in Safari and tap Export there - the spreadsheet will save to '
+      'same page in Safari and tap Export there — the spreadsheet will save to '
       'Files.',
     );
   }

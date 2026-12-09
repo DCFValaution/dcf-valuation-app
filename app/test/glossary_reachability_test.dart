@@ -100,6 +100,21 @@ Set<String> openableNow(WidgetTester tester) {
   return out;
 }
 
+/// Unfold the discount rate's build-up, if this screen has one.
+///
+/// Folded shut by default and the only place the risk-free rate, the
+/// equity risk premium, beta and the two costs of capital are named -
+/// all five were in [kReferenceOnly] until it was built, three of them
+/// described as waiting on exactly this panel.
+Future<void> openBuildUp(WidgetTester tester) async {
+  final header = find.byKey(const Key('wacc-build-up'));
+  if (header.evaluate().isEmpty) return;
+  await tester.ensureVisible(header);
+  await tester.pump();
+  await tester.tap(header);
+  await tester.pumpAndSettle();
+}
+
 /// Unfold the Advanced panel, if this screen has one.
 Future<void> openAdvanced(WidgetTester tester) async {
   final header = find.byKey(const Key('advanced-header'));
@@ -117,44 +132,73 @@ void useTallView(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-void main() {
-  testWidgets('EVERY ENTRY IS OPENABLE, OR SAYS WHY NOT', (tester) async {
-    useTallView(tester);
-    final reached = <String>{};
+/// Walk every screen a glossary mark can be on, calling [collect] at each.
+///
+/// SHARED ON PURPOSE. Two tests need this walk - whether every entry can
+/// be opened, and whether each label's words appear in the entry it
+/// opens - and a second copy would drift from the first the next time a
+/// screen is added. What each test does with the labels it finds differs;
+/// where it looks must not.
+Future<void> walkEveryScreen(
+  WidgetTester tester,
+  void Function(WidgetTester) collect,
+) async {
+  useTallView(tester);
 
     // The DCF result: the headline eyebrow, every slider, the sensitivity
     // table and the return on capital.
     await tester.pumpWidget(DcfApp(api: Backend().api(), path: '/'));
     await valueTicker(tester, 'AAPL');
-    reached.addAll(openableNow(tester));
+    collect(tester);
+
+    // The discount rate's build-up, under its slider and folded shut.
+    await openBuildUp(tester);
+    collect(tester);
 
     // And the Advanced panel behind it, which is folded shut: the
     // forecast-horizon slider lives there, and its row is the only thing
     // in the app that opens "Forecast length".
     await openAdvanced(tester);
-    reached.addAll(openableNow(tester));
+    collect(tester);
 
     // A bank, which is valued by the dividend path, and the relative lens
     // behind it.
     await tester.pumpWidget(DcfApp(api: Backend().api(), path: '/'));
     await valueTicker(tester, 'JPM');
-    reached.addAll(openableNow(tester));
+    collect(tester);
     await openRelative(tester);
-    reached.addAll(openableNow(tester));
+    collect(tester);
 
     // A company with no profits, past its opt-in.
     await tester.pumpWidget(DcfApp(api: Backend().api(), path: '/'));
     await valueTicker(tester, 'RIVN');
-    reached.addAll(openableNow(tester));
+    collect(tester);
+    // Asserted, not skipped if absent. A walk that quietly misses a
+    // screen reports every entry on it as an orphan, which reads as a
+    // glossary problem and is a test problem.
     final optIn = find.byKey(const Key('speculative-opt-in'));
-    if (optIn.evaluate().isNotEmpty) {
-      await tester.ensureVisible(optIn);
-      await tester.pump();
-      await tester.tap(optIn);
-      await tester.pump();
-      await tester.pump();
-      reached.addAll(openableNow(tester));
-    }
+    expect(optIn, findsOneWidget,
+        reason: 'the speculative screen is not being reached, so none of '
+            'its labels can be counted');
+    await tester.ensureVisible(optIn);
+    await tester.pump();
+    await tester.tap(optIn);
+    await tester.pump();
+    await tester.pump();
+    collect(tester);
+
+    // Its Advanced panel, folded by default, which is where the horizon
+    // heading and the long-run mark under it live.
+    final specAdvanced =
+        find.byKey(const Key('speculative-advanced-header'));
+    expect(specAdvanced, findsOneWidget,
+        reason: 'the speculative Advanced panel is where the forecast '
+            'heading and the long-run label are');
+    await tester.ensureVisible(specAdvanced);
+    await tester.pump();
+    await tester.tap(specAdvanced);
+    await tester.pumpAndSettle();
+    collect(tester);
 
     // The hypothetical screen, which has sliders of its own.
     final placeholders = (jsonDecode(
@@ -178,12 +222,19 @@ void main() {
     ));
     await tester.pump();
     await tester.pump();
-    reached.addAll(openableNow(tester));
+    collect(tester);
 
     // The split bar, which needs a caveat no recording carries.
     await tester.pumpWidget(DcfApp(api: _terminalValueApi(), path: '/'));
     await valueTicker(tester, 'AAPL');
-    reached.addAll(openableNow(tester));
+    collect(tester);
+
+}
+
+void main() {
+  testWidgets('EVERY ENTRY IS OPENABLE, OR SAYS WHY NOT', (tester) async {
+    final reached = <String>{};
+    await walkEveryScreen(tester, (t) => reached.addAll(openableNow(t)));
 
     // --- the two assertions ------------------------------------------
     final orphans = kGlossary.keys

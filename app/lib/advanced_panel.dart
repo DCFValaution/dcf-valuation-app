@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 // The pattern names come from the engine, so the control and the model
 // cannot drift apart over a spelling.
 import 'dcf_engine.dart' show fadeExponential, fadeLinear;
+import 'glossary_sheet.dart';
 import 'assumption_sliders.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -306,7 +307,13 @@ class _Pattern extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Shape of the glide', style: context.text.bodyMedium),
+        // "Fade" is what the model calls this and what the glossary
+        // files it under; "Shape of the glide" is what the screen says.
+        GlossaryLabel(
+          term: 'Fade',
+          text: 'Shape of the glide',
+          style: context.text.bodyMedium,
+        ),
         const SizedBox(height: AppSpacing.sm),
         SegmentedButton<String>(
           key: const Key('fade-pattern'),
@@ -446,8 +453,17 @@ class _Reinvestment extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'How growth is paid for',
+        // The handle for "Reinvestment", and the only one.
+        //
+        // The ⓘ on "Capital expenditure" and on "Depreciation, final
+        // year" used to open the Reinvestment sheet - an entry that never
+        // uses either word. Those two have their own entries now, which
+        // left Reinvestment with nothing pointing at it. This heading is
+        // where it belongs: the entry's first line is "Growth has to be
+        // paid for", and this control is the choice of HOW.
+        GlossaryLabel(
+          term: 'Reinvestment',
+          text: 'How growth is paid for',
           style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 2),

@@ -28,7 +28,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "raw": 0.481,
+          "limit": 0.25
         },
         {
           "name": "operating_margin",

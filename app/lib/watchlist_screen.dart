@@ -84,14 +84,28 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     // FAILED. With the Firestore rules undeployed every read was denied
     // and this screen span forever with the reason in an error field
     // nobody read.
-    return LoadingStream<List<WatchlistEntry>>(
-      stream: widget.store.watchlist,
-      what: 'your watchlist',
-      builder: (context, rows) {
-        if (rows.isEmpty) return _empty(context);
-        _maybeRefresh(rows);
-        return _list(context, rows);
-      },
+    return Scaffold(
+      // A TITLE AND THE SYSTEM INSET, which on a phone are one problem.
+      //
+      // These two tabs had no Scaffold of their own, so their content
+      // started at y=0: on a real device "Updated 6 Dec" was drawn over
+      // the clock and the first card sat under the status icons, in
+      // portrait and in landscape. Every other screen in the app already
+      // had an AppBar doing this, which is why only these two broke.
+      //
+      // The AppBar is the fix for both halves at once - it reserves the
+      // inset AND it names the tab, which the bottom bar's label alone
+      // did not do once a reader had scrolled.
+      appBar: AppBar(title: const Text('Watchlist')),
+      body: LoadingStream<List<WatchlistEntry>>(
+        stream: widget.store.watchlist,
+        what: 'your watchlist',
+        builder: (context, rows) {
+          if (rows.isEmpty) return _empty(context);
+          _maybeRefresh(rows);
+          return _list(context, rows);
+        },
+      ),
     );
   }
 

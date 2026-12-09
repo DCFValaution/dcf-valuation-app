@@ -165,13 +165,21 @@ void main() {
       expect(find.text('Current ratio'), findsOneWidget);
     });
 
-    testWidgets('a bank gets a dash for the current ratio', (tester) async {
+    testWidgets('a bank is not shown a current ratio at all', (tester) async {
       await tester.pumpWidget(wrap(const MarketSnapshotCard(snapshot: bank)));
 
-      expect(find.text('Current ratio'), findsOneWidget);
-      // Exactly one dash on this card, and it is this field: everything
-      // else about a bank is reportable.
-      expect(find.text('—'), findsOneWidget);
+      // THIS USED TO ASSERT A DASH, and the dash is what changed.
+      //
+      // On production every market figure came back empty and this card
+      // was five dashes in a row - a reader's first impression of a
+      // company being a row of nothing. A withheld figure is still a
+      // figure a reader cannot use, so the row goes rather than printing
+      // a label beside an em dash.
+      expect(find.text('Current ratio'), findsNothing);
+      expect(find.text('—'), findsNothing);
+      // Everything else about a bank is reportable, and still is.
+      expect(find.text('15.2x'), findsOneWidget);
+      expect(find.text('2.6x'), findsOneWidget);
     });
 
     testWidgets('says it is not part of the valuation', (tester) async {
@@ -181,16 +189,19 @@ void main() {
       expect(find.textContaining('not part of the valuation'), findsOneWidget);
     });
 
-    testWidgets('a loss-maker gets dashes, not negative multiples', (
+    testWidgets('a loss-maker is shown no multiple rather than a negative one', (
       tester,
     ) async {
       await tester.pumpWidget(
         wrap(const MarketSnapshotCard(snapshot: lossMaker)),
       );
 
-      // Two dashes, and only two: the price/earnings ratio and the
-      // dividend yield. Both are figures that do not exist.
-      expect(find.text('—'), findsNWidgets(2));
+      // Two rows gone, and only two: the price/earnings ratio and the
+      // dividend yield. Both are figures that do not exist, and a label
+      // beside an em dash was telling a reader nothing twice.
+      expect(find.text('—'), findsNothing);
+      expect(find.text('P/E'), findsNothing);
+      expect(find.text('Dividend yield'), findsNothing);
       expect(
         find.text('0.0%'),
         findsNothing,
@@ -245,4 +256,149 @@ void main() {
       expect(currencySymbol('CHF'), 'CHF ');
     });
   });
+
+  group('the production card', () {
+    testWidgets('a card with nothing on it is a note, not five dashes', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(const MarketSnapshotCard(snapshot: nothingArrived)),
+      );
+
+      // THE SHIPPED BUG, as a test. "Company at a glance" over market cap
+      // —, EPS —, P/E —, P/B —, dividend yield — was a reader's first
+      // sight of the company.
+      expect(find.text('—'), findsNothing);
+      expect(find.byKey(const Key('snapshot-mostly-missing')), findsOneWidget);
+      expect(
+        find.textContaining('the data source, not the company'),
+        findsOneWidget,
+        reason: 'the reader has to be told whose fault the gap is, or they '
+            'read it as the company having no figures',
+      );
+    });
+
+    testWidgets('a full card says nothing about missing data', (tester) async {
+      // The note has to stay rare or it becomes furniture.
+      await tester.pumpWidget(wrap(const MarketSnapshotCard(snapshot: apple)));
+
+      expect(find.byKey(const Key('snapshot-mostly-missing')), findsNothing);
+    });
+
+    testWidgets('a bank keeps its card: one row short is not mostly short', (
+      tester,
+    ) async {
+      await tester.pumpWidget(wrap(const MarketSnapshotCard(snapshot: bank)));
+
+      expect(find.byKey(const Key('snapshot-mostly-missing')), findsNothing,
+          reason: 'one withheld figure out of eight is the card working, '
+              'not the source failing');
+    });
+
+    testWidgets('computed figures are named, not quietly presented', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(const MarketSnapshotCard(snapshot: computed)),
+      );
+
+      final note = find.byKey(const Key('snapshot-calculated'));
+      expect(note, findsOneWidget);
+      final text = tester.widget<Text>(note).data!;
+      // Named, not counted: "market cap and P/E" tells a reader which
+      // claims are the weaker ones; "5 figures" does not.
+      for (final named in ['market cap', 'EPS', 'P/E', 'P/B',
+                           'dividend yield']) {
+        expect(text, contains(named), reason: named);
+      }
+      expect(text, contains('calculated from the filings'));
+      // And the figures themselves are still shown - the point was to
+      // compute them, not to apologise instead.
+      expect(find.text('38.1x'), findsOneWidget);
+    });
+
+    testWidgets('one computed figure reads as one, not as a list', (
+      tester,
+    ) async {
+      // The sentence is built, so the singular has to be built too: "P/E
+      // are calculated from the filings" is the kind of seam that makes a
+      // reader distrust the rest of the card.
+      await tester.pumpWidget(wrap(const MarketSnapshotCard(
+        snapshot: MarketSnapshot(
+          currency: 'USD',
+          marketCap: 3900000000000,
+          peRatio: 38.1,
+          pbRatio: 44.4,
+          dividendYield: 0.0032,
+          revenueTtm: 478834000000,
+          netMargin: 0.276,
+          eps: 8.98,
+          currentRatio: 1.02,
+          calculated: {'eps'},
+        ),
+      )));
+
+      final text = tester
+          .widget<Text>(find.byKey(const Key('snapshot-calculated')))
+          .data!;
+      expect(text, 'EPS is calculated from the filings and today’s '
+          'price.');
+    });
+
+    testWidgets('a provider that supplied its own figures says nothing', (
+      tester,
+    ) async {
+      // `apple` carries no `calculated` set, which is what a working
+      // quote looks like. A line saying where the figures came from would
+      // be boilerplate on every single valuation.
+      await tester.pumpWidget(wrap(const MarketSnapshotCard(snapshot: apple)));
+
+      expect(find.byKey(const Key('snapshot-calculated')), findsNothing);
+      expect(find.textContaining('calculated from the filings'), findsNothing);
+    });
+  });
 }
+// ---------------------------------------------------------------------------
+// The production card: five dashes, and what replaced them
+// ---------------------------------------------------------------------------
+//
+// On production every market figure came back empty, so a reader's first
+// sight of a company was "Company at a glance" over a row of em dashes -
+// market cap, EPS, P/E, P/B and dividend yield, all of them. None of that
+// data was actually missing: the share count the valuation itself divides
+// by was on file, and price times that count is a market capitalisation.
+//
+// So the card now does two things it did not. It computes what it can
+// from the filings and the last close, and it SAYS SO, because a figure
+// worked out here is a weaker claim than one an exchange quoted. What
+// still cannot be computed is hidden rather than dashed, and when most of
+// the card is hidden it says why the gap is the source's fault and not the
+// company's.
+
+/// What production sent before the fix: a card with nothing on it.
+const nothingArrived = MarketSnapshot(
+  currency: 'USD',
+  marketCap: null,
+  peRatio: null,
+  pbRatio: null,
+  dividendYield: null,
+  revenueTtm: null,
+  netMargin: null,
+  eps: null,
+  currentRatio: null,
+);
+
+/// What production sends now: the quote still missing, the figures that
+/// descend from a share count computed, and each one declared.
+const computed = MarketSnapshot(
+  currency: 'USD',
+  marketCap: 3900000000000,
+  peRatio: 38.1,
+  pbRatio: 44.4,
+  dividendYield: 0.0032,
+  revenueTtm: 478834000000,
+  netMargin: 0.276,
+  eps: 8.98,
+  currentRatio: 1.02,
+  calculated: {'market_cap', 'eps', 'pe_ratio', 'pb_ratio', 'dividend_yield'},
+);

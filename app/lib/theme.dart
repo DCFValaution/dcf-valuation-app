@@ -300,7 +300,22 @@ ThemeData _build({
       surfaceTintColor: Colors.transparent,
       foregroundColor: textPrimary,
       elevation: 0,
-      scrolledUnderElevation: 0,
+      // A hairline's worth of separation, and ONLY while something is
+      // scrolled under the header.
+      //
+      // Flat at rest is the right look and stays: the header is part of
+      // the page until the page moves beneath it. What was reported is
+      // the moment it does - a result scrolling up to meet a transparent
+      // header, with "Educational estimate..." sliced in half at the
+      // boundary and nothing marking where the boundary was.
+      //
+      // Material already tracks scrolled-under state and already has a
+      // hook for it, so this is two lines rather than a scroll
+      // listener: the shadow is the app's own hairline colour at the
+      // smallest elevation that renders, which reads as a rule rather
+      // than as a drop shadow. Nothing else in the app gains a shadow.
+      scrolledUnderElevation: 1,
+      shadowColor: colors.hairline,
       centerTitle: false,
       titleTextStyle: text.titleLarge?.copyWith(
         fontSize: 20,

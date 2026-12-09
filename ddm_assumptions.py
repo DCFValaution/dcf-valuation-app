@@ -432,7 +432,7 @@ def derive_ddm_assumptions(fin: CompanyFinancials, dividends: DividendRecord,
             f"{'once' if times == 1 else f'{times} times'} a year ({schedule})")
         if dividends.variable_dividends:
             diagnostics["current_dividend_detail"] += (
-                f" - ${dividends.regular_dividend:,.2f} a year - plus a variable "
+                f" — ${dividends.regular_dividend:,.2f} a year — plus a variable "
                 f"dividend averaging ${dividends.variable_annual_dividend:,.2f} a year "
                 f"over the last {dividends.variable_average_years} years, which it has "
                 "paid every year")
@@ -468,7 +468,7 @@ def derive_ddm_assumptions(fin: CompanyFinancials, dividends: DividendRecord,
             detail = (f"{span}-year dividend-per-share CAGR, {first_year}-{last_year} "
                       f"(${first:,.2f} -> ${last:,.2f})")
             if dividends.variable_dividends:
-                detail += ("; regular dividend only - the recurring variable "
+                detail += ("; regular dividend only — the recurring variable "
                            "dividend is held at its multi-year average")
 
     if raw_growth is None:
