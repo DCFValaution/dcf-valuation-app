@@ -937,3 +937,75 @@ filer's. Two notes were already correct and are the model for it:
 balance sheet not naming a debt line at all. `edgar_data.py`'s "not
 reported in any quarterly filing" is also right, because there EDGAR *is*
 the filings.
+
+## One retired field name took production down for a day
+
+On 8 December 2026 production refused every ticker in the index:
+
+```
+unsupported_listing — The data provider did not say which currency AAPL reports in.
+```
+
+`currency_pair_of` has three sources for the reporting currency. Two of
+them, `info.financialCurrency` and `profile.financialCurrency`, come from
+quoteSummary, which needs a crumb a datacentre IP does not get. So on
+Render the third is not a fallback, it is the only source - which is why
+`fetch_reporting_currency` carried the comment that refusing on a missing
+label "would refuse every company on Render". It then did exactly that.
+
+**The cause.** That lookup asked the fundamentals-timeseries endpoint for
+one field, `annualTotalRevenue`. Yahoo retired it. The endpoint kept
+answering **HTTP 200 with a meta block and no rows**, and the only guard
+was `if response.status_code != 200`, so an empty success read as a
+company that does not state its currency. Measured at the time:
+
+| request | result |
+| --- | --- |
+| `type=annualTotalRevenue` | 200, 99 bytes, no rows |
+| same, with a valid crumb | 200, 99 bytes, no rows |
+| `type=annualNetIncome` | 200, 697 bytes, `currencyCode: USD` |
+| `annualNetIncome,annualTotalRevenue` | NetIncome has rows, TotalRevenue has none |
+
+Not auth, not the period window, not throttling: that one field name.
+
+**Why it was invisible here.** From a residential IP the crumb path
+answers and the lookup is never reached - `get_info` returns 188 keys with
+`financialCurrency: USD`. The fallback had been dead for some time with no
+local symptom, and the suite had no test where the profile lacks the field
+and the timeseries endpoint is the only thing answering. The one path every
+production request depends on was the one path nothing exercised.
+
+**Fixed** by asking for four fields and taking the currency from whichever
+returns rows, by parsing the response rather than pattern-matching it so
+that "no rows at all" is distinguishable from "rows that are untagged",
+and by refusing with the transient market-data message instead of
+`unsupported_listing` when the source is what failed.
+
+**The canary did its job.** It ran at 19:27Z, failed, and opened issue #2
+at 19:29Z, having last passed at 20:42Z the night before - which brackets
+the outage to within a day. Nobody read it, and the issue did not help:
+it said "not suitable, with no reason given" while the body on the wire
+named the cause in a full sentence. `check()` tested for `upstream_error`
+and for `reasons`, and a 422 carrying neither fell through to the generic
+line. A canary that drops the reason it was handed converts a named cause
+into a day of guessing. It now prints the code and the message, and
+asserts that production published a reporting currency at all.
+
+### EDGAR would move this off Yahoo entirely
+
+An XBRL monetary fact names its own unit, so the reporting currency comes
+from the filing rather than from a separate field on a separate endpoint
+that can be retired without notice. `edgar_data.reporting_currency_of()`
+already reads it off the units on the company's own revenue facts, and its
+docstring already makes the argument: "unlike the aggregator, which
+carries a separate currency field that could disagree with the numbers,
+this is read off the figures themselves: an XBRL monetary fact names its
+unit, so a EUR filing cannot be mistaken for a USD one."
+
+That is a third independent reason to move company figures to EDGAR, on
+top of the fifteen dropped-line cases and the missing interest expense
+above. All three are the same failure in different clothes: a field the
+filer tagged, absent from the aggregator, read downstream as an absence in
+the company. Here it did not merely distort a figure - it took the whole
+service down, and the thing that saved us was a field name we had not
+hard-coded.

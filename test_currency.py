@@ -44,9 +44,13 @@ def _no_live_calls(monkeypatch):
     requests, and a test that silently fell through to the real endpoints
     would pass or fail with the weather.
     """
-    monkeypatch.setattr(M, "fetch_reporting_currency",
-                        lambda ticker: (_ for _ in ()).throw(
-                            AssertionError("unexpected live currency lookup")))
+    def no_lookup(ticker):
+        raise AssertionError("unexpected live currency lookup")
+
+    monkeypatch.setattr(M, "fetch_reporting_currency", no_lookup)
+    # Both of them: currency_pair_of calls the richer one, so guarding only
+    # the thin wrapper left the path these tests actually take unguarded.
+    monkeypatch.setattr(M, "_reporting_currency_lookup", no_lookup)
     monkeypatch.setattr(M, "_fx_close",
                         lambda symbol: (_ for _ in ()).throw(
                             AssertionError("unexpected live FX call")))
@@ -251,7 +255,14 @@ def test_the_lookup_actually_issues_a_request(monkeypatch):
     assert len(calls) == 1
     call = calls[0]
     assert call["url"].endswith("/TSM")
-    assert call["params"]["type"] == "annualTotalRevenue"
+    # SEVERAL FIELDS, not one. Asking for annualTotalRevenue alone is
+    # what December 2026 cost us, so the assertion is that more than one
+    # is asked for and that the retired one is still among them - if
+    # Yahoo brings it back we want it again.
+    requested = call["params"]["type"].split(",")
+    assert len(requested) > 1, f"one field is a single point of failure: {requested}"
+    assert "annualTotalRevenue" in requested
+    assert "annualNetIncome" in requested
     assert isinstance(call["timeout"], (int, float)) and call["timeout"] > 0
 
 
@@ -292,7 +303,12 @@ def test_a_transport_failure_is_logged_not_silently_swallowed(monkeypatch, caplo
 @pytest.mark.parametrize("missing", ["currency", "financialCurrency"])
 def test_an_unstated_currency_is_refused(monkeypatch, missing):
     info = {k: v for k, v in AAPL_INFO.items() if k != missing}
-    monkeypatch.setattr(M, "fetch_reporting_currency", lambda ticker: None)
+    # (None, None): the source ANSWERED and its rows do not name one
+    # currency. That is a fact about the listing, so the permanent refusal
+    # is right here. The source failing is a different case and gets a
+    # different answer - see the test below it.
+    monkeypatch.setattr(M, "_reporting_currency_lookup",
+                        lambda ticker: (None, None))
     install(monkeypatch, FakeTicker(
         info=info, income=frame(AAPL_INCOME),
         balance=frame(AAPL_BALANCE), cashflow=frame(AAPL_CASHFLOW)))
@@ -454,3 +470,142 @@ def test_the_api_sends_the_clause_for_a_converted_company(monkeypatch):
     assert body.get("fx_clause"), "fx_clause was null for a converted company"
     assert "reported in TWD" in body["fx_clause"]
     assert body["note"].endswith(body["fx_clause"])
+
+
+# ---------------------------------------------------------------------------
+# The shape production actually serves
+# ---------------------------------------------------------------------------
+# Every test above this section hands the fetch a profile with
+# financialCurrency on it. That is what a residential IP gets: quoteSummary
+# answers, the reporting currency is read straight off it, and the
+# timeseries lookup is never reached.
+#
+# Production is not that. It runs on a datacentre IP, quoteSummary answers
+# 401 without a crumb, and the timeseries endpoint is the ONLY source of a
+# reporting currency there is. So the single path that every real request
+# depends on was the one path nothing here exercised - and when Yahoo
+# retired annualTotalRevenue in December 2026 it went down for a day with
+# the suite green throughout.
+# ---------------------------------------------------------------------------
+
+# A real response, trimmed. annualTotalRevenue is present AND EMPTY, as
+# Yahoo serves it since December 2026, so the currency has to come from one
+# of the others - which is the whole reason several are asked for.
+RETIRED_FIELD_BODY = (
+    '{"timeseries":{"result":['
+    '{"meta":{"symbol":["AAPL"],"type":["annualTotalRevenue"]}},'
+    '{"meta":{"symbol":["AAPL"],"type":["annualNetIncome"]},'
+    '"timestamp":[1767139200],'
+    '"annualNetIncome":[{"dataId":20100,"asOfDate":"2025-09-27",'
+    '"periodType":"12M","currencyCode":"USD",'
+    '"reportedValue":{"raw":112010000000.0,"fmt":"112.01B"}}]}'
+    '],"error":null}}'
+)
+
+# What the endpoint served all through the outage: HTTP 200, a meta block
+# for the field asked for, and nothing else in it.
+EMPTY_200_BODY = (
+    '{"timeseries":{"result":['
+    '{"meta":{"symbol":["AAPL"],"type":["annualTotalRevenue"]}}'
+    '],"error":null}}'
+)
+
+
+def _no_profile_currency():
+    """AAPL's info as a datacentre IP sees it: no quoteSummary fields.
+
+    `currency` survives because it comes from the chart endpoint, which
+    needs no crumb and never broke. `financialCurrency` does not.
+    """
+    info = dict(AAPL_INFO)
+    info.pop("financialCurrency", None)
+    return info
+
+
+def test_the_currency_comes_from_the_timeseries_when_the_profile_has_none(
+        monkeypatch):
+    """The production path, end to end, with a retired field in the way."""
+    monkeypatch.undo()
+    serve(monkeypatch, FakeResponse(RETIRED_FIELD_BODY))
+    install(monkeypatch, FakeTicker(
+        info=_no_profile_currency(), income=frame(AAPL_INCOME),
+        balance=frame(AAPL_BALANCE), cashflow=frame(AAPL_CASHFLOW)))
+
+    fin = M.fetch_financials("AAPL")
+
+    assert fin.reporting_currency == "USD", \
+        "read off annualNetIncome, because annualTotalRevenue came back empty"
+    assert fin.trading_currency == "USD"
+    assert fin.fx is None, "nothing to convert between two USDs"
+
+
+def test_one_retired_field_cannot_take_the_lookup_down(monkeypatch):
+    """The same body, at the level of the lookup itself."""
+    monkeypatch.undo()
+    serve(monkeypatch, FakeResponse(RETIRED_FIELD_BODY))
+    assert M._reporting_currency_lookup("AAPL") == ("USD", None)
+
+
+def test_an_empty_200_is_the_sources_failure_not_the_companys(monkeypatch):
+    """The outage, reproduced.
+
+    HTTP 200 carrying no rows used to be indistinguishable from a company
+    that does not state its currency, because the only guard was on the
+    status code. It is now named as what it is.
+    """
+    monkeypatch.undo()
+    serve(monkeypatch, FakeResponse(EMPTY_200_BODY))
+
+    code, failure = M._reporting_currency_lookup("AAPL")
+    assert code is None
+    assert failure, "an empty 200 is a failure, not an unknown"
+    assert "no data rows" in failure
+    # And the thin wrapper still answers None, for the one caller that
+    # cannot act on the difference.
+    assert M.fetch_reporting_currency("AAPL") is None
+
+
+def test_the_outage_now_refuses_as_a_market_data_problem(monkeypatch):
+    """What a reader is told when the source cannot name the currency.
+
+    `unsupported_listing` reads as though the company were at fault and
+    retrying were pointless, and that is what every ticker in the index
+    got for a day. This is the transient failure it really was.
+    """
+    monkeypatch.undo()
+    serve(monkeypatch, FakeResponse(EMPTY_200_BODY))
+    install(monkeypatch, FakeTicker(
+        info=_no_profile_currency(), income=frame(AAPL_INCOME),
+        balance=frame(AAPL_BALANCE), cashflow=frame(AAPL_CASHFLOW)))
+
+    with pytest.raises(M.DataUnavailableError) as caught:
+        M.fetch_financials("AAPL")
+
+    message = str(caught.value)
+    assert "isn't available right now" in message
+    assert "Try again later" in message
+    assert "does not value this listing" not in message, \
+        "that is the permanent refusal, and this is not permanent"
+
+
+def test_a_dead_source_is_not_reported_as_an_unsupported_listing(monkeypatch):
+    """The two refusals must not be swapped, in either direction."""
+    monkeypatch.setattr(M, "_reporting_currency_lookup",
+                        lambda ticker: (None, "the lookup returned HTTP 503"))
+    install(monkeypatch, FakeTicker(
+        info=_no_profile_currency(), income=frame(AAPL_INCOME),
+        balance=frame(AAPL_BALANCE), cashflow=frame(AAPL_CASHFLOW)))
+
+    with pytest.raises(M.DataUnavailableError):
+        M.fetch_financials("AAPL")
+
+    # UnsupportedListingError is not a DataUnavailableError, so a test that
+    # only caught the base class would pass with the old behaviour.
+    assert not issubclass(M.UnsupportedListingError, M.DataUnavailableError)
+
+
+def test_a_non_usd_filer_still_resolves_through_the_timeseries(monkeypatch):
+    """The fallback has to carry foreign filers too, not just the easy case."""
+    monkeypatch.undo()
+    serve(monkeypatch, FakeResponse(TSM_TIMESERIES))
+    assert M._reporting_currency_lookup("TSM") == ("TWD", None)

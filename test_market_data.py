@@ -966,6 +966,13 @@ def test_an_unstated_currency_is_refused(monkeypatch, missing):
     guessing is how a company gets valued 809% above its market.
     """
     info = {k: v for k, v in AAPL_INFO.items() if k != missing}
+    # (None, None) is "the source answered and its rows name no single
+    # currency", which is a property of the listing. A source that FAILS is
+    # a different thing and refuses differently - test_currency.py covers
+    # that. Without this the denied session in conftest stands in for a
+    # failure, and the permanent refusal asserted below is the wrong one.
+    monkeypatch.setattr(M, "_reporting_currency_lookup",
+                        lambda ticker: (None, None))
     install(monkeypatch, FakeTicker(
         info=info, income=frame(AAPL_INCOME), balance=frame(AAPL_BALANCE),
         cashflow=frame(AAPL_CASHFLOW)))

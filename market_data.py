@@ -58,6 +58,7 @@ Yahoo needs no credentials, so the FMP_API_KEY dependency is gone entirely.
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import re
@@ -112,6 +113,17 @@ class TickerNotFoundError(MarketDataError):
 MARKET_DATA_UNAVAILABLE = (
     "Market data for this company isn't available right now, so the "
     "discount rate can't be worked out. Try again later."
+)
+
+
+# The same situation as MARKET_DATA_UNAVAILABLE and deliberately not the
+# same sentence: that one names the discount rate, which is not what failed
+# when the reporting currency cannot be established. Same voice, same
+# promise that trying later is worth it.
+REPORTING_CURRENCY_UNAVAILABLE = (
+    "Market data for this company isn't available right now, so the "
+    "currency its figures are reported in can't be confirmed. Try again "
+    "later."
 )
 
 
@@ -805,6 +817,114 @@ def _quoted_fx_rate(frm: str, to: str) -> dict | None:
     return out
 
 
+def _timeseries_rows_and_codes(body: str) -> tuple[int, set[str]]:
+    """How many data rows the response carries, and the currencies on them.
+
+    Parsed rather than pattern-matched, because "did anything come back at
+    all" cannot be answered by looking for currencyCode: a response with no
+    rows and a response whose rows are untagged both have none of them, and
+    only the first is a failure on the provider's side.
+
+    `meta` and `timestamp` are not data. A result entry that carries only
+    those is the shape a retired type name produces.
+    """
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return 0, set()
+
+    results = (((payload or {}).get("timeseries") or {}).get("result") or [])
+    rows, codes = 0, set()
+    for entry in results:
+        if not isinstance(entry, dict):
+            continue
+        for key, cells in entry.items():
+            if key in ("meta", "timestamp") or not isinstance(cells, list):
+                continue
+            for cell in cells:
+                if not isinstance(cell, dict):
+                    continue
+                rows += 1
+                code = cell.get("currencyCode")
+                if code:
+                    codes.add(str(code).strip().upper())
+    return rows, codes
+
+
+def _reporting_currency_lookup(ticker: str) -> tuple[str | None, str | None]:
+    """(currency, why the source failed) - at most one of the two is set.
+
+    THE THIRD OUTCOME IS THE WHOLE POINT. "We could not get an answer" and
+    "we got an answer that does not name a currency" are indistinguishable
+    to a caller handed only None, and they are not the same thing: the
+    first is our fault and clears on a retry, the second is a property of
+    the listing and never will. Conflating them is what put "it does not
+    value this listing" in front of readers for every company in the index
+    while the provider was the thing at fault.
+
+    So: ("USD", None) where it is known, (None, "why") where the source
+    did not answer usefully, and (None, None) where it answered and the
+    rows do not agree on one currency - a restated series, where picking
+    one would be a guess.
+    """
+    ticker = yahoo_symbol(ticker)
+    cached = _reporting_currency_cache.get(ticker)
+    if cached is not None:
+        return (cached or None), None
+
+    try:
+        response = _browser_session().get(
+            f"{_TIMESERIES_BASE}/{ticker}",
+            params={
+                "symbol": ticker,
+                "type": ",".join(_CURRENCY_TYPES),
+                # A window wide enough to cover any filing history.
+                "period1": 493590046,
+                "period2": int(time.time()),
+                "merge": "false",
+                "lang": "en-US",
+                "region": "US",
+            },
+            timeout=20,
+        )
+        status, body = response.status_code, response.text
+    except Exception as exc:
+        # Narrow enough to keep a transport failure from failing a valuation,
+        # but logged: a bare swallow here once turned a typo in this function
+        # into "this company has no stated currency", which reads as a fact
+        # about the company rather than a fault in the code. Reading the
+        # status and the body belongs inside this guard for the same reason
+        # the request does - a response object that does not carry them is
+        # the source failing, not a company without a currency.
+        logging.getLogger(__name__).warning(
+            "reporting-currency lookup for %s failed: %s", ticker, exc)
+        return None, f"the lookup could not be completed: {exc}"
+
+    if status != 200:
+        return None, f"the lookup returned HTTP {status}"
+
+    rows, codes = _timeseries_rows_and_codes(body)
+    if rows == 0:
+        # HTTP 200 WITH NOTHING IN IT. December 2026: Yahoo retired
+        # annualTotalRevenue, the only type this asked for, and kept
+        # answering 200 with a meta block and no rows. The old guard
+        # checked the status code alone, so an empty success read as a
+        # company that does not state its currency, and production
+        # refused every ticker for a day before anyone looked.
+        return None, (f"the lookup returned no data rows for any of "
+                      f"{len(_CURRENCY_TYPES)} requested fields")
+
+    # More than one currency across the rows means the series has been
+    # restated at some point, and picking one would be a guess. No currency
+    # at all, on rows that did arrive, is the same kind of unknown.
+    if len(codes) != 1:
+        return None, None
+
+    code = codes.pop().upper()
+    _reporting_currency_cache.put(ticker, code)
+    return code, None
+
+
 def fetch_reporting_currency(ticker: str) -> str | None:
     """
     The currency the statements are reported in, without a crumb.
@@ -822,54 +942,32 @@ def fetch_reporting_currency(ticker: str) -> str | None:
     crumb-free fallback could not name a reporting currency at all - and
     refusing on a missing label would refuse every company on Render.
 
-    Returns None when the endpoint does not answer or the rows disagree about
-    the currency; the caller treats that as "unknown", which is a refusal.
+    None whether the source failed or answered unusably, because the one
+    caller that reads this does not act differently on the two. Anything
+    that needs to tell them apart calls _reporting_currency_lookup.
     """
-    ticker = yahoo_symbol(ticker)
-    cached = _reporting_currency_cache.get(ticker)
-    if cached is not None:
-        return cached or None
-
-    url = (f"{_TIMESERIES_BASE}/{ticker}")
-    try:
-        response = _browser_session().get(
-            url,
-            params={
-                "symbol": ticker,
-                "type": "annualTotalRevenue",
-                # A window wide enough to cover any filing history.
-                "period1": 493590046,
-                "period2": int(time.time()),
-                "merge": "false",
-                "lang": "en-US",
-                "region": "US",
-            },
-            timeout=20,
-        )
-        if response.status_code != 200:
-            return None
-        codes = set(_CURRENCY_CODE_RE.findall(response.text))
-    except Exception as exc:
-        # Narrow enough to keep a transport failure from failing a valuation,
-        # but logged: a bare swallow here once turned a typo in this function
-        # into "this company has no stated currency", which reads as a fact
-        # about the company rather than a fault in the code.
-        logging.getLogger(__name__).warning(
-            "reporting-currency lookup for %s failed: %s", ticker, exc)
-        return None
-
-    # More than one currency across the revenue rows means the series has been
-    # restated at some point, and picking one would be a guess.
-    if len(codes) != 1:
-        return None
-    code = codes.pop().upper()
-    _reporting_currency_cache.put(ticker, code)
+    code, _ = _reporting_currency_lookup(ticker)
     return code
 
 
 _TIMESERIES_BASE = ("https://query2.finance.yahoo.com/ws/fundamentals-timeseries"
                     "/v1/finance/timeseries")
-_CURRENCY_CODE_RE = re.compile(r'"currencyCode":"?([A-Za-z]{3})"?')
+
+# Several fields, and that is the point.
+#
+# This asked for annualTotalRevenue alone until December 2026, when Yahoo
+# retired that one name: the endpoint went on answering HTTP 200 with a
+# meta block and no rows, and every company served from Render was told
+# its reporting currency was unknown. One retired field should not be able
+# to do that again, so four are requested and the currency is taken from
+# whichever came back with rows. annualTotalRevenue stays in the list - if
+# Yahoo restores it, it is used again, and keeping it costs nothing.
+_CURRENCY_TYPES = (
+    "annualNetIncome",
+    "annualTotalRevenue",
+    "annualTotalAssets",
+    "annualStockholdersEquity",
+)
 _reporting_currency_cache = _TTLCache(_FINANCIALS_TTL)
 
 
@@ -974,7 +1072,19 @@ def currency_pair_of(info: dict, profile: dict | None = None,
     reporting = first(info.get("financialCurrency"),
                       profile.get("financialCurrency"))
     if not reporting and ticker:
-        reporting = first(fetch_reporting_currency(ticker))
+        found, failure = _reporting_currency_lookup(ticker)
+        reporting = first(found)
+        if not reporting and failure:
+            # THE SOURCE IS DOWN; THE LISTING IS NOT UNSUPPORTED. Both
+            # fields above come from quoteSummary, which needs a crumb, so
+            # on a datacentre IP this lookup is not a fallback - it is the
+            # only source there is. When it fails nothing is known about
+            # this company either way, and refusing as an unsupported
+            # listing tells the reader the company is at fault for our
+            # outage. This is the transient failure it actually is.
+            logging.getLogger(__name__).warning(
+                "reporting currency unavailable for %s: %s", ticker, failure)
+            raise DataUnavailableError(REPORTING_CURRENCY_UNAVAILABLE)
     return reporting, trading
 
 
@@ -1130,15 +1240,31 @@ def endpoint_report(ticker: str) -> dict:
         except Exception as e:
             out[name] = f"EXC {type(e).__name__}: {e}"
 
+    # The crumb first, because two of the checks below are meaningless
+    # without it. Labelling a call "crumb required" and then making it
+    # with no crumb measures nothing: it reported 401 on quoteSummary and
+    # an empty 200 on the timeseries from a machine where both work,
+    # which is worse than not probing them at all.
+    crumb = ""
+    try:
+        got = session.get("https://query2.finance.yahoo.com/v1/test/getcrumb",
+                          timeout=20)
+        if got.status_code == 200:
+            crumb = (got.text or "").strip()
+    except Exception:
+        crumb = ""
+    crumbed = {"crumb": crumb} if crumb else {}
+    held = "with crumb" if crumb else "NO CRUMB HELD"
+
     check("search (no crumb needed)", _SEARCH_URL,
           params={"q": ticker, "quotesCount": 1, "newsCount": 0})
     check("getcrumb", "https://query2.finance.yahoo.com/v1/test/getcrumb")
     check("chart (no crumb needed)",
           f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}",
           params={"range": "5d", "interval": "1d"})
-    check("quoteSummary (crumb required)",
+    check(f"quoteSummary ({held})",
           f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{ticker}",
-          params={"modules": "price"})
+          params={"modules": "price", **crumbed})
     # Does yfinance's own statement path work when .info does not? This is
     # the difference between "the data source is unusable here" and "only
     # the profile call is blocked".
@@ -1150,11 +1276,29 @@ def endpoint_report(ticker: str) -> dict:
     except Exception as e:
         out["yfinance income_stmt"] = f"EXC {type(e).__name__}: {e}"
 
-    check("fundamentals-timeseries (crumb required)",
-          "https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/"
-          f"finance/timeseries/{ticker}",
-          params={"symbol": ticker, "type": "annualTotalRevenue",
-                  "period1": 0, "period2": 9999999999})
+    # The fields the currency lookup actually asks for, not one hard-coded
+    # name - this probe reported an empty 200 all through December 2026
+    # because it asked for the retired field alone, exactly as the lookup
+    # did, and so agreed with it instead of contradicting it.
+    check(f"fundamentals-timeseries ({held})",
+          f"{_TIMESERIES_BASE}/{ticker}",
+          params={"symbol": ticker, "type": ",".join(_CURRENCY_TYPES),
+                  "period1": 0, "period2": 9999999999, **crumbed})
+    rows, codes = 0, set()
+    try:
+        answer = session.get(
+            f"{_TIMESERIES_BASE}/{ticker}",
+            params={"symbol": ticker, "type": ",".join(_CURRENCY_TYPES),
+                    "period1": 493590046, "period2": int(time.time()),
+                    "merge": "false", "lang": "en-US", "region": "US",
+                    **crumbed},
+            timeout=20)
+        rows, codes = _timeseries_rows_and_codes(answer.text)
+    except Exception as e:
+        out["reporting currency"] = f"EXC {type(e).__name__}: {e}"
+    else:
+        out["reporting currency"] = (
+            f"{rows} data row(s), currencies {sorted(codes) or 'NONE'}")
     return out
 
 

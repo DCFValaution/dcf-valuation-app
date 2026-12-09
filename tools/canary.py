@@ -96,14 +96,20 @@ def check(ticker: str, body: dict) -> list[str]:
     def bad(text: str) -> None:
         problems.append(f"{ticker}: {text}")
 
-    if body.get("code") == "upstream_error":
-        bad(f"upstream error - {str(body.get('message'))[:160]}")
-        return problems
-    if body.get("reasons"):
-        bad(f"refused - {body['reasons'][0][:160]}")
-        return problems
-    if not body.get("suitable"):
-        bad("not suitable, with no reason given")
+    # ANY REFUSAL, WITH WHAT IT SAID. This used to test for
+    # `upstream_error` and for `reasons`, and nothing else, so a 422
+    # carrying neither fell through to "not suitable, with no reason
+    # given" - and that is the whole of what issue #2 reported on 8
+    # December while the body on the wire read "The data provider did not
+    # say which currency AAPL reports in". A canary that drops the reason
+    # it was handed turns a named cause into a day of guessing.
+    code = body.get("code")
+    message = str(body.get("message") or "").strip()
+    reason = (body.get("reasons") or [None])[0]
+    if code or not body.get("suitable"):
+        said = " | ".join(str(p) for p in (code, message, reason) if p)
+        bad(f"refused - {said[:300]}" if said else
+            "not suitable, and the response carried no code, message or reason")
         return problems
 
     wacc = body.get("wacc_build_up") or {}
@@ -224,6 +230,47 @@ def check_relative(ticker: str, body: dict) -> list[str]:
     return problems
 
 
+# --- Did production establish a reporting currency? --------------------
+#
+# The 8 December outage was neither a model failure nor a band breach. The
+# single field the reporting-currency lookup asked for - annualTotalRevenue
+# - was retired by Yahoo, the endpoint went on answering HTTP 200 with a
+# meta block and no rows, and production refused every company in the
+# index. None of the assertions above could see it: they test the figures
+# inside a valuation, and there was no valuation to test.
+#
+# It is invisible locally, too, which is most of why it went unnoticed.
+# From a residential IP the crumb-authenticated profile answers first and
+# this fallback is never reached. On a datacentre IP it is the only source
+# there is - so production is the place where the question has an answer
+# worth having, and /relative already publishes what it worked out.
+#
+# ASKED OF PRODUCTION, NOT OF YAHOO, and that is deliberate. A plain
+# urllib call to the provider cannot tell a retired field from a request
+# Yahoo declines to serve: both come back HTTP 200 with no rows, and this
+# file may not import the Chrome-shaped session the app uses to get served
+# at all. The first draft of this check did call Yahoo, and failed on a
+# machine where the app's own lookup returns USD.
+CURRENCY_EXPECTED = "USD"
+
+
+def check_currency(ticker: str, body: dict) -> list[str]:
+    """Whether production could name the currency the statements are in."""
+    figures = body.get("company_figures") or {}
+    reporting = str(figures.get("reporting_currency") or "").strip().upper()
+    if not reporting:
+        return [f"{ticker}: production published no reporting currency. "
+                f"Every source for it except the fundamentals-timeseries "
+                f"endpoint needs a crumb, which a datacentre IP does not "
+                f"get, so this is that endpoint failing - see the December "
+                f"2026 entry in PARKED.md"]
+    if reporting != CURRENCY_EXPECTED:
+        return [f"{ticker}: reporting currency is {reporting!r}, not "
+                f"{CURRENCY_EXPECTED} - either the company changed how it "
+                f"reports or the wrong registrant was fetched"]
+    return []
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default=DEFAULT_BASE)
@@ -260,6 +307,13 @@ def main() -> int:
               + (f" note={note!r}" if note else "")
               + f" -> {'ok' if not found else 'FAILED'}")
         problems.extend(found)
+
+        currency = check_currency(RELATIVE_TICKER, relative)
+        figures = relative.get("company_figures") or {}
+        print(f"  {RELATIVE_TICKER} reporting currency: "
+              f"{figures.get('reporting_currency')!r} "
+              f"-> {'ok' if not currency else 'FAILED'}")
+        problems.extend(currency)
 
     if not problems:
         print("\nall checks passed")

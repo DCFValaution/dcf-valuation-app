@@ -17,7 +17,9 @@ the shape is what these tests pin.
 
 import pytest
 
-from tools.canary import RELATIVE_MIN_PEERS, RELATIVE_TICKER, check_relative
+from tools.canary import (CURRENCY_EXPECTED, RELATIVE_MIN_PEERS,
+                          RELATIVE_TICKER, check, check_currency,
+                          check_relative)
 
 TICKER = RELATIVE_TICKER
 
@@ -107,3 +109,100 @@ class TestItStillCatchesTheFailureItIsFor:
     def test_the_minimum_is_the_one_the_user_asked_for(self):
         assert RELATIVE_MIN_PEERS == 3
         assert RELATIVE_TICKER == "MSFT"
+
+
+# ---------------------------------------------------------------------------
+# A refusal has to arrive with its reason
+# ---------------------------------------------------------------------------
+# On 8 December 2026 production refused every ticker with a 422 whose body
+# read "The data provider did not say which currency AAPL reports in", and
+# the issue this canary filed said:
+#
+#     AAPL: not suitable, with no reason given
+#
+# `check` tested for `code == "upstream_error"` and for `reasons`, and a
+# 422 carrying neither fell through to that line. The cause was on the
+# wire, in a full sentence, and the alert threw it away - which turned a
+# named fault into a day of guessing. Crying wolf is one way to make a
+# canary useless; this is the other.
+# ---------------------------------------------------------------------------
+
+UNSUPPORTED = {
+    "code": "unsupported_listing",
+    "message": ("The data provider did not say which currency AAPL reports "
+                "in.\n  Without the reporting currency its figures cannot "
+                "be placed on the same footing as its share price."),
+}
+
+
+class TestARefusalKeepsItsReason:
+
+    def test_the_code_and_the_message_both_survive(self):
+        problems = check("AAPL", UNSUPPORTED)
+        assert len(problems) == 1
+        said = problems[0]
+        assert "unsupported_listing" in said, "the code names the branch"
+        assert "did not say which currency" in said, "and the message, the cause"
+        assert "no reason given" not in said
+
+    def test_an_upstream_error_is_still_reported(self):
+        problems = check("AAPL", {"code": "upstream_error",
+                                  "message": "Yahoo returned nothing usable"})
+        assert len(problems) == 1
+        assert "upstream_error" in problems[0]
+        assert "Yahoo returned nothing usable" in problems[0]
+
+    def test_a_refusal_with_reasons_keeps_those_too(self):
+        problems = check("AAPL", {"code": "relative_not_applicable",
+                                  "message": "No.",
+                                  "reasons": ["only 1 peer, need 3"]})
+        assert len(problems) == 1
+        assert "only 1 peer, need 3" in problems[0]
+
+    def test_a_silent_refusal_says_that_it_was_silent(self):
+        """The generic line is correct ONLY when there is nothing to quote."""
+        problems = check("AAPL", {"suitable": False})
+        assert len(problems) == 1
+        assert "no code, message or reason" in problems[0]
+
+    def test_a_healthy_response_is_not_read_as_a_refusal(self):
+        """The guard above must not swallow a valuation that is fine.
+
+        `suitable` true and no code, so none of the refusal branches may
+        fire and the band checks below them have to run.
+        """
+        problems = check("AAPL", {"suitable": True})
+        assert problems, "a body with no figures in it fails the bands"
+        assert not any("refused" in p for p in problems)
+
+
+# ---------------------------------------------------------------------------
+# Did production establish a reporting currency?
+# ---------------------------------------------------------------------------
+
+class TestTheReportingCurrencyIsChecked:
+
+    def test_the_expected_currency_passes(self):
+        assert check_currency(TICKER, {
+            "company_figures": {"reporting_currency": CURRENCY_EXPECTED}}) == []
+
+    def test_a_missing_currency_fails_and_names_the_endpoint(self):
+        problems = check_currency(TICKER, {
+            "company_figures": {"reporting_currency": None}})
+        assert len(problems) == 1
+        assert "no reporting currency" in problems[0]
+        assert "crumb" in problems[0], "which says where to look"
+
+    def test_no_company_figures_at_all_fails(self):
+        assert check_currency(TICKER, {}) != []
+
+    def test_an_unexpected_currency_fails(self):
+        problems = check_currency(TICKER, {
+            "company_figures": {"reporting_currency": "EUR"}})
+        assert len(problems) == 1
+        assert "EUR" in problems[0]
+
+    def test_the_comparison_ignores_case_and_padding(self):
+        """A provider that answers " usd " has still answered."""
+        assert check_currency(TICKER, {
+            "company_figures": {"reporting_currency": " usd "}}) == []
