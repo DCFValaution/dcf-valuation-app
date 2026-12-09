@@ -1130,3 +1130,81 @@ published US GAAP rather than a vendor's internal naming. The share count
 in particular has a real tag,
 `WeightedAverageNumberOfDilutedSharesOutstanding` - which is the figure
 this fix had to settle for approximating.
+
+## The fourth one did not fail, it just changed every answer
+
+Three retired field names in two days each announced themselves: a
+refusal, a 502, an inapplicable multiple. The fourth did not.
+
+`_TTM_SERIES["revenue"]` read `trailingTotalRevenue`, the same name whose
+retirement took the reporting currency down. Revenue is the one figure
+`fetch_ttm_base` cannot build a base without, so it returned None - for
+every company on earth. Nothing raised, nothing was refused, and every
+valuation quietly moved from a trailing-twelve-month base to the last
+full financial year.
+
+It was found while answering a question about one ticker. Tesla had been
+refused for terminal-value dominance and was being valued at $14.24
+against a $364.70 price, and the question was whether that was new data
+or our own code.
+
+Neither, as it turned out. Measured 9 December 2026:
+
+| | annual FY2025 base | trailing base |
+| --- | --- | --- |
+| revenue | 94,827 | 103,570 |
+| capex | 8,527 | 15,414 |
+| operating margin | 5.11% | 5.11% |
+| revenue growth | 5.19% | 5.19% |
+| terminal growth | 4.00% | 4.00% |
+| WACC | 11.63% | 11.63% |
+| forecast PV | +$4.64bn | **-$17.6bn** |
+| terminal share of EV | 78% | **45x** |
+| verdict | $14.24 | **refused** |
+
+Margin, growth, terminal growth and the discount rate are identical. Only
+the base moved, and with it capital spending - $15.4bn trailing against
+$8.5bn for the financial year, nearly double. That is what made every
+forecast year negative, the terminal value 45 times the business, and the
+refusal fire. A company the model is built to decline was being given a
+price, because one field name had been retired somewhere else entirely.
+
+### How the two wrong answers were ruled out
+
+The margin had collapsed from 17.0% to 5.1% over four years, which is a
+real change and the obvious suspect. It is not the cause: overriding the
+margin back to 17% still values Tesla, at $39.23, with a terminal share
+of 45.7%. Higher margins raise the figure. So does growth - 30% gives
+$29.47. Neither reproduces a refusal at any value tried.
+
+The code had changed too, in the same week: an adjustable forecast
+horizon, and a fix holding the perpetuity below the discount rate where
+it divides. Also not the cause. The 1 December code, in a throwaway
+worktree against today's data, returns the same figures to four
+significant digits: terminal share 0.7803, forecast PV 4,640, equity
+56,301. `TV_REFUSAL_SHARE` has been 1.50 since it was introduced, and the
+horizon default is still ten years.
+
+The decisive test was restoring the trailing base in memory and leaving
+everything else alone. Tesla was refused again, at 45x, with the forecast
+summing to -$17.6bn.
+
+### What it says about silent degradation
+
+The app disclosed the fallback, per company, in the sentence it is
+supposed to:
+
+> This valuation uses the last full financial year rather than the latest
+> twelve months, because the data source reported no trailing revenue
+> figure. For a company that has grown or shrunk since, the starting
+> point is out of date and every figure built on it with it.
+
+That is honest, and it was not enough. Nothing aggregated it, so nobody
+could see that it was true of every company at once rather than of the
+odd awkward filer. The canary passed throughout, because the figures
+stayed inside its value-against-price band - the band was never the
+question.
+
+A check that every company has lost the same optional input would have
+caught this on 8 December. A per-company disclosure cannot, because the
+reader of one valuation has no way to know it is universal.

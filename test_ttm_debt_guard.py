@@ -201,13 +201,13 @@ class TestTheRefusalReasons:
 
     def _rows(self, **overrides):
         rows = {
-            M._TTM_SERIES["revenue"]: {
+            M._TTM_SERIES["revenue"][0]: {
                 "reportedValue": {"raw": 10_000e6}, "asOfDate": "2026-09-30",
                 "currencyCode": "USD"},
-            M._TTM_SERIES["cash_and_short_term"]: {
+            M._TTM_SERIES["cash_and_short_term"][0]: {
                 "reportedValue": {"raw": 2_000e6}, "asOfDate": "2026-09-30",
                 "currencyCode": "USD"},
-            M._TTM_SERIES["current_debt"]: {
+            M._TTM_SERIES["current_debt"][0]: {
                 "reportedValue": {"raw": 500e6}, "asOfDate": "2026-09-30",
                 "currencyCode": "USD"},
         }
@@ -228,7 +228,7 @@ class TestTheRefusalReasons:
 
     def test_no_revenue_is_recorded(self, monkeypatch):
         rows = self._rows()
-        del rows[M._TTM_SERIES["revenue"]]
+        del rows[M._TTM_SERIES["revenue"][0]]
         assert self._fetch(monkeypatch, rows) is None
         reason = M.ttm_declined_reason("TEST")
         assert "revenue" in reason
@@ -241,7 +241,7 @@ class TestTheRefusalReasons:
 
     def test_no_cash_is_recorded(self, monkeypatch):
         rows = self._rows()
-        del rows[M._TTM_SERIES["cash_and_short_term"]]
+        del rows[M._TTM_SERIES["cash_and_short_term"][0]]
         assert self._fetch(monkeypatch, rows) is None
         assert "cash" in M.ttm_declined_reason("TEST")
 

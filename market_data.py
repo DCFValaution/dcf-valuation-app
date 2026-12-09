@@ -2676,16 +2676,44 @@ def fetch_financials(ticker: str,
 # trailing capital expenditure at all, and losing its entire trailing base
 # over one display figure would be the wrong trade.
 
+# Candidate series per figure, tried in order, first one with a value wins.
+#
+# THE QUIETEST OF THE FOUR. December 2026's retirement of
+# trailingTotalRevenue did not only cost us the reporting currency: this
+# map read the same name, `revenue` is the one figure the trailing base
+# cannot be built without, and so fetch_ttm_base returned None for every
+# company on earth. Nothing raised. Every valuation silently moved to the
+# last full financial year, which the app discloses per company and which
+# is not the base it is supposed to use.
+#
+# Measured for TSLA on 9 December 2026, and the reason this mattered:
+#
+#                      annual FY2025     trailing
+#     revenue             94,827          103,570
+#     capex                8,527           15,414
+#     forecast PV         +$4.64bn        -$17.6bn
+#     terminal share       78% of EV       45x EV
+#     verdict             $14.24          refused
+#
+# Same margin, same growth, same WACC, same discount rate. Only the base
+# moved, and with it capex, and a company the model is supposed to refuse
+# was being given a price.
+#
+# trailingDilutedAverageShares went with the annual average share counts
+# and has no trailing replacement: a point-in-time count is not an
+# average, so rather than quietly substitute one, that figure is left
+# absent and `shares_ordinary` below is what the base falls back on - the
+# same substitution _resolve_shares makes, labelled the same way.
 _TTM_SERIES = {
-    "revenue": "trailingTotalRevenue",
-    "capex": "trailingCapitalExpenditure",
-    "shares_diluted": "trailingDilutedAverageShares",
-    "shares_ordinary": "quarterlyOrdinarySharesNumber",
-    "current_debt": "quarterlyCurrentDebt",
-    "long_term_debt": "quarterlyLongTermDebt",
-    "cash_and_short_term": "quarterlyCashCashEquivalentsAndShortTermInvestments",
-    "investments": "quarterlyInvestmentsAndAdvances",
-    "minority_interest": "quarterlyMinorityInterest",
+    "revenue": ("trailingTotalRevenue", "trailingOperatingRevenue"),
+    "capex": ("trailingCapitalExpenditure",),
+    "shares_diluted": ("trailingDilutedAverageShares",),
+    "shares_ordinary": ("quarterlyOrdinarySharesNumber",),
+    "current_debt": ("quarterlyCurrentDebt",),
+    "long_term_debt": ("quarterlyLongTermDebt",),
+    "cash_and_short_term": ("quarterlyCashCashEquivalentsAndShortTermInvestments",),
+    "investments": ("quarterlyInvestmentsAndAdvances",),
+    "minority_interest": ("quarterlyMinorityInterest",),
 }
 
 # The balance sheet must be one snapshot. These three decide its date, and
@@ -2756,7 +2784,9 @@ def _ttm_rows(ticker: str) -> dict[str, dict]:
     """Newest reported row of each trailing/quarterly series, by series name."""
     now = int(time.time())
     data = _get_json(_TIMESERIES_URL.format(ticker),
-                     {"symbol": ticker, "type": ",".join(_TTM_SERIES.values()),
+                     {"symbol": ticker, "type": ",".join(
+                          name for names in _TTM_SERIES.values()
+                          for name in names),
                       "period1": now - _TTM_LOOKBACK_SECONDS, "period2": now},
                      "trailing financial figures", ticker)
     latest: dict[str, dict] = {}
@@ -2817,8 +2847,13 @@ def fetch_ttm_base(ticker: str) -> TTMBase | None:
     values: dict[str, float] = {}
     as_of: dict[str, str] = {}
     currencies: set[str] = set()
-    for name, series in _TTM_SERIES.items():
-        row = latest.get(series)
+    for name, candidates in _TTM_SERIES.items():
+        # The first candidate that answered. The retired name stays at the
+        # front of each tuple, so a restored series is used again.
+        row = next((latest[s] for s in candidates
+                    if latest.get(s)
+                    and (latest[s].get("reportedValue") or {}).get("raw")
+                    is not None), None)
         if not row:
             continue
         raw = (row.get("reportedValue") or {}).get("raw")

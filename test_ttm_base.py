@@ -193,9 +193,10 @@ class TestDebtIsLeaseFree:
         """quarterlyTotalDebt includes capital leases; the annual convention
         excludes them. $98.8bn of difference on AMZN, 12.8 points of its
         per-share value."""
-        assert "quarterlyTotalDebt" not in M._TTM_SERIES.values()
-        assert M._TTM_SERIES["current_debt"] == "quarterlyCurrentDebt"
-        assert M._TTM_SERIES["long_term_debt"] == "quarterlyLongTermDebt"
+        every_series = [s for names in M._TTM_SERIES.values() for s in names]
+        assert "quarterlyTotalDebt" not in every_series
+        assert M._TTM_SERIES["current_debt"] == ("quarterlyCurrentDebt",)
+        assert M._TTM_SERIES["long_term_debt"] == ("quarterlyLongTermDebt",)
 
     def test_a_missing_half_is_nil_and_is_said_so(self):
         values = {k: v for k, v in FULL.items() if k != "current_debt"}
@@ -255,7 +256,7 @@ class TestVintage:
 
     def _rows(self, **dates):
         out = {}
-        for name, series in M._TTM_SERIES.items():
+        for name, series in ((n, c[0]) for n, c in M._TTM_SERIES.items()):
             if name not in FULL:
                 continue
             out[series] = {
@@ -312,7 +313,7 @@ class TestVintage:
 
     def test_without_cash_there_is_no_trailing_base(self, monkeypatch):
         rows = self._rows()
-        del rows[M._TTM_SERIES["cash_and_short_term"]]
+        del rows[M._TTM_SERIES["cash_and_short_term"][0]]
         assert self._fetch(monkeypatch, rows) is None
 
     def test_without_any_debt_the_trailing_base_still_stands(self,
@@ -330,8 +331,8 @@ class TestVintage:
         base notes say which.
         """
         rows = self._rows()
-        del rows[M._TTM_SERIES["current_debt"]]
-        del rows[M._TTM_SERIES["long_term_debt"]]
+        del rows[M._TTM_SERIES["current_debt"][0]]
+        del rows[M._TTM_SERIES["long_term_debt"][0]]
         result = self._fetch(monkeypatch, rows)
         assert result is not None
         assert "current_debt" not in result.values
@@ -340,7 +341,7 @@ class TestVintage:
 
     def test_without_revenue_there_is_no_trailing_base(self, monkeypatch):
         rows = self._rows()
-        del rows[M._TTM_SERIES["revenue"]]
+        del rows[M._TTM_SERIES["revenue"][0]]
         assert self._fetch(monkeypatch, rows) is None
 
     def test_a_share_count_does_not_vote_on_the_currency(self, monkeypatch):
@@ -348,6 +349,114 @@ class TestVintage:
         count. Letting it vote would make a single-currency company look
         mixed and refuse a perfectly good base."""
         rows = self._rows()
-        rows[M._TTM_SERIES["shares_diluted"]]["currencyCode"] = "EUR"
+        rows[M._TTM_SERIES["shares_diluted"][0]]["currencyCode"] = "EUR"
         result = self._fetch(monkeypatch, rows)
         assert result.currency == "USD"
+
+
+class TestTheTrailingBaseSurvivesARetiredSeries:
+    """The quietest of December 2026's four retirements.
+
+    `_TTM_SERIES["revenue"]` read `trailingTotalRevenue`. Revenue is the one
+    figure the trailing base cannot be built without, so when Yahoo retired
+    that name `fetch_ttm_base` returned None for every company on earth and
+    nothing raised. Every valuation moved to the last full financial year -
+    disclosed per company, and not the base the model is supposed to use.
+
+    Measured for TSLA on 9 December 2026, which is why it mattered:
+
+                          annual FY2025     trailing
+        revenue              94,827          103,570
+        capex                 8,527           15,414
+        forecast PV          +$4.64bn        -$17.6bn
+        terminal share        78% of EV       45x EV
+        verdict              $14.24          refused
+
+    Same margin, same growth, same WACC. Only the base moved, and a company
+    the model is supposed to refuse was being given a price.
+    """
+
+    def _rows(self, series_values):
+        """Rows keyed by series name, the way _ttm_rows returns them."""
+        return {series: {"reportedValue": {"raw": raw},
+                         "asOfDate": "2026-09-30",
+                         "currencyCode": "USD"}
+                for series, raw in series_values.items()}
+
+    def _balance(self):
+        return {
+            "quarterlyCurrentDebt": 10_000.0,
+            "quarterlyLongTermDebt": 40_000.0,
+            "quarterlyCashCashEquivalentsAndShortTermInvestments": 30_000.0,
+            "quarterlyOrdinarySharesNumber": 1_000.0,
+        }
+
+    def test_the_base_survives_when_the_retired_name_is_empty(self, monkeypatch):
+        rows = self._rows({**self._balance(),
+                           "trailingOperatingRevenue": 103_570.0,
+                           "trailingCapitalExpenditure": -15_414.0})
+        monkeypatch.setattr(M, "_ttm_rows", lambda ticker: rows)
+
+        base = M.fetch_ttm_base("TEST")
+
+        assert base is not None, \
+            "a retired revenue series must not cost every company its base"
+        assert base.values["revenue"] == 103_570.0
+        assert base.values["capex"] == -15_414.0
+
+    def test_the_retired_name_is_still_preferred_when_it_answers(self, monkeypatch):
+        """Kept at the front, so a restored series is used again."""
+        rows = self._rows({**self._balance(),
+                           "trailingTotalRevenue": 999.0,
+                           "trailingOperatingRevenue": 103_570.0})
+        monkeypatch.setattr(M, "_ttm_rows", lambda ticker: rows)
+
+        base = M.fetch_ttm_base("TEST")
+
+        assert base.values["revenue"] == 999.0
+
+    def test_no_revenue_series_at_all_still_declines(self, monkeypatch):
+        """The guard must not be defanged by giving revenue two names."""
+        rows = self._rows(self._balance())
+        monkeypatch.setattr(M, "_ttm_rows", lambda ticker: rows)
+
+        base = M.fetch_ttm_base("TEST")
+
+        assert base is None
+        assert "no trailing revenue" in (M.ttm_declined_reason("TEST") or "")
+
+    def test_every_candidate_is_requested(self, monkeypatch):
+        """The fallback is worthless if the series is never asked for."""
+        record = {}
+
+        class Session:
+            def get(self, url, params=None, timeout=None):
+                record.update(params or {})
+
+                class R:
+                    status_code = 200
+
+                    @staticmethod
+                    def json():
+                        return {"timeseries": {"result": []}}
+                return R()
+
+        monkeypatch.setattr(M, "_browser_session", lambda: Session())
+        M.fetch_ttm_base("TEST")
+
+        asked = record["type"].split(",")
+        assert "trailingTotalRevenue" in asked
+        assert "trailingOperatingRevenue" in asked
+        assert "trailingCapitalExpenditure" in asked
+
+    def test_a_retired_share_average_is_not_replaced_by_a_snapshot(self):
+        """DELIBERATELY NOT GIVEN A FALLBACK.
+
+        trailingDilutedAverageShares went with the annual averages, and a
+        point-in-time count is a different measurement, not a substitute
+        for one. `shares_ordinary` is carried separately and the resolver
+        falls back to it with its own label, so nothing here needs to
+        quietly pretend a snapshot is an average.
+        """
+        assert M._TTM_SERIES["shares_diluted"] == ("trailingDilutedAverageShares",)
+        assert "OrdinarySharesNumber" not in str(M._TTM_SERIES["shares_diluted"])
