@@ -15,6 +15,8 @@ reads it. The response shape is the only thing this check depends on, so
 the shape is what these tests pin.
 """
 
+import sys
+
 import pytest
 
 from tools.canary import (CURRENCY_EXPECTED, RELATIVE_MIN_PEERS,
@@ -206,3 +208,98 @@ class TestTheReportingCurrencyIsChecked:
         """A provider that answers " usd " has still answered."""
         assert check_currency(TICKER, {
             "company_figures": {"reporting_currency": " usd "}}) == []
+
+
+class TestEveryCheckIsActuallyWiredIn:
+    """THE CHECKS ABOVE PROVE NOTHING IF MAIN DOES NOT CALL THEM.
+
+    Every other test in this file hands a body straight to a check
+    function. That leaves the one thing the canary is for untested: that
+    running it reports what the checks find. Mutation testing made the
+    gap concrete - deleting `problems.extend(currency)` from main() left
+    the entire suite green, so the currency check could have shipped as
+    dead code and the next outage of that kind would again have arrived
+    as silence.
+
+    It is the same mistake as the one issue #2 was filed on: a check that
+    runs, notices, and drops what it noticed on the floor.
+    """
+
+    def _run(self, monkeypatch, capsys, *, value_body, relative_body):
+        import tools.canary as C
+
+        monkeypatch.setattr(C, "fetch", lambda base, ticker: value_body)
+        monkeypatch.setattr(C, "fetch_relative",
+                            lambda base, ticker: relative_body)
+        monkeypatch.setattr(sys, "argv", ["canary", "--base", "http://x"])
+        code = C.main()
+        return code, capsys.readouterr().out
+
+    def _healthy_value(self):
+        """A response with nothing wrong with it, by check()'s own standards."""
+        return {
+            "suitable": True,
+            "intrinsic_value_per_share": 190.0,
+            "current_price": 200.0,
+            "wacc_build_up": {"weight_equity": 0.9, "wacc": 0.085,
+                              "equity_value_source": "market cap"},
+            "global_levers": [{"name": "terminal_growth", "value": 0.025}],
+            "wacc_inputs": [{"name": "risk_free_rate",
+                             "detail": "US Treasury 10-year par yield curve"}],
+        }
+
+    def _healthy_relative(self):
+        out = body(["A", "B", "C"])
+        out["company_figures"] = {"reporting_currency": CURRENCY_EXPECTED}
+        return out
+
+    def test_a_clean_run_passes(self, monkeypatch, capsys):
+        code, out = self._run(
+            monkeypatch, capsys,
+            value_body=self._healthy_value(),
+            relative_body=self._healthy_relative())
+
+        assert code == 0, out
+        assert "all checks passed" in out
+
+    def test_a_wrong_currency_reaches_the_exit_code(self, monkeypatch, capsys):
+        """The wiring the mutant deleted."""
+        broken = self._healthy_relative()
+        broken["company_figures"] = {"reporting_currency": "EUR"}
+
+        code, out = self._run(
+            monkeypatch, capsys,
+            value_body=self._healthy_value(), relative_body=broken)
+
+        assert code == 1, \
+            "a currency check that does not change the outcome is decoration"
+        assert "EUR" in out, "and it has to say what it saw"
+
+    def test_a_missing_currency_reaches_the_exit_code(self, monkeypatch,
+                                                     capsys):
+        broken = self._healthy_relative()
+        broken["company_figures"] = {}
+
+        code, out = self._run(
+            monkeypatch, capsys,
+            value_body=self._healthy_value(), relative_body=broken)
+
+        assert code == 1
+
+    def test_a_refusal_reaches_the_exit_code_with_its_reason(self, monkeypatch,
+                                                             capsys):
+        """The other half of what issue #2 reported."""
+        refused = {"code": "unsupported_listing",
+                   "message": "The data provider did not say which currency "
+                              "AAPL reports in.",
+                   "suitable": False}
+
+        code, out = self._run(
+            monkeypatch, capsys, value_body=refused,
+            relative_body=self._healthy_relative())
+
+        assert code == 1
+        assert "unsupported_listing" in out
+        assert "did not say which currency" in out
+        assert "no reason given" not in out, \
+            "that sentence is what made issue #2 useless"

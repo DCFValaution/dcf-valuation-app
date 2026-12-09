@@ -827,6 +827,14 @@ def _timeseries_rows_and_codes(body: str) -> tuple[int, set[str]]:
 
     `meta` and `timestamp` are not data. A result entry that carries only
     those is the shape a retired type name produces.
+
+    That exclusion is belt-and-braces today and kept deliberately: as Yahoo
+    currently serves it, `meta` is an object rather than a list and
+    `timestamp` holds bare integers, so both are already skipped by the two
+    isinstance guards below. Naming them costs nothing and means a `meta`
+    that one day arrives as a list of objects cannot be counted as data -
+    which would make an empty response look full and put us straight back
+    into the December 2026 outage. test_a_meta_block_is_never_data pins it.
     """
     try:
         payload = json.loads(body)
@@ -923,6 +931,94 @@ def _reporting_currency_lookup(ticker: str) -> tuple[str | None, str | None]:
     code = codes.pop().upper()
     _reporting_currency_cache.put(ticker, code)
     return code, None
+
+
+# The second field name Yahoo retired inside a week.
+#
+# annualDilutedAverageShares and annualBasicAverageShares both answer with
+# no rows as of 9 December 2026, which is why every income statement row
+# now arrives with weightedAverageShsOutDil set to None. Measured that day
+# for AAPL: those two returned 0 rows each, annualOrdinarySharesNumber
+# returned 4 and quarterlyOrdinarySharesNumber 5.
+#
+# Both names here mean shares OUTSTANDING. annualShareIssued is served
+# too and is deliberately not used: issued counts stock a company
+# repurchased and holds in treasury rather than retired, and only the
+# outstanding count belongs under a per-share figure.
+#
+# Measured for AAPL the two are identical to the share in all four years,
+# because Apple retires its buybacks - which is the argument for care
+# here rather than against it. AAPL is what the canary checks, so a
+# company that does hold treasury stock would be divided by a count that
+# is too high, report a per-share value that is too low, and trip
+# nothing.
+_SHARE_COUNT_TYPES = (
+    "annualOrdinarySharesNumber",
+    "quarterlyOrdinarySharesNumber",
+)
+
+
+def fetch_ordinary_share_count(ticker: str) -> tuple[float | None, str | None]:
+    """The newest point-in-time share count, and the date it is as of.
+
+    A POINT-IN-TIME COUNT, AND SAID SO. This is not the weighted diluted
+    average the statements used to carry and that `_resolve_shares` prefers
+    for good reason: it does not account for shares issued partway through
+    the year, and it excludes the convertibles dilution covers. It is a
+    worse denominator than the statements' own figure and a far better one
+    than refusing to value the company, which is what the alternative was.
+
+    Rows are picked by their asOfDate rather than by their position. Yahoo
+    serves them oldest-first on this endpoint, the opposite of the
+    statements, and an off-by-one at the wrong end of that is a share count
+    three years stale with nothing to show it.
+    """
+    ticker = yahoo_symbol(ticker)
+    try:
+        response = _browser_session().get(
+            f"{_TIMESERIES_BASE}/{ticker}",
+            params={
+                "symbol": ticker,
+                "type": ",".join(_SHARE_COUNT_TYPES),
+                "period1": 493590046,
+                "period2": int(time.time()),
+                "merge": "false",
+                "lang": "en-US",
+                "region": "US",
+            },
+            timeout=20,
+        )
+        status, body = response.status_code, response.text
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "share-count lookup for %s failed: %s", ticker, exc)
+        return None, None
+
+    if status != 200:
+        return None, None
+
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return None, None
+
+    best_date, best_count = "", None
+    results = (((payload or {}).get("timeseries") or {}).get("result") or [])
+    for entry in results:
+        if not isinstance(entry, dict):
+            continue
+        for key, cells in entry.items():
+            if key in ("meta", "timestamp") or not isinstance(cells, list):
+                continue
+            for cell in cells:
+                if not isinstance(cell, dict):
+                    continue
+                raw = (cell.get("reportedValue") or {}).get("raw")
+                as_of = str(cell.get("asOfDate") or "")
+                if raw and float(raw) > 0 and as_of >= best_date:
+                    best_date, best_count = as_of, float(raw)
+
+    return best_count, (best_date or None)
 
 
 def fetch_reporting_currency(ticker: str) -> str | None:
@@ -1619,15 +1715,22 @@ def crumb_free_profile(ticker: str) -> dict | None:
     and a working valuation, so it is rebuilt from what is actually served.
 
     What is recoverable: price, currency, exchange, company name, quote type,
-    and - from search - sector and industry. What is not: marketCap,
-    sharesOutstanding, and a quoted beta (beta is computed instead).
+    and - from search - sector and industry. What is not: marketCap and a
+    quoted beta (beta is computed instead). `sharesOutstanding` is filled in
+    by the caller from the fundamentals endpoint, which needs no crumb
+    either.
 
     Beta's absence is the one with teeth - it drives the CAPM cost of equity,
     and its loss makes WACC fall back to the documented global default. That
     is reported in the valuation's assumption sourcing rather than hidden,
-    and it is a far better outcome than refusing to value the company. The
-    share count is unaffected: it comes from the income statement's diluted
-    average, which the statements carry.
+    and it is a far better outcome than refusing to value the company.
+
+    The share count used to be unaffected, because it came from the income
+    statement's diluted average. That is no longer true: Yahoo retired
+    annualDilutedAverageShares and annualBasicAverageShares in December
+    2026, every statement row now carries None, and the count comes from
+    OrdinarySharesNumber instead - point-in-time rather than a weighted
+    average, and labelled as such wherever it is used.
     """
     ticker = yahoo_symbol(ticker)
     session = _browser_session()
@@ -2327,6 +2430,32 @@ def fetch_financials(ticker: str,
                 ticker)
 
         _with_computed_beta(profile, ticker)
+
+        # A DENOMINATOR, FROM AN ENDPOINT THAT NEEDS NO CRUMB.
+        #
+        # Fetched here and carried on the profile for the same reason `ttm`
+        # is: base_year_from() is a pure function of CompanyFinancials and
+        # has to stay one. _resolve_shares() sits inside its call tree, and
+        # a network call down there would walk straight past every test
+        # that fakes a company by faking fetch_financials - which is how
+        # the placeholder ticker "GOOD" once got valued with Gladstone
+        # Commercial's real revenue.
+        #
+        # Only where the quote endpoint gave us nothing, so a working
+        # sharesOutstanding is never overwritten by a coarser figure. On
+        # Render the quote endpoint is the one that cannot be reached, and
+        # on 9 December 2026 that left _resolve_shares with no denominator
+        # at all for any company: the statements' own share counts had been
+        # retired the same week.
+        if not profile.get("sharesOutstanding"):
+            count, as_of = fetch_ordinary_share_count(ticker)
+            if count:
+                profile["sharesOutstanding"] = count
+                profile["sharesOutstandingSource"] = (
+                    "statements: OrdinarySharesNumber (point-in-time, no "
+                    f"weighted average, as of {as_of})" if as_of else
+                    "statements: OrdinarySharesNumber (point-in-time, no "
+                    "weighted average)")
 
         # Throttled statement requests do not raise - yfinance hands back an
         # empty DataFrame. The exception retry above therefore never fires
@@ -3108,8 +3237,15 @@ def _resolve_shares(fin: CompanyFinancials,
 
     outstanding = fin.profile.get("sharesOutstanding")
     if outstanding:
+        # The source is carried rather than assumed. This said "quote:
+        # sharesOutstanding" unconditionally, and since December 2026 the
+        # figure can just as well have come from the fundamentals endpoint
+        # because the quote endpoint served this server nothing - a
+        # different measurement date, named as one.
         return (float(outstanding) / 1e6,
-                "quote: sharesOutstanding (point-in-time, no weighted average)")
+                fin.profile.get("sharesOutstandingSource")
+                or "quote: sharesOutstanding (point-in-time, no weighted "
+                   "average)")
 
     market_cap = fin.profile.get("marketCap")
     if market_cap and price > 0:

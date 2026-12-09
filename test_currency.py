@@ -609,3 +609,43 @@ def test_a_non_usd_filer_still_resolves_through_the_timeseries(monkeypatch):
     monkeypatch.undo()
     serve(monkeypatch, FakeResponse(TSM_TIMESERIES))
     assert M._reporting_currency_lookup("TSM") == ("TWD", None)
+
+
+def test_a_meta_block_is_never_data(monkeypatch):
+    """A DEFENSIVE GUARD, AND IT HAS TO STAY ONE.
+
+    As Yahoo serves it today, `meta` is an object and `timestamp` holds
+    bare integers, so both are already skipped by the isinstance guards in
+    `_timeseries_rows_and_codes` and the explicit exclusion of their names
+    changes nothing. That made the exclusion unasserted: it could be
+    deleted and the whole suite stayed green.
+
+    Unasserted is not the same as unnecessary. If `meta` ever arrives as a
+    list of objects, counting it would make a response carrying nothing
+    but metadata look like a response carrying data - which is precisely
+    the December 2026 outage, running in the opposite direction: instead
+    of a good response read as empty, an empty one read as good, and a
+    currency taken from a block that describes the request rather than the
+    company.
+
+    So the shape is fed in deliberately here, and the exclusion is what
+    stands between it and a wrong answer.
+    """
+    monkeypatch.undo()
+    body = (
+        '{"timeseries":{"result":['
+        '{"meta":[{"symbol":"AAPL","type":"annualTotalRevenue",'
+        '"currencyCode":"ZWL"}],'
+        '"timestamp":[{"value":1767139200,"currencyCode":"ZWL"}]}'
+        '],"error":null}}'
+    )
+    serve(monkeypatch, FakeResponse(body))
+
+    rows, codes = M._timeseries_rows_and_codes(body)
+    assert rows == 0, "metadata is not data, whatever shape it arrives in"
+    assert codes == set(), "and it cannot supply a currency"
+
+    code, failure = M._reporting_currency_lookup("AAPL")
+    assert code is None
+    assert failure and "no data rows" in failure, \
+        "a response of pure metadata is the source failing, not an answer"

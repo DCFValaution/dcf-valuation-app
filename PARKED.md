@@ -1009,3 +1009,124 @@ filer tagged, absent from the aggregator, read downstream as an absence in
 the company. Here it did not merely distort a figure - it took the whole
 service down, and the thing that saved us was a field name we had not
 hard-coded.
+
+## And then the second field name, the next day
+
+The entry above was written on 9 December 2026, a few hours before this
+one. Shipping its fix took production from
+
+```
+422 unsupported_listing - The data provider did not say which currency AAPL reports in.
+```
+
+to
+
+```
+502 upstream_error - Market data for this company isn't available right now,
+                     so the discount rate can't be worked out. Try again later.
+```
+
+on all four canary tickers, TSLA included - which should have been
+refused by the suitability guard and never reached it. The site was still
+down, for a different retired field in the same family, and the currency
+fix had been masking it: `currency_pair_of` raised before `_resolve_shares`
+was ever called.
+
+Measured against the fundamentals-timeseries endpoint for AAPL that day:
+
+| type | rows |
+| --- | --- |
+| `annualDilutedAverageShares` | 0 |
+| `annualBasicAverageShares` | 0 |
+| `quarterlyDilutedAverageShares` | 0 |
+| `quarterlyBasicAverageShares` | 0 |
+| `annualOrdinarySharesNumber` | 4 |
+| `annualShareIssued` | 4 |
+| `quarterlyOrdinarySharesNumber` | 5 |
+
+The *averages* were gone; the point-in-time counts were not. So every
+income statement row arrived with `weightedAverageShsOutDil: None`, on
+every path, from a laptop as much as from Render - and
+`test_production_shape.py` had been documenting "the ANNUAL income
+statements carry no share count at all, in any row" since the previous
+outage, so this was the second time that fact mattered and the first time
+nothing was left behind it.
+
+`_resolve_shares` has five sources. The first three read the statements,
+which were empty. The last two - `profile.sharesOutstanding` and
+`marketCap / price` - both read a profile built from quoteSummary, which
+needs a crumb Yahoo mints for a datacentre IP about once in fourteen
+attempts. From a residential IP the fourth source answered and nothing
+showed. From Render there was nothing at all, and the refusal came out of
+`base_year_from` before suitability ran, which is why even the companies
+the model declines to value stopped saying why.
+
+### What was done, and what it costs
+
+`annualOrdinarySharesNumber` and `quarterlyOrdinarySharesNumber` are
+still served, crumb-free, over the endpoint the currency fix had just
+been pointed at. The count is taken from whichever carries the newest
+`asOfDate` and filled into the profile during `fetch_financials` - only
+where the quote endpoint supplied nothing, so no working valuation
+changes its denominator.
+
+Three things about it are worth keeping in view.
+
+**It is a snapshot, not an average.** A weighted diluted average accounts
+for shares issued partway through the year and for convertibles that will
+become shares; a point-in-time count does neither. It is a worse
+denominator than the statements' own figure. It is a far better one than
+refusing to value the company, and it is labelled
+`statements: OrdinarySharesNumber (point-in-time, no weighted average,
+as of YYYY-MM-DD)` wherever it surfaces, rather than inheriting the
+`quote: sharesOutstanding` wording that branch used to carry
+unconditionally.
+
+**`annualShareIssued` is served and deliberately unused.** Issued and
+outstanding differ by the treasury holding: stock a company has
+repurchased but not retired is issued and not outstanding, and only the
+outstanding count belongs under a per-share figure.
+
+Measured for AAPL on 9 December 2026 the two are identical to the share,
+in all four years:
+
+| as of | ordinary | issued | difference |
+| --- | --- | --- | --- |
+| 2023-09-30 | 15,550,061,000 | 15,550,061,000 | 0 |
+| 2024-09-30 | 15,116,786,000 | 15,116,786,000 | 0 |
+| 2025-09-30 | 14,773,260,000 | 14,773,260,000 | 0 |
+| 2026-09-30 | 14,532,259,000 | 14,532,259,000 | 0 |
+
+Which is the reason to exclude it, not a reason to relax about it. Apple
+retires the stock it buys back rather than holding it in treasury, so for
+Apple the two names coincide - and Apple is what the canary checks. A
+company that does hold treasury stock would be divided by a count that is
+too high, would report a per-share value that is too low, and would trip
+nothing: not the output, not the canary, not a test. The wrong name
+agreeing with the right one on the single ticker we watch is the worst
+case, not the safe one.
+
+**The fetch is in `fetch_financials`, not in `_resolve_shares`.** It
+belongs next to the figure it fills in, but that is not why. `base_year_from()`
+is a pure function of `CompanyFinancials`, every test that fakes a company
+does it by faking `fetch_financials`, and a network call inside that call
+tree walks straight past all of them - which is how the placeholder ticker
+"GOOD" was once valued with Gladstone Commercial's real revenue. The
+comment on `CompanyFinancials.ttm` says so, and it was the only thing
+standing between this fix and that bug a second time.
+
+### The pattern, now that there are two of it
+
+Both outages were one undocumented field name disappearing, served as
+HTTP 200 with no rows. Both were fixed by asking for more names. That
+lowers the odds and does not touch the cause: the names are Yahoo's
+private vocabulary, and a retired one is indistinguishable from a figure
+the company does not report unless something counts the rows.
+
+Two in one week is the argument for EDGAR, tracked as
+DCFValaution/dcf-valuation-app#3. XBRL facts carry their own unit, their
+accession number, their period and their form type, and the tags are
+published US GAAP rather than a vendor's internal naming. The share count
+in particular has a real tag,
+`WeightedAverageNumberOfDilutedSharesOutstanding` - which is the figure
+this fix had to settle for approximating.
