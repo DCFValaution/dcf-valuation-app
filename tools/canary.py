@@ -182,24 +182,36 @@ def fetch_relative(base: str, ticker: str) -> dict:
                   f"({last!r})")
 
 
-def _relative_selection(body: dict) -> dict:
-    """The peer selection inside a /relative response - either shape.
+def _relative_block(body: dict, key: str) -> dict:
+    """One block of a /relative response, from whichever shape it is in.
 
-    THERE ARE TWO, AND EACH VERSION OF THIS FUNCTION HAS READ ONLY ONE.
+    THERE ARE TWO SHAPES AND EVERY READER HAS TO KNOW IT.
 
-    A 200 nests it under `relative_valuation`. A 422 refusal carries it at
-    the top level, flat, next to `code` and `reasons`. The first version
-    read the top level only and reported a six-company Microsoft group as
-    "only 0 peer(s), need 3 - nothing was even considered"; it was changed
-    to read the nested place only, which said exactly the same thing about
-    exactly the same group as soon as the lens refused - on 9 December
-    2026, while the response on the wire listed ADBE, CDNS, CRM, CRWD,
-    INTU and NOW.
+    A 200 nests its blocks under `relative_valuation`. A 422 refusal
+    carries them at the top level, flat, next to `code` and `reasons`.
 
-    Swapping one for the other was never the fix. Both are.
+    This is the third correction to the same mistake and the first one
+    that is not a single reader. `_relative_selection` read the top level
+    only, and reported a six-company Microsoft group as "only 0 peer(s),
+    need 3 - nothing was even considered". It was changed to read the
+    nested place only, and said exactly that about exactly that group the
+    moment the lens refused. Both places were then read - for the peer
+    selection alone, while check_currency and main's own print went on
+    reading the top level only, so the currency check reported "production
+    published no reporting currency" for a response carrying
+    `reporting_currency: "USD"` nested one level down, within an hour of
+    the peer fix going out.
+
+    Fixing readers one at a time is what made that happen three times.
+    There is one reader now.
     """
-    nested = (body.get("relative_valuation") or {}).get("peer_selection")
-    return nested or body.get("peer_selection") or {}
+    nested = (body.get("relative_valuation") or {}).get(key)
+    return nested or body.get(key) or {}
+
+
+def _relative_selection(body: dict) -> dict:
+    """The peer selection, in whichever shape the response came back."""
+    return _relative_block(body, "peer_selection")
 
 
 def check_relative(ticker: str, body: dict) -> list[str]:
@@ -279,7 +291,7 @@ CURRENCY_EXPECTED = "USD"
 
 def check_currency(ticker: str, body: dict) -> list[str]:
     """Whether production could name the currency the statements are in."""
-    figures = body.get("company_figures") or {}
+    figures = _relative_block(body, "company_figures")
     reporting = str(figures.get("reporting_currency") or "").strip().upper()
     if not reporting:
         return [f"{ticker}: production published no reporting currency. "
@@ -332,7 +344,7 @@ def main() -> int:
         problems.extend(found)
 
         currency = check_currency(RELATIVE_TICKER, relative)
-        figures = relative.get("company_figures") or {}
+        figures = _relative_block(relative, "company_figures")
         print(f"  {RELATIVE_TICKER} reporting currency: "
               f"{figures.get('reporting_currency')!r} "
               f"-> {'ok' if not currency else 'FAILED'}")

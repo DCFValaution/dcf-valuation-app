@@ -389,3 +389,107 @@ class TestTheRelativeCheckReadsBothShapes:
 
     def test_a_healthy_response_reports_nothing(self):
         assert check_relative(TICKER, body(["A", "B", "C"])) == []
+
+
+class TestTheCurrencyCheckReadsBothShapesToo:
+    """The same defect, in the sibling that was not fixed with it.
+
+    `_relative_selection` was corrected to read both shapes of a
+    /relative response. `check_currency` and main's own print were not,
+    and within the hour the canary said of a 200 carrying
+    `reporting_currency: "USD"`:
+
+        MSFT reporting currency: None -> FAILED
+        MSFT: production published no reporting currency. Every source
+        for it except the fundamentals-timeseries endpoint needs a
+        crumb...
+
+    confidently diagnosing an endpoint that had just answered correctly.
+    Three corrections to one mistake, so the reader is shared now and
+    both shapes are pinned for every block that has them.
+    """
+
+    def _nested(self, currency="USD"):
+        """A 200 from the relative lens: blocks under relative_valuation."""
+        out = body(["A", "B", "C"])
+        out["relative_valuation"]["company_figures"] = {
+            "as_of": "2026-09-30",
+            "trading_currency": "USD",
+            "reporting_currency": currency,
+            "revenue": 346_445_000_000.0,
+            "ebitda": 205_322_000_000.0,
+        }
+        return out
+
+    def _flat(self, currency="USD"):
+        """A 422 refusal: the same blocks at the top level."""
+        return {
+            "code": "not_suitable",
+            "company": {"ticker": TICKER},
+            "peer_selection": {"peers": [{"ticker": t} for t in "ABC"],
+                               "excluded": []},
+            "company_figures": {"reporting_currency": currency},
+        }
+
+    def test_the_nested_currency_is_found(self):
+        assert check_currency(TICKER, self._nested()) == []
+
+    def test_the_flat_currency_is_still_found(self):
+        assert check_currency(TICKER, self._flat()) == []
+
+    def test_a_wrong_nested_currency_is_still_caught(self):
+        problems = check_currency(TICKER, self._nested("EUR"))
+
+        assert problems and "EUR" in problems[0]
+
+    def test_a_wrong_flat_currency_is_still_caught(self):
+        problems = check_currency(TICKER, self._flat("EUR"))
+
+        assert problems and "EUR" in problems[0]
+
+    def test_a_genuinely_absent_currency_is_still_reported(self):
+        """The check must not be defanged by making it look in two places."""
+        out = body(["A", "B", "C"])
+        out["relative_valuation"]["company_figures"] = {"revenue": 1.0}
+
+        problems = check_currency(TICKER, out)
+
+        assert problems and "no reporting currency" in problems[0]
+
+    def test_the_peer_selection_reads_both_shapes_through_the_same_helper(self):
+        assert len(_relative_selection(self._flat())["peers"]) == 3
+        assert len(_relative_selection(body(["A", "B", "C"]))["peers"]) == 3
+
+    def test_main_does_not_fail_a_healthy_nested_response(self, monkeypatch,
+                                                          capsys):
+        """END TO END, because the print and the verdict read separately.
+
+        main() printed `relative.get("company_figures")` while
+        check_currency read its own copy, so the two could disagree about
+        the same response - and did.
+        """
+        import sys as _sys
+
+        import tools.canary as C
+
+        healthy_value = {
+            "suitable": True,
+            "intrinsic_value_per_share": 190.0,
+            "current_price": 200.0,
+            "wacc_build_up": {"weight_equity": 0.9, "wacc": 0.085,
+                              "equity_value_source": "market cap"},
+            "global_levers": [{"name": "terminal_growth", "value": 0.025}],
+            "wacc_inputs": [{"name": "risk_free_rate",
+                             "detail": "US Treasury 10-year par yield curve"}],
+        }
+        monkeypatch.setattr(C, "fetch", lambda base, ticker: healthy_value)
+        monkeypatch.setattr(C, "fetch_relative",
+                            lambda base, ticker: self._nested())
+        monkeypatch.setattr(_sys, "argv", ["canary", "--base", "http://x"])
+
+        code = C.main()
+        out = capsys.readouterr().out
+
+        assert code == 0, out
+        assert "'USD'" in out, "the printed line reads the same place"
+        assert "no reporting currency" not in out
