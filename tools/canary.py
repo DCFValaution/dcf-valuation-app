@@ -183,16 +183,23 @@ def fetch_relative(base: str, ticker: str) -> dict:
 
 
 def _relative_selection(body: dict) -> dict:
-    """The peer selection inside a /relative response.
+    """The peer selection inside a /relative response - either shape.
 
-    It is nested under `relative_valuation`, NOT at the top level, where
-    the first version of this check looked for it. On a live response that
-    read as "only 0 peer(s), need 3 - nothing was even considered" for a
-    Microsoft group of six, so the check would have cried wolf every
-    morning and buried the signal it exists to carry.
+    THERE ARE TWO, AND EACH VERSION OF THIS FUNCTION HAS READ ONLY ONE.
+
+    A 200 nests it under `relative_valuation`. A 422 refusal carries it at
+    the top level, flat, next to `code` and `reasons`. The first version
+    read the top level only and reported a six-company Microsoft group as
+    "only 0 peer(s), need 3 - nothing was even considered"; it was changed
+    to read the nested place only, which said exactly the same thing about
+    exactly the same group as soon as the lens refused - on 9 December
+    2026, while the response on the wire listed ADBE, CDNS, CRM, CRWD,
+    INTU and NOW.
+
+    Swapping one for the other was never the fix. Both are.
     """
-    return ((body.get("relative_valuation") or {})
-            .get("peer_selection") or {})
+    nested = (body.get("relative_valuation") or {}).get("peer_selection")
+    return nested or body.get("peer_selection") or {}
 
 
 def check_relative(ticker: str, body: dict) -> list[str]:
@@ -202,9 +209,25 @@ def check_relative(ticker: str, body: dict) -> list[str]:
     def bad(text: str) -> None:
         problems.append(f"{ticker} relative: {text}")
 
-    if body.get("code") == "upstream_error":
+    code = body.get("code")
+    if code == "upstream_error":
         bad(f"upstream error - {str(body.get('message'))[:160]}")
         return problems
+
+    # ANY OTHER REFUSAL, WITH WHAT IT SAID.
+    #
+    # This fell straight through to the peer count, which is how a lens
+    # that refused Microsoft for having only one usable multiple was
+    # reported as a lens that found no peers. The peer check below still
+    # runs - a refusal and a broken group are different faults and both
+    # are worth knowing about - but the refusal is named first, in its own
+    # words.
+    if code:
+        said = " | ".join(str(part) for part in (
+            code, str(body.get("message") or "").strip(),
+            (body.get("reasons") or [None])[0]) if part)
+        bad(f"refused - {said[:300]}" if said else
+            "refused, and the response carried no code, message or reason")
 
     selection = _relative_selection(body)
     peers = selection.get("peers") or []

@@ -20,8 +20,8 @@ import sys
 import pytest
 
 from tools.canary import (CURRENCY_EXPECTED, RELATIVE_MIN_PEERS,
-                          RELATIVE_TICKER, check, check_currency,
-                          check_relative)
+                          RELATIVE_TICKER, _relative_selection, check,
+                          check_currency, check_relative)
 
 TICKER = RELATIVE_TICKER
 
@@ -303,3 +303,89 @@ class TestEveryCheckIsActuallyWiredIn:
         assert "did not say which currency" in out
         assert "no reason given" not in out, \
             "that sentence is what made issue #2 useless"
+
+
+class TestTheRelativeCheckReadsBothShapes:
+    """A /relative response has two shapes and the check has read one.
+
+    On a 200 the peer selection is nested under `relative_valuation`. On a
+    422 refusal it is flat at the top level. The first version of
+    `_relative_selection` read the top level only, was corrected to read
+    the nested place only, and on 9 December 2026 said of Microsoft:
+
+        MSFT relative: only 0 peer(s), need 3 - excluded: nothing was
+        even considered
+
+    while the response on the wire listed six peers and refused for an
+    entirely different reason - that only P/E could be applied, because
+    `trailingTotalRevenue` and `trailingEBITDA` had been retired.
+
+    Two false alarms from one function, in opposite directions, is what
+    makes this worth pinning rather than fixing again.
+    """
+
+    def _flat_refusal(self, peers, *, reasons=None):
+        """A 422 from the relative lens, shaped the way the API shapes one."""
+        return {
+            "code": "not_suitable",
+            "method": "relative",
+            "message": "No relative valuation is produced for Microsoft "
+                       "Corporation: a comparison with peers could not be "
+                       "made meaningfully.",
+            "reasons": reasons or [
+                "Only one of the multiples appropriate to Microsoft "
+                "Corporation could be applied (P/E), and a relative "
+                "valuation resting on a single multiple is too fragile."],
+            "company": {"ticker": TICKER},
+            # FLAT, not nested. This is the whole point.
+            "peer_selection": {
+                "mode": "automatic",
+                "rule": "Companies the SEC classifies in the same industry",
+                "note": None,
+                "peers": [{"ticker": t, "provenance": "same industry"}
+                          for t in peers],
+                "excluded": [],
+            },
+            "multiples": [],
+        }
+
+    def test_a_flat_peer_group_is_found(self):
+        found = _relative_selection(
+            self._flat_refusal(["ADBE", "CDNS", "CRM", "CRWD", "INTU", "NOW"]))
+
+        assert [p["ticker"] for p in found["peers"]] == [
+            "ADBE", "CDNS", "CRM", "CRWD", "INTU", "NOW"]
+
+    def test_a_nested_peer_group_is_still_found(self):
+        """The shape the correction was made for has to keep working."""
+        found = _relative_selection(body(["A", "B", "C"]))
+        assert len(found["peers"]) == 3
+
+    def test_a_real_group_is_not_reported_as_no_group(self):
+        """The false alarm itself."""
+        problems = check_relative(TICKER, self._flat_refusal(
+            ["ADBE", "CDNS", "CRM", "CRWD", "INTU", "NOW"]))
+
+        assert not any("0 peer" in p for p in problems), problems
+        assert not any("nothing was even considered" in p for p in problems), \
+            problems
+
+    def test_the_refusal_is_reported_with_its_reason(self):
+        problems = check_relative(TICKER, self._flat_refusal(
+            ["ADBE", "CDNS", "CRM", "CRWD", "INTU", "NOW"]))
+
+        assert problems, "a lens that refuses is not a lens that is working"
+        said = " ".join(problems)
+        assert "not_suitable" in said
+        assert "P/E" in said, "the reason names the multiple that survived"
+
+    def test_a_short_group_is_still_caught_on_the_flat_shape(self):
+        """Both faults at once, and both reported."""
+        problems = check_relative(TICKER, self._flat_refusal(["ADBE"]))
+
+        said = " ".join(problems)
+        assert "not_suitable" in said
+        assert "1 peer" in said or "need 3" in said, said
+
+    def test_a_healthy_response_reports_nothing(self):
+        assert check_relative(TICKER, body(["A", "B", "C"])) == []
