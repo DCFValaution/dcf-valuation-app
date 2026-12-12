@@ -712,6 +712,20 @@ class BaseYearOut(BaseModel):
         "", description="Period end the base figures are drawn from")
     base_capex: float | None = Field(
         None, description="$mm actually spent in the base period, where reported")
+    shares_crosscheck: dict | None = Field(
+        None,
+        description=(
+            "The share count in use beside the diluted weighted average "
+            "the company's own filings report, with the gap between them. "
+            "SHADOW ONLY: nothing divides by the EDGAR figure. Served "
+            "because the two were found 33% apart for one listing and "
+            "nothing noticed, and because the fallback that produces our "
+            "figure only runs when the quote endpoint gave nothing - so "
+            "at the moment it matters there is no second figure to compare "
+            "against. Null where EDGAR did not answer, which includes "
+            "every instance with no SEC contact address configured."
+        ),
+    )
     base_notes: list[str] = Field(
         default_factory=list,
         description="Any field that fell back, and why")
@@ -1657,6 +1671,7 @@ def _serialise(report: ValuationReport) -> ValuationResponse:
             period_end=str(report.meta.get("period_end") or ""),
             base_capex=report.meta.get("base_capex"),
             base_notes=list(report.meta.get("base_notes") or []),
+            shares_crosscheck=report.meta.get("shares_crosscheck"),
             minority_interest=report.base.minority_interest,
         ),
         valuation=ValuationOut(

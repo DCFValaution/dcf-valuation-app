@@ -535,8 +535,20 @@ PRODUCTION_MODULES = ["analysis.py", "api.py", "assumptions.py",
                       "speculative_assumptions.py", "market_snapshot.py",
                       "excel_export.py", "plain_language.py"]
 
-# The only name production may reach for.
-ALLOWED_EDGAR_CALLS = {"reporting_currency_for"}
+# The only names production may reach for, and what each is for.
+#
+#   reporting_currency_for   - phase 1. USED. The currency is read off the
+#                              units of a filing's own figures, because the
+#                              provider's version was a field name and that
+#                              name was retired.
+#   diluted_share_count_for  - phase 2, SHADOW ONLY. Nothing divides by it.
+#                              It is compared with the count that is divided
+#                              by, because the two were 33% apart for NVO
+#                              and nothing noticed. Moving the denominator
+#                              onto it is a separate decision and a separate
+#                              commit, and this list is what stops that
+#                              happening by accident.
+ALLOWED_EDGAR_CALLS = {"reporting_currency_for", "diluted_share_count_for"}
 
 
 def test_only_market_data_reaches_for_edgar_at_all():

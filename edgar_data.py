@@ -809,6 +809,94 @@ def reporting_currency_for(ticker: str) -> tuple[str | None, str | None]:
                   f"from ({'; '.join(tried)})")
 
 
+# The weighted diluted average, which is the measurement the model wants.
+#
+# ONE TAG, AND NO FALLBACK. The provider's annual and trailing diluted
+# averages were both retired in December 2026 and what stood in for them
+# was OrdinarySharesNumber, a point-in-time count. That substitution was
+# wrong on two axes at once: a snapshot is not an average, and the
+# company's ordinary share count is not the ADR basis its price is quoted
+# on - which put Toyota on screen at $20.08 against a $209.53 price, out
+# by exactly the depositary ratio of ten.
+#
+# So this asks for the diluted weighted average and reports nothing when
+# the filer does not tag it. A different measurement is not a fallback for
+# this one, and the whole point of fetching it is to compare like with
+# like.
+_DILUTED_SHARES_TAG = "WeightedAverageNumberOfDilutedSharesOutstanding"
+
+# A share count is tagged in "shares", not a currency.
+_SHARE_UNITS = ("shares",)
+
+
+def diluted_share_count_for(ticker: str) -> tuple[float | None, str | None,
+                                                  str | None]:
+    """
+    (count, as-of date, None), or (None, None, why).
+
+    Raises nothing, for the same reason reporting_currency_for raises
+    nothing: this is on the path of every valuation.
+
+    SHADOW ONLY. Nothing divides by this. It is fetched so the figure the
+    model does divide by can be compared with the one the filings report,
+    because the two were found 33% apart for NVO and nothing noticed -
+    see DCFValaution/dcf-valuation-app#4.
+    """
+    try:
+        if not sec_user_agent():
+            return None, None, "no SEC contact address is configured"
+    except EdgarNotConfigured:
+        return None, None, ("no SEC contact address is configured, so EDGAR "
+                            "was not asked")
+
+    try:
+        found = cik_for(ticker)
+    except Exception as e:
+        return None, None, f"the SEC ticker index could not be read ({e!r})"
+    if not found:
+        return None, None, f"EDGAR lists no filer for {ticker}"
+    cik, _name = found
+
+    try:
+        raw = _fetch(_CONCEPT_URL.format(cik=cik, tag=_DILUTED_SHARES_TAG),
+                     timeout=30)
+    except Exception as e:
+        return None, None, f"the SEC request failed ({e!r})"
+    if not raw:
+        return None, None, "EDGAR returned nothing for the diluted average"
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        return None, None, "EDGAR's response could not be read"
+
+    # Newest END date wins, across every unit key. Not the first row and not
+    # the last: a tag a filer stopped using keeps answering forever, and a
+    # chain that falls back by preference rather than by date reaches into
+    # the past without saying so. That is how a share count from 2013 once
+    # got into a valuation.
+    best_end, best_val = "", None
+    for unit, rows in ((body.get("units") or {})).items():
+        if unit not in _SHARE_UNITS:
+            continue
+        for row in (rows or []):
+            if not isinstance(row, dict):
+                continue
+            val, end = row.get("val"), str(row.get("end") or "")
+            if val is None or not end:
+                continue
+            try:
+                val = float(val)
+            except (TypeError, ValueError):
+                continue
+            if val > 0 and end >= best_end:
+                best_end, best_val = end, val
+
+    if best_val is None:
+        return None, None, ("the filer does not tag a diluted weighted "
+                            "average share count")
+    return best_val, best_end, None
+
+
 def reporting_currency_of(facts: dict) -> str | None:
     """The currency the filing is in, from the units on its own revenue.
 

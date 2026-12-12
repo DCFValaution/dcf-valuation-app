@@ -2728,6 +2728,15 @@ def fetch_financials(ticker: str,
                     "statements: OrdinarySharesNumber (point-in-time, no "
                     "weighted average)")
 
+        # SHADOW ONLY, and read in the same breath as the figure it will
+        # be compared with. Nothing divides by this; see
+        # share_count_crosscheck below for what it is for and why it is
+        # fetched here rather than where it is used.
+        shadow, shadow_as_of, _why = edgar_diluted_shares(ticker)
+        if shadow:
+            profile["edgarDilutedShares"] = shadow
+            profile["edgarDilutedSharesAsOf"] = shadow_as_of
+
         # Throttled statement requests do not raise - yfinance hands back an
         # empty DataFrame. The exception retry above therefore never fires
         # for the single most common cloud failure mode, so emptiness is
@@ -3351,6 +3360,8 @@ def _ttm_base_year_from(fin: CompanyFinancials,
                         "Cash And Cash Equivalents And Short Term Investments + "
                         "Investments And Advances"),
         "shares_source": shares_source,
+        # Shadow only; nothing divides by it. See share_count_crosscheck.
+        "shares_crosscheck": share_count_crosscheck(fin, shares_mm),
         "minority_interest_source": minority_source,
         "minority_interest_reported": reported_minority is not None,
         "price_source": _price_source_note(fin),
@@ -3468,6 +3479,8 @@ def base_year_from(fin: CompanyFinancials) -> tuple[BaseYearData, dict]:
                        "Other Short Term Investments + Investments And Advances",
         "base_notes": annual_notes,
         "shares_source": shares_source,
+        # Shadow only; nothing divides by it. See share_count_crosscheck.
+        "shares_crosscheck": share_count_crosscheck(fin, shares_mm),
         "minority_interest_source": minority_source,
         "minority_interest_reported": reported_minority is not None,
         "price_source": _price_source_note(fin),
@@ -3487,6 +3500,73 @@ def base_year_from(fin: CompanyFinancials) -> tuple[BaseYearData, dict]:
             f"({fin.fx['pair']}, {fin.fx['as_of']})"
         )
     return base, meta
+
+
+def edgar_diluted_shares(ticker: str) -> tuple[float | None, str | None,
+                                               str | None]:
+    """EDGAR's diluted weighted average, for comparison only.
+
+    Wrapped rather than called directly so a test can stub one name, and
+    imported inside the function because edgar_data imports this module.
+    """
+    import edgar_data
+
+    return edgar_data.diluted_share_count_for(ticker)
+
+
+# How far apart the two counts may be before it is worth saying so. The
+# measured agreement on companies where both answer is far inside this:
+# AAPL 0.0005%, TSLA 0.003%. NVO was 33% apart, which is the case this
+# exists for, and 1% is wide enough that an ordinary buyback between two
+# reporting dates does not trip it.
+SHARE_COUNT_TOLERANCE = 0.01
+
+
+def share_count_crosscheck(fin: "CompanyFinancials",
+                           used_millions: float | None) -> dict | None:
+    """
+    The two share counts side by side, or None where there is nothing to say.
+
+    PURE. Reads what fetch_financials already put on the profile and does
+    arithmetic. No I/O, because this is reached from base_year_from(),
+    which is a pure function of its argument and has to stay one.
+
+    WHY A COMPARISON AND NOT A FIX
+    ------------------------------
+    Because the two sources disagree by 33% for NVO and nothing noticed,
+    and because the fallback that produces our figure only runs when the
+    quote endpoint gave nothing - so at the moment it matters there is no
+    second figure to compare against. From a laptop the quote answers and
+    the divergence is invisible; from a datacentre IP only the fallback is
+    available and nothing is watching.
+
+    So the divergence is measured and served, and the figure in use does
+    not change.
+
+    WHAT IT DOES NOT CATCH, which was nearly written down as the opposite.
+    It would NOT have caught the ADR fault on 9 December. A foreign filer
+    tags its diluted average as filed, in ordinary shares, so EDGAR's
+    figure for Toyota is on the same basis as the wrong one we used and
+    would have agreed with it to within a buyback. The depositary ratio
+    shows up here only when the count in use is the ADR-basis one, and
+    even then this says the two disagree rather than which is right.
+
+    What it does catch is a source disagreement on one basis - NVO's 33%,
+    where the quote endpoint and the statements' own count differ and only
+    one of them is available from a datacentre IP.
+    """
+    shadow = fin.profile.get("edgarDilutedShares")
+    if not shadow or not used_millions:
+        return None
+    shadow_millions = float(shadow) / 1e6
+    divergence = (shadow_millions - used_millions) / used_millions
+    return {
+        "used_millions": used_millions,
+        "edgar_millions": shadow_millions,
+        "edgar_as_of": fin.profile.get("edgarDilutedSharesAsOf"),
+        "divergence": divergence,
+        "agrees": abs(divergence) <= SHARE_COUNT_TOLERANCE,
+    }
 
 
 def _resolve_shares(fin: CompanyFinancials,
