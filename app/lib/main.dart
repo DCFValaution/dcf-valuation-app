@@ -14,6 +14,7 @@ import 'free_valuations.dart';
 import 'sign_in_sheet.dart';
 import 'hypothetical_screen.dart';
 import 'relative_controller.dart';
+import 'result_guide.dart';
 import 'relative_view.dart';
 import 'ui.dart';
 import 'search_dropdown.dart';
@@ -226,7 +227,11 @@ Future<void> main() async {
   // The welcome gate is composed in HERE and only here. DcfApp treats a
   // null welcome state as "no gate", so this line is the whole of what
   // makes the first run ask anything - and a test asserts it is present.
-  runApp(DcfApp(accounts: service, welcome: WelcomeState()));
+  runApp(DcfApp(
+    accounts: service,
+    welcome: WelcomeState(),
+    resultGuide: ResultGuideState(),
+  ));
 }
 
 class DcfApp extends StatelessWidget {
@@ -238,7 +243,11 @@ class DcfApp extends StatelessWidget {
     this.storeFor,
     this.welcome,
     this.httpClient,
+    this.resultGuide,
   });
+
+  /// Passed to [ValuationScreen]. Null means no card; see that field.
+  final ResultGuideState? resultGuide;
 
   /// Injected by tests; the app builds its own.
   final ValuationApi? api;
@@ -312,6 +321,7 @@ class DcfApp extends StatelessWidget {
       api: api,
       httpClient: httpClient,
       accounts: accounts,
+      resultGuide: resultGuide,
       storeFor: storeFor ??
           (account) => FirestoreUserDataStore(uid: account.uid),
     );
@@ -412,7 +422,18 @@ class ValuationScreen extends StatefulWidget {
     this.onOpenSaved,
     this.requests,
     this.httpClient,
+    this.resultGuide,
   });
+
+  /// Whether the "how to read this" card has been dismissed.
+  ///
+  /// NULL MEANS NO CARD, for the same reason null means no welcome gate
+  /// in [DcfApp.welcome]: a test that pumps this screen is testing the
+  /// screen, and quietly putting a first-run card above the figures in
+  /// every one of those tests would change what 167 of them are looking
+  /// at. `main()` composes one in; the card's own tests inject a
+  /// [FakeResultGuideState] and exercise both sides.
+  final ResultGuideState? resultGuide;
 
   /// The client under the signing decorator. See [DcfApp.httpClient].
   final http.Client? httpClient;
@@ -460,6 +481,12 @@ class _ValuationScreenState extends State<ValuationScreen>
           onAllowance: _onAllowance,
         ),
       );
+
+  /// Null until the stored flag has been read, and null forever where no
+  /// state was injected. The card is withheld while it is null rather
+  /// than shown: a card that appears a frame after the figures and then
+  /// vanishes again is worse than one that never came.
+  bool? _guideDismissed;
 
   /// What the server last said about the free allowance, or null if it has
   /// not said anything yet. NEVER computed here - see allowance.dart.
@@ -708,6 +735,7 @@ class _ValuationScreenState extends State<ValuationScreen>
       // Retried on a backoff, because a cold instance answers neither
       // quickly nor at all - see _askAllowance.
       _probeAllowance();
+      _readGuideFlag();
     });
     WidgetsBinding.instance.addObserver(this);
 
@@ -1782,6 +1810,28 @@ class _ValuationScreenState extends State<ValuationScreen>
     );
   }
 
+  /// Reads the stored flag once. Nothing waits on it: until it answers,
+  /// [_guideDismissed] is null and the card is withheld.
+  Future<void> _readGuideFlag() async {
+    final guide = widget.resultGuide;
+    if (guide == null) return;   // no state, no card - see the field.
+    final dismissed = await guide.dismissed();
+    if (!mounted) return;
+    setState(() => _guideDismissed = dismissed);
+  }
+
+  /// Hides the card immediately and records it in the background.
+  ///
+  /// In that order deliberately: a reader who taps "Got it" has told us
+  /// what they want, and making them watch a storage write before the
+  /// card goes is making them wait on something that is not their
+  /// problem. If the write fails they see it once more next launch,
+  /// which is the cheap end of getting this wrong.
+  void _dismissGuide() {
+    setState(() => _guideDismissed = true);
+    widget.resultGuide?.markDismissed();
+  }
+
   Widget _buildResultArea() {
     if (_loading) {
       // The shape of the answer, drawn flat, rather than a spinner in the
@@ -1880,6 +1930,13 @@ class _ValuationScreenState extends State<ValuationScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            // Above the figures it describes, and only on
+                            // a valuation that worked: "how to read this"
+                            // over a refusal explains the wrong thing.
+                            if (_guideDismissed == false) ...[
+                              ResultGuide(onDismiss: _dismissGuide),
+                              const SizedBox(height: AppSpacing.xl),
+                            ],
                             _SuccessCard(
                               result: result,
                               intrinsicValue:
@@ -2175,6 +2232,21 @@ class _EmptyState extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.xxl),
+          // The way back to the card, for a reader who dismissed it and
+          // then wanted it. Dismissing is meant to be final, so without
+          // this the only route back is reinstalling the app. This screen
+          // is the host because it is the one between valuations:
+          // wherever they go next, they were just here.
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('empty-how-to-read'),
+              onPressed: () => showResultGuideSheet(context),
+              icon: const Icon(Icons.help_outline_rounded, size: 18),
+              label: const Text('How to read a valuation'),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
           // Present before the first valuation too, so the framing is set
           // before anyone sees a number rather than after.
           const DisclaimerLine(),

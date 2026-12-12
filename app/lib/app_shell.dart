@@ -8,6 +8,7 @@ import 'account_service.dart';
 import 'guest_tab.dart';
 import 'layout.dart';
 import 'main.dart' show ValuationScreen;
+import 'result_guide.dart';
 import 'saves_screen.dart';
 import 'user_data_store.dart';
 import 'saved_valuation.dart';
@@ -41,7 +42,12 @@ class AppShell extends StatefulWidget {
     required this.storeFor,
     this.initialTab = 0,
     this.httpClient,
+    this.resultGuide,
   });
+
+  /// Passed straight through to the Value tab. Null means no first-run
+  /// card; see `ValuationScreen.resultGuide`.
+  final ResultGuideState? resultGuide;
 
   /// The client under the signing decorator, passed straight through to
   /// the Value tab. See `DcfApp.httpClient`.
@@ -194,6 +200,7 @@ class _AppShellState extends State<AppShell> {
         httpClient: widget.httpClient,
         accounts: null,
         storeFor: widget.storeFor,
+        resultGuide: widget.resultGuide,
       );
     }
 
@@ -207,6 +214,7 @@ class _AppShellState extends State<AppShell> {
           httpClient: widget.httpClient,
           accounts: widget.accounts,
           storeFor: widget.storeFor,
+          resultGuide: widget.resultGuide,
           requests: _requests,
           // The gate offers "see your saved work" when a reader runs out
           // of free valuations. It is a tab now, so it switches rather

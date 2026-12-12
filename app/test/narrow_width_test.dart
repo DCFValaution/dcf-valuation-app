@@ -31,6 +31,7 @@ import 'package:dcf_app/hypothetical_screen.dart';
 import 'package:dcf_app/main.dart';
 import 'package:dcf_app/sensitivity_table.dart';
 import 'package:dcf_app/theme.dart';
+import 'package:dcf_app/result_guide.dart';
 import 'package:dcf_app/valuation_api.dart';
 
 import 'narrow_width.dart';
@@ -448,6 +449,62 @@ void main() {
   // reaches users: Android's font-size setting goes well past this, and a
   // layout with no give left turns a preference into a broken screen. These
   // are the cases the inflexible rows in the chrome used to fail.
+  // The first-run guide, which every other layout test here misses on
+  // purpose: it is only built when a ResultGuideState is injected, and
+  // these pump DcfApp without one. So the one screen a new reader sees
+  // first would have been the one screen never measured.
+  group('the first-run guide at 360dp', () {
+    for (final scale in const [1.0, 1.3, 1.6]) {
+      testWidgets('above the DCF result at ${scale}x', (tester) async {
+        final found = await overflowsAt(
+          tester,
+          kNarrowWidth,
+          () async {
+            await tester.pumpWidget(DcfApp(
+              api: Backend().api(),
+              resultGuide: FakeResultGuideState(),
+            ));
+            await valueTicker(tester, 'AAPL');
+          },
+          textScale: scale,
+        );
+        expect(find.byKey(const Key('result-guide')), findsOneWidget,
+            reason: 'the card must be on screen for this to measure it');
+        expectNoOverflow(found, 'The first-run guide at ${scale}x text',
+            kNarrowWidth);
+      });
+    }
+
+    testWidgets('re-opened as a sheet at 1.6x', (tester) async {
+      // A bottom sheet has less height to work with than the scroll does,
+      // and the same four points have to fit in it.
+      final found = await overflowsAt(
+        tester,
+        kNarrowWidth,
+        () async {
+          await tester.pumpWidget(DcfApp(
+            api: Backend().api(),
+            resultGuide: FakeResultGuideState(dismissed: true),
+          ));
+          await tester.pumpAndSettle();
+          // Scrolled to first: at 1.6x the empty state is about 1190dp
+          // tall against an 800dp viewport, so the button is below the
+          // fold. That is by design - it is a secondary way back, under
+          // the TRY chips - but it means a test cannot just tap it.
+          await tester.ensureVisible(
+              find.byKey(const Key('empty-how-to-read')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('empty-how-to-read')));
+          await tester.pumpAndSettle();
+        },
+        textScale: 1.6,
+      );
+      expect(find.byKey(const Key('result-guide-sheet')), findsOneWidget);
+      expectNoOverflow(found, 'The re-opened guide at 1.6x text',
+          kNarrowWidth);
+    });
+  });
+
   group('with larger system text at 360dp', () {
     for (final scale in const [1.3, 1.6]) {
       testWidgets('the DCF result at ${scale}x', (tester) async {
