@@ -426,10 +426,71 @@ def _period_label(frame, column: int) -> tuple[str, str]:
         return "?", str(stamp)
 
 
+# --- Rebuilding revenue, rather than substituting for it -------------------
+#
+# Both of Yahoo's TotalRevenue series were retired in December 2026. The
+# obvious replacement, OperatingRevenue, is identical for fifteen of the
+# seventeen companies measured, 3.6% below for BABA, and 2.36x ABOVE for
+# NVO - where it reported DKK 729.42bn against an income statement that
+# reconciles twice to DKK 309.06bn. Gross revenue, set against net-basis
+# costs, which put Novo Nordisk on screen at $141.56 against a $41.57
+# price.
+#
+# These two sums are identities of the income statement, not substitutes
+# for the top line:
+#
+#     GrossProfit   + CostOfRevenue   = revenue
+#     TotalExpenses + OperatingIncome = revenue
+#
+# For NVO both give 309.06bn and agree with each other exactly. Across all
+# seventeen they equal TotalRevenue wherever TotalRevenue exists. So where
+# the top line is missing they rebuild it, and OperatingRevenue is left as
+# a last resort rather than the first.
+#
+# This is the same move _income_row already makes for operating income,
+# which it rebuilds from pre-tax income plus interest for the insurers and
+# conglomerates that publish no operating line.
+_REVENUE_IDENTITIES = (("GrossProfit", "CostOfRevenue"),
+                       ("TotalExpenses", "OperatingIncome"))
+
+# Spelled as Yahoo spells them in a statement frame, for the annual path.
+_REVENUE_IDENTITIES_FRAME = (("Gross Profit", "Cost Of Revenue"),
+                             ("Total Expenses", "Operating Income"))
+
+
+def _rebuilt_revenue(get, prefix: str = "") -> tuple[float | None, str | None]:
+    """(revenue, how) from the first identity whose both halves are present.
+
+    *get* takes a series name and returns a float or None.
+    """
+    for left, right in _REVENUE_IDENTITIES:
+        a, b = get(f"{prefix}{left}"), get(f"{prefix}{right}")
+        if a is not None and b is not None:
+            return a + b, f"{prefix}{left} + {prefix}{right}"
+    return None, None
+
+
+def _rebuilt_revenue_frame(frame, column: int) -> tuple[float | None, str | None]:
+    """The same identities, read from a statement frame."""
+    for left, right in _REVENUE_IDENTITIES_FRAME:
+        a = _frame_value(frame, (left,), column)
+        b = _frame_value(frame, (right,), column)
+        if a is not None and b is not None:
+            return a + b, f"{left} + {right}"
+    return None, None
+
+
 def _income_row(frame, column: int) -> dict:
     fiscal_year, period_end = _period_label(frame, column)
 
-    revenue = _frame_value(frame, ("Total Revenue", "Operating Revenue"), column)
+    # Total Revenue, then the statement's own identities, and only then
+    # Operating Revenue - which is a different measurement for at least one
+    # filer and silently 2.36x too high for it.
+    revenue = _frame_value(frame, ("Total Revenue",), column)
+    if revenue is None:
+        revenue, _how = _rebuilt_revenue_frame(frame, column)
+    if revenue is None:
+        revenue = _frame_value(frame, ("Operating Revenue",), column)
     pretax = _frame_value(frame, ("Pretax Income",), column)
     interest = _frame_value(
         frame, ("Interest Expense", "Interest Expense Non Operating"), column)
@@ -2160,7 +2221,12 @@ _TIMESERIES_URL = ("https://query2.finance.yahoo.com/ws/fundamentals-timeseries/
 #
 # EBITDA IS NOT IN HERE AND IS NOT FETCHED. See _ebitda_of below.
 _FIGURE_SERIES = {
+    # The identities below are requested so revenue can be rebuilt; see
+    # _REVENUE_IDENTITIES. trailingOperatingRevenue stays last.
     "revenue": ("trailingTotalRevenue", "trailingOperatingRevenue"),
+    "gross_profit": ("trailingGrossProfit",),
+    "cost_of_revenue": ("trailingCostOfRevenue",),
+    "total_expenses": ("trailingTotalExpenses",),
     "net_income": ("trailingNetIncomeCommonStockholders",),
     "operating_income": ("trailingOperatingIncome",),
     # trailingDepreciation is absent for CRM and present for MSFT and
@@ -2363,6 +2429,12 @@ def fetch_market_figures(ticker: str) -> MarketFigures:
     def value(name: str) -> float | None:
         return sourced(name)[0]
 
+    def value_of_series(series: str) -> float | None:
+        """One named series, for the revenue identities."""
+        row = latest.get(series)
+        raw = (row.get("reportedValue") or {}).get("raw") if row else None
+        return float(raw) if raw is not None else None
+
     try:
         close = price_source.latest_close(ticker)
     except price_source.PriceRateLimited as e:
@@ -2379,6 +2451,12 @@ def fetch_market_figures(ticker: str) -> MarketFigures:
                       if series.startswith("trailing") and row.get("asOfDate")]
     cash = value("cash_and_investments")
     revenue, revenue_series = sourced("revenue")
+    if revenue_series == "trailingOperatingRevenue":
+        # The retired top line is gone; try the statement's own arithmetic
+        # before accepting a series that means something else.
+        rebuilt, how = _rebuilt_revenue(value_of_series, "trailing")
+        if rebuilt is not None:
+            revenue, revenue_series = rebuilt, how
     ebitda, ebitda_source = _ebitda_of(value("operating_income"),
                                        value("depreciation_amortization"))
 
@@ -2823,6 +2901,10 @@ def fetch_financials(ticker: str,
 # same substitution _resolve_shares makes, labelled the same way.
 _TTM_SERIES = {
     "revenue": ("trailingTotalRevenue", "trailingOperatingRevenue"),
+    "gross_profit": ("trailingGrossProfit",),
+    "cost_of_revenue": ("trailingCostOfRevenue",),
+    "total_expenses": ("trailingTotalExpenses",),
+    "operating_income": ("trailingOperatingIncome",),
     "capex": ("trailingCapitalExpenditure",),
     "shares_diluted": ("trailingDilutedAverageShares",),
     "shares_ordinary": ("quarterlyOrdinarySharesNumber",),
@@ -2964,15 +3046,18 @@ def fetch_ttm_base(ticker: str) -> TTMBase | None:
     values: dict[str, float] = {}
     as_of: dict[str, str] = {}
     currencies: set[str] = set()
+    supplied_by: dict[str, str] = {}
     for name, candidates in _TTM_SERIES.items():
         # The first candidate that answered. The retired name stays at the
         # front of each tuple, so a restored series is used again.
-        row = next((latest[s] for s in candidates
-                    if latest.get(s)
-                    and (latest[s].get("reportedValue") or {}).get("raw")
-                    is not None), None)
+        answered = next((s for s in candidates
+                         if latest.get(s)
+                         and (latest[s].get("reportedValue") or {}).get("raw")
+                         is not None), None)
+        row = latest.get(answered) if answered else None
         if not row:
             continue
+        supplied_by[name] = answered
         raw = (row.get("reportedValue") or {}).get("raw")
         if raw is None:
             continue
@@ -2989,6 +3074,29 @@ def fetch_ttm_base(ticker: str) -> TTMBase | None:
 
     notes: list[str] = []
     stale: dict[str, str] = {}
+
+    # The top line, rebuilt from the statement's own identities where the
+    # retired TotalRevenue series is gone. Done before the guard below, so a
+    # company whose revenue can be rebuilt keeps its trailing base, and
+    # before anything reads values["revenue"], so nothing sees the
+    # last-resort figure.
+    if (values.get("revenue") is None
+            or supplied_by.get("revenue") == "trailingOperatingRevenue"):
+        # The identities are carried under this map's own names, not the
+        # provider's, so the lookup is by figure rather than by series.
+        for left, right in (("gross_profit", "cost_of_revenue"),
+                            ("total_expenses", "operating_income")):
+            a, b = values.get(left), values.get(right)
+            if a is None or b is None:
+                continue
+            values["revenue"] = a + b
+            supplied_by["revenue"] = f"{left} + {right}"
+            notes.append(
+                "the trailing revenue figure was rebuilt from the income "
+                f"statement ({left.replace('_', ' ')} plus "
+                f"{right.replace('_', ' ')}), because the data source no "
+                "longer reports a trailing total revenue")
+            break
 
     if values.get("revenue") is None:
         _ttm_declined[ticker] = ("the data source reported no "
