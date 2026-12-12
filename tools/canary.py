@@ -360,6 +360,26 @@ def check_currency_source(ticker: str, body: dict) -> list[str]:
     return []
 
 
+def report_share_crosscheck(ticker: str, body: dict) -> str:
+    """One line on the share count beside the filings' own, for the log.
+
+    NOT a check. Phase 2 is a shadow: nothing divides by EDGAR's figure, so
+    a divergence here is something to look at rather than something to fail
+    on, and failing on it would mean the canary went red on every honest
+    buyback. It is printed so that the moment a contact address is set, the
+    divergence is on the record instead of being discovered by a user.
+    """
+    got = (body.get("base_year") or {}).get("shares_crosscheck")
+    if not got:
+        return "shares=unchecked"
+    gap = got.get("divergence")
+    if gap is None:
+        return "shares=unchecked"
+    return ("shares=%.1fM vs EDGAR %.1fM (%+.2f%%%s)" % (
+        got.get("used_millions") or 0.0, got.get("edgar_millions") or 0.0,
+        gap * 100.0, "" if got.get("agrees") else ", DIVERGES"))
+
+
 def check_universal_degradation(bodies: dict) -> list[str]:
     """
     Report an optional input that EVERY company has lost at once.
@@ -425,6 +445,7 @@ def main() -> int:
               f"equity_source={wacc.get('equity_value_source')!r} "
               f"currency={body.get('reporting_currency')!r} from "
               f"{(body.get('reporting_currency_source') or '?').split(':')[0]!r} "
+              f"{report_share_crosscheck(ticker, body)} "
               f"-> {'ok' if not found else 'FAILED'}")
         problems.extend(found)
 

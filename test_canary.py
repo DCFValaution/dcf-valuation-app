@@ -20,6 +20,7 @@ import sys
 import pytest
 
 from tools.canary import (CURRENCY_EXPECTED, CURRENCY_SOURCES,
+                          report_share_crosscheck,
                           RELATIVE_MIN_PEERS, RELATIVE_TICKER,
                           _relative_selection, check, check_currency,
                           check_currency_source, check_relative)
@@ -687,3 +688,86 @@ class TestWhereTheCurrencyCameFrom:
         assert set(CURRENCY_SOURCES) == {M.CURRENCY_SOURCE_EDGAR,
                                          M.CURRENCY_SOURCE_PROVIDER,
                                          M.CURRENCY_SOURCE_PROFILE}
+
+
+class TestTheShareCountBesideTheFilings:
+    """Phase 2 is a shadow, so this reports and does not fail.
+
+    Failing on a divergence would mean going red on every honest buyback,
+    and the figure EDGAR reports is not yet the one anything divides by.
+    """
+
+    def _body(self, crosscheck):
+        return {"base_year": {"shares_crosscheck": crosscheck}}
+
+    def test_agreement_is_printed(self):
+        line = report_share_crosscheck("AAPL", self._body({
+            "used_millions": 14_532.259, "edgar_millions": 14_532.182,
+            "divergence": -5.3e-06, "agrees": True}))
+        assert "14532.3M" in line and "14532.2M" in line
+        assert "DIVERGES" not in line
+
+    def test_a_divergence_is_named_as_one(self):
+        line = report_share_crosscheck("NVO", self._body({
+            "used_millions": 3_329.17, "edgar_millions": 4_414.85,
+            "divergence": 0.326, "agrees": False}))
+        assert "DIVERGES" in line
+        assert "+32.60%" in line
+
+    def test_a_count_above_the_filings_prints_its_sign(self):
+        """The ADR direction. A gap printed without its sign reads as the
+        opposite fault."""
+        line = report_share_crosscheck("TM", self._body({
+            "used_millions": 11_778.2, "edgar_millions": 1_173.6,
+            "divergence": -0.9004, "agrees": False}))
+        assert "-90.04%" in line and "DIVERGES" in line
+
+    def test_nothing_to_say_is_said_plainly(self):
+        """Which is every instance with no contact address configured."""
+        assert report_share_crosscheck("AAPL", self._body(None)) == (
+            "shares=unchecked")
+        assert report_share_crosscheck("AAPL", {}) == "shares=unchecked"
+
+    def test_its_result_never_reaches_the_problem_list(self):
+        """A shadow that can turn the canary red is not a shadow.
+
+        Checked structurally rather than by running main(), because the
+        way this would go wrong is someone writing `found +=` in front of
+        it - which reads as consistent with every other check in the file
+        and would make the canary red for every company that bought back
+        a share.
+        """
+        import ast
+        import pathlib
+
+        source = pathlib.Path("tools/canary.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+
+        # Every expression that feeds the problem list, anywhere in the file.
+        feeds_problems = []
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Assign, ast.AugAssign)):
+                targets = ([node.target] if isinstance(node, ast.AugAssign)
+                           else node.targets)
+                names = {t.id for t in targets if isinstance(t, ast.Name)}
+                if names & {"found", "problems"} and node.value is not None:
+                    feeds_problems.append(node.value)
+            elif (isinstance(node, ast.Call)
+                  and isinstance(node.func, ast.Attribute)
+                  and node.func.attr in ("extend", "append")
+                  and isinstance(node.func.value, ast.Name)
+                  and node.func.value.id in ("found", "problems")):
+                feeds_problems.extend(node.args)
+
+        for value in feeds_problems:
+            for inner in ast.walk(value):
+                if (isinstance(inner, ast.Call)
+                        and isinstance(inner.func, ast.Name)
+                        and inner.func.id == "report_share_crosscheck"):
+                    raise AssertionError(
+                        "report_share_crosscheck feeds the problem list: "
+                        "phase 2 is a shadow and must not fail the canary")
+
+        # And it is reached at all, so this is not passing by absence.
+        assert "report_share_crosscheck(" in source.split("def main")[-1], (
+            "nothing prints the comparison, so nobody will ever see it")
