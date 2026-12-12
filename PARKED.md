@@ -1208,3 +1208,93 @@ question.
 A check that every company has lost the same optional input would have
 caught this on 8 December. A per-company disclosure cannot, because the
 reader of one valuation has no way to know it is universal.
+
+## The figure was right and the divisor was not
+
+10 December 2026. A question about one ticker - why Novo Nordisk valued at
+$141.65 against a $41.38 price - turned out to be two faults, and the
+larger one had been shipped that afternoon by the commit that restored the
+trailing base.
+
+### What the measurements said
+
+| | value | price | ratio | depositary ratio |
+| --- | --- | --- | --- | --- |
+| TM | $20.08 | $209.53 | 0.10x | 1 ADR = 10 shares |
+| TSM | $70.15 | $340.49 | 0.21x | 1 ADR = 5 shares |
+| BABA | $21.05 | $87.89 | 0.24x | 1 ADS = 8 shares |
+| SONY | $23.95 | $25.89 | 0.92x | 1:1 |
+| ASML | $653.88 | $1,310.88 | 0.50x | 1:1 |
+| SAP | $119.57 | $210.26 | 0.57x | 1:1 |
+| AAPL | $193.56 | $352.90 | 0.55x | n/a |
+| NVO | $141.56 | $41.57 | 3.41x | 1:1, and a separate fault |
+
+The ratio column is the depositary ratio, and the 1:1 listings sit beside
+AAPL's 0.55x on pure dollars. Toyota's equity value came to $236.5bn
+against a $245.9bn market capitalisation, four per cent apart. The company
+was valued correctly and then divided by the whole company's ordinary
+share count while being compared with the price of an ADR.
+
+### How it got there, which is the part worth remembering
+
+Nobody wrote a bug. Four correct decisions composed into one:
+
+1. `_TTM_SERIES["shares_diluted"]` read `trailingDilutedAverageShares`,
+   which is quoted on the ADR basis. Right.
+2. Yahoo retired it. Not ours.
+3. From 8 December the trailing base was gone entirely, so the quote's
+   `sharesOutstanding` answered - also ADR basis. Right, and by luck.
+4. The trailing base was restored with `shares_diluted` still retired, so
+   it fell through to `shares_ordinary`, the whole company's count.
+
+Step 4 came with a deliberate decision not to give `shares_diluted` a
+fallback, on the grounds that a point-in-time count is not a weighted
+average. That reasoning was correct and incomplete. `OrdinarySharesNumber`
+is also a different share BASIS, not merely a different measurement, and
+nothing in the code or the comment said so. The guard was against the
+wrong axis.
+
+### The second fault: a revenue series that is not the revenue
+
+Both `TotalRevenue` names are retired, so the fallback is
+`OperatingRevenue`. For NVO that reports DKK 729.42bn, where its own
+income statement reconciles twice to DKK 309.06bn:
+
+    GrossProfit    250.28 + CostOfRevenue   58.79 = 309.06
+    TotalExpenses  181.41 + OperatingIncome 127.66 = 309.06
+
+Gross revenue set against net-basis costs. The net margin on 309.06bn is
+33.1%, which is Novo; on 729.42bn it is 14%, which is nobody.
+
+Across seventeen tickers that reconstruction equals `OperatingRevenue`
+exactly for fifteen, is 3.6% below for BABA - plausibly a real
+definitional difference - and is wrong only for NVO. So the reconstruction
+is a better fallback than the series we chose, and it was available all
+along.
+
+### What ruled out the obvious explanation
+
+The hypothesis was currency: DKK figures over ADR shares, or a rate
+applied twice or not at all. It is not, and one comparison settles it.
+SONY and TM both report in JPY and take the same rate from the same
+source. SONY came out at 0.92x and TM at 0.10x. A currency fault cannot
+be selective between two companies sharing a currency and a rate.
+
+Every revenue also lands at the right dollar scale once converted - TM
+$314bn, TSM $115bn, ASML $35.5bn - which is not what a doubled or missing
+conversion looks like.
+
+### Why the response was a refusal rather than a fix
+
+Neither fault is about being foreign. A depositary ratio is a listing
+structure and a revenue series is a revenue series. But every listing that
+reaches either one today reports in a currency other than US dollars, and
+a reader cannot be expected to notice that a figure is out by the
+depositary ratio of a listing nobody mentioned. So non-USD reporters are
+refused, by `UnsupportedListingError`, until the basis is established per
+figure rather than assumed.
+
+The two currency tests that pin the conversion clause now hold that gate
+off deliberately. The machinery is correct and has to stay correct for
+when the gate comes off; a feature gated out of reach is a feature nobody
+notices rotting.
