@@ -19,9 +19,10 @@ import sys
 
 import pytest
 
-from tools.canary import (CURRENCY_EXPECTED, RELATIVE_MIN_PEERS,
-                          RELATIVE_TICKER, _relative_selection, check,
-                          check_currency, check_relative)
+from tools.canary import (CURRENCY_EXPECTED, CURRENCY_SOURCES,
+                          RELATIVE_MIN_PEERS, RELATIVE_TICKER,
+                          _relative_selection, check, check_currency,
+                          check_currency_source, check_relative)
 
 TICKER = RELATIVE_TICKER
 
@@ -249,6 +250,8 @@ class TestEveryCheckIsActuallyWiredIn:
             # rather than the check being wrong.
             "base_year": {"base_period": "ttm",
                           "base_label": "TTM as of 2026-09-30"},
+            "reporting_currency": "USD",
+            "reporting_currency_source": CURRENCY_SOURCES[0],
             "global_levers": [{"name": "terminal_growth", "value": 0.025}],
             "wacc_inputs": [{"name": "risk_free_rate",
                              "detail": "US Treasury 10-year par yield curve"}],
@@ -490,6 +493,8 @@ class TestTheCurrencyCheckReadsBothShapesToo:
             # rather than the check being wrong.
             "base_year": {"base_period": "ttm",
                           "base_label": "TTM as of 2026-09-30"},
+            "reporting_currency": "USD",
+            "reporting_currency_source": CURRENCY_SOURCES[0],
             "global_levers": [{"name": "terminal_growth", "value": 0.025}],
             "wacc_inputs": [{"name": "risk_free_rate",
                              "detail": "US Treasury 10-year par yield curve"}],
@@ -603,3 +608,82 @@ class TestAnInputEveryCompanyLost:
         assert code != 0, out
         assert "trailing twelve-month base" in out
         assert "all checks passed" not in out
+
+
+class TestWhereTheCurrencyCameFrom:
+    """Provenance, not the answer.
+
+    EDGAR is consulted first for the reporting currency and the provider is
+    the fallback. If the EDGAR path breaks, the fallback returns the same
+    right answer and nothing says the primary stopped working. Four faults
+    in December 2026 had exactly that shape and one ran for four days.
+
+    Deliberately NOT "it must be EDGAR". PUBLIC_DATA_CONTACT is set by hand
+    in the Render dashboard and EDGAR is skipped without it, so a hard
+    check would fail an instance that is merely unconfigured, and a canary
+    red for a reason nobody can act on stops being read.
+    """
+
+    def test_either_known_source_passes(self):
+        for source in CURRENCY_SOURCES:
+            assert check_currency_source(
+                "AAPL", {"reporting_currency": "USD",
+                         "reporting_currency_source": source}) == []
+
+    def test_no_currency_at_all_is_reported(self):
+        found = check_currency_source("AAPL", {})
+        assert found and "no source named" in found[0]
+
+    def test_a_currency_with_no_source_is_reported(self):
+        """The silent fallback, if nothing recorded where it came from."""
+        found = check_currency_source("AAPL", {"reporting_currency": "USD"})
+        assert found
+        assert "nothing recorded where the figure came from" in found[0]
+
+    def test_an_unrecognised_source_is_reported(self):
+        """A third source added without telling this check about it."""
+        found = check_currency_source(
+            "AAPL", {"reporting_currency": "USD",
+                     "reporting_currency_source": "a guess"})
+        assert found and "not a source this canary knows" in found[0]
+
+    def test_it_reaches_the_exit_code(self, monkeypatch, capsys):
+        """THE WIRING, again. The currency check once shipped as dead code
+        because main() dropped what it found."""
+        import tools.canary as C
+
+        value = {
+            "suitable": True,
+            "intrinsic_value_per_share": 190.0,
+            "current_price": 200.0,
+            "wacc_build_up": {"weight_equity": 0.9, "wacc": 0.085,
+                              "equity_value_source": "market cap"},
+            "global_levers": [{"name": "terminal_growth", "value": 0.025}],
+            "wacc_inputs": [{"name": "risk_free_rate",
+                             "detail": "US Treasury 10-year par yield curve"}],
+            "base_year": {"base_period": "ttm", "base_label": "TTM"},
+            # A currency with nothing owning it.
+            "reporting_currency": "USD",
+            "reporting_currency_source": None,
+        }
+        relative = body(["A", "B", "C"])
+        relative["company_figures"] = {"reporting_currency": CURRENCY_EXPECTED}
+
+        monkeypatch.setattr(C, "fetch", lambda base, ticker: value)
+        monkeypatch.setattr(C, "fetch_relative", lambda base, ticker: relative)
+        monkeypatch.setattr(sys, "argv", ["canary", "--base", "http://x"])
+        code = C.main()
+        out = capsys.readouterr().out
+
+        assert code != 0, out
+        assert "all checks passed" not in out
+
+    def test_the_source_strings_match_the_backend_exactly(self):
+        """One source for the wording. These are compared by equality, so a
+        reworded label in market_data turns this canary red everywhere
+        rather than quietly passing."""
+        import market_data as M
+
+        assert set(CURRENCY_SOURCES) == {M.CURRENCY_SOURCE_EDGAR,
+                                         M.CURRENCY_SOURCE_PROVIDER,
+                                         M.CURRENCY_SOURCE_PROFILE}

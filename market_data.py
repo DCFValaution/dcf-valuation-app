@@ -239,6 +239,7 @@ def clear_caches() -> None:
     _rate_cache.clear()
     _fx_cache.clear()
     _reporting_currency_cache.clear()
+    _currency_sources.clear()
     _beta_cache.clear()
     _market_cache.clear()
     _peer_cache.clear()
@@ -859,6 +860,62 @@ def _timeseries_rows_and_codes(body: str) -> tuple[int, set[str]]:
     return rows, codes
 
 
+CURRENCY_SOURCE_EDGAR = "EDGAR: the units on the filing's own figures"
+CURRENCY_SOURCE_PROVIDER = "the data provider's currencyCode"
+# The third path, and the one a laptop takes. quoteSummary carries
+# financialCurrency and needs a crumb, so this answers locally and almost
+# never from a datacentre IP - which is why it was missed first time round:
+# the two paths above are the ones Render takes, and nothing recorded this
+# one, so the served provenance was null for exactly the companies a
+# developer looks at.
+CURRENCY_SOURCE_PROFILE = "the data provider's financialCurrency field"
+
+# ticker -> which source named the currency. Read by the API so a broken
+# EDGAR path cannot hide behind a working fallback, which is the failure
+# this whole week was: a thing that quietly stopped answering, with
+# something plausible in its place and nothing on screen to say so.
+_currency_sources: dict[str, str] = {}
+
+
+def reporting_currency_source(ticker: str) -> str | None:
+    """Which source named this ticker's reporting currency, if one has."""
+    return _currency_sources.get(yahoo_symbol(_validate_ticker(ticker)))
+
+
+def _currency_with_source(ticker: str) -> tuple[str | None, str | None]:
+    """
+    (currency, why the source failed), EDGAR first, provider second.
+
+    Keeps _reporting_currency_lookup's three-outcome contract exactly:
+    ("USD", None) known, (None, "why") the source failed, (None, None) the
+    source answered and did not agree with itself.
+
+    EDGAR first because the currency is a property of an XBRL fact rather
+    than a field beside it, so there is no name to retire. It is skipped
+    without a configured contact address, which is the ordinary case in a
+    test run and on any instance where the operator has not set one, and
+    then this is exactly what it was before.
+    """
+    # Imported here, not at the top: edgar_data imports CompanyFinancials
+    # from this module, so a module-level import is a cycle. After the
+    # first call it is a dict lookup in sys.modules.
+    import edgar_data
+
+    code, _why = edgar_data.reporting_currency_for(ticker)
+    if code:
+        _currency_sources[yahoo_symbol(ticker)] = CURRENCY_SOURCE_EDGAR
+        return code, None
+
+    # EDGAR's reason is deliberately dropped rather than returned. It is
+    # not a failure a reader can act on while the provider still answers,
+    # and returning it would make an unconfigured contact address look
+    # like an outage to callers that refuse on a failure note.
+    found, failure = _reporting_currency_lookup(ticker)
+    if found:
+        _currency_sources[yahoo_symbol(ticker)] = CURRENCY_SOURCE_PROVIDER
+    return found, failure
+
+
 def _reporting_currency_lookup(ticker: str) -> tuple[str | None, str | None]:
     """(currency, why the source failed) - at most one of the two is set.
 
@@ -1042,7 +1099,7 @@ def fetch_reporting_currency(ticker: str) -> str | None:
     caller that reads this does not act differently on the two. Anything
     that needs to tell them apart calls _reporting_currency_lookup.
     """
-    code, _ = _reporting_currency_lookup(ticker)
+    code, _ = _currency_with_source(ticker)
     return code
 
 
@@ -1167,8 +1224,10 @@ def currency_pair_of(info: dict, profile: dict | None = None,
     trading = first(info.get("currency"), profile.get("currency"))
     reporting = first(info.get("financialCurrency"),
                       profile.get("financialCurrency"))
+    if reporting and ticker:
+        _currency_sources[yahoo_symbol(ticker)] = CURRENCY_SOURCE_PROFILE
     if not reporting and ticker:
-        found, failure = _reporting_currency_lookup(ticker)
+        found, failure = _currency_with_source(ticker)
         reporting = first(found)
         if not reporting and failure:
             # THE SOURCE IS DOWN; THE LISTING IS NOT UNSUPPORTED. Both

@@ -513,24 +513,81 @@ def test_no_archive_configured_uses_the_api(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Nothing in production calls this
+# Production calls exactly one thing here
 # ---------------------------------------------------------------------------
+#
+# This used to assert that nothing in production imported this module at
+# all, and that was the premise of the shadow stage. Phase 1 of the plan
+# on issue #3 changed it on purpose: the reporting currency now comes from
+# the units on a filing's own figures, because the aggregator's version of
+# it was a field name and in December 2026 that name was retired, which
+# refused every company reporting in anything but dollars for four days.
+#
+# The invariant is narrower rather than gone, and it is the one that
+# matters: ONE function, named here, and the statements are still not it.
+# Stage 4 is a separate decision and this is what stops it arriving by
+# accident, one convenient call at a time.
 
-def test_the_shadow_fetcher_is_not_wired_into_anything():
-    """The whole premise of this stage. Asserted rather than remembered."""
+PRODUCTION_MODULES = ["analysis.py", "api.py", "assumptions.py",
+                      "market_data.py", "dcf.py", "ddm.py",
+                      "ddm_assumptions.py", "hypothetical.py", "relative.py",
+                      "roic.py", "speculative.py",
+                      "speculative_assumptions.py", "market_snapshot.py",
+                      "excel_export.py", "plain_language.py"]
+
+# The only name production may reach for.
+ALLOWED_EDGAR_CALLS = {"reporting_currency_for"}
+
+
+def test_only_market_data_reaches_for_edgar_at_all():
     import pathlib
 
     root = pathlib.Path(__file__).parent
-    production = ["analysis.py", "api.py", "assumptions.py", "market_data.py",
-                  "dcf.py", "ddm.py", "ddm_assumptions.py", "hypothetical.py",
-                  "relative.py", "roic.py", "speculative.py",
-                  "speculative_assumptions.py", "market_snapshot.py",
-                  "excel_export.py", "plain_language.py"]
-    for name in production:
+    for name in PRODUCTION_MODULES:
+        if name == "market_data.py":
+            continue
         text = (root / name).read_text(encoding="utf-8")
         assert "edgar_data" not in text, (
-            f"{name} imports the shadow fetcher. It is not ready to be "
-            "production's source; switching it on is a later stage.")
+            f"{name} reaches for the shadow fetcher. Only market_data.py "
+            "does, and only for the reporting currency; switching the "
+            "statements over is a later stage and a separate decision.")
+
+
+def test_market_data_calls_only_the_currency_lookup():
+    """Every edgar_data attribute market_data names, checked against a list.
+
+    A reader of market_data.py cannot see how far into this module it has
+    reached. This can.
+    """
+    import ast
+    import pathlib
+
+    source = (pathlib.Path(__file__).parent / "market_data.py").read_text(
+        encoding="utf-8")
+    called = set()
+    for node in ast.walk(ast.parse(source)):
+        if (isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "edgar_data"):
+            called.add(node.attr)
+
+    assert called == ALLOWED_EDGAR_CALLS, (
+        f"market_data reaches for {sorted(called)} in edgar_data; only "
+        f"{sorted(ALLOWED_EDGAR_CALLS)} is agreed. Anything more is Stage 4 "
+        "arriving without the decision that was supposed to precede it.")
+
+
+def test_the_statements_are_still_not_taken_from_edgar():
+    """The claim the narrowed invariant is really making."""
+    import pathlib
+
+    source = (pathlib.Path(__file__).parent / "market_data.py").read_text(
+        encoding="utf-8")
+    for forbidden in ("edgar_financials", "edgar_ttm_base", "company_facts",
+                      "facts_for"):
+        assert forbidden not in source, (
+            f"market_data names {forbidden}. The statements still come from "
+            "the aggregator, and moving them is Stage 4.")
 
 
 # ---------------------------------------------------------------------------

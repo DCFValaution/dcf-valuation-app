@@ -117,7 +117,8 @@ import identity
 import usage as usage_store
 from market_data import (DataUnavailableError, MarketDataError, RateLimitedError,
                          TickerNotFoundError, UnsupportedListingError,
-                         data_source_name, requires_api_key, search_companies)
+                         data_source_name, reporting_currency_source,
+                         requires_api_key, search_companies)
 # Read for one boolean on /health. public_data imports nothing of its own at
 # module level, so this does not touch the cold-start path.
 from public_data import public_data_contact
@@ -860,6 +861,23 @@ class ValuationResponse(BaseModel):
             "rebuilds the rest of the note locally as a slider moves and "
             "nothing in this part recomputes; it appends this verbatim. Null "
             "for a company that reports in its trading currency."
+        ),
+    )
+    reporting_currency: str | None = Field(
+        None,
+        description=(
+            "The currency the company's statements are in, as a three-letter "
+            "code. Null where no source named one."
+        ),
+    )
+    reporting_currency_source: str | None = Field(
+        None,
+        description=(
+            "WHICH source named it. Served because a source that has "
+            "silently stopped answering, with a working fallback behind it, "
+            "returns the right answer and tells nobody - which is how four "
+            "separate faults went unnoticed in December 2026, one of them "
+            "for four days. Null where no source named a currency."
         ),
     )
     base_year: BaseYearOut
@@ -1624,6 +1642,8 @@ def _serialise(report: ValuationReport) -> ValuationResponse:
         upside_downside=r.upside_downside,
         note=honesty_note(report),
         fx_clause=fx_conversion_clause(report),
+        reporting_currency=(report.meta or {}).get("reporting_currency") or None,
+        reporting_currency_source=reporting_currency_source(report.ticker),
         base_year=BaseYearOut(
             revenue=report.base.revenue,
             total_debt=report.base.total_debt,

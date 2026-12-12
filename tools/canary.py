@@ -325,6 +325,41 @@ UNIVERSAL_SIGNALS = (
 MIN_FOR_UNIVERSAL = 2
 
 
+# Which sources may legitimately have named the reporting currency. An
+# answer from neither is the case this exists to catch.
+CURRENCY_SOURCES = ("EDGAR: the units on the filing's own figures",
+                    "the data provider's currencyCode",
+                    "the data provider's financialCurrency field")
+
+# Not yet "it must be EDGAR". PUBLIC_DATA_CONTACT is set by hand in the
+# Render dashboard and EDGAR is skipped without it, so a hard check here
+# would fail an instance that is merely unconfigured - and a canary that
+# is red for a reason nobody can act on is a canary people stop reading.
+# It becomes that check once an instance with a contact address has been
+# seen to answer from EDGAR.
+
+
+def check_currency_source(ticker: str, body: dict) -> list[str]:
+    """
+    Report a reporting currency that no known source will own.
+
+    A source that has quietly stopped answering, with a working fallback
+    behind it, returns the right answer and tells nobody. Four faults in
+    December 2026 had that shape and one of them ran for four days. So the
+    answer is not the thing checked here - the provenance is.
+    """
+    code = body.get("reporting_currency")
+    source = body.get("reporting_currency_source")
+    if not code:
+        return [f"{ticker}: no source named a reporting currency"]
+    if source not in CURRENCY_SOURCES:
+        return [f"{ticker}: reporting currency {code!r} came from "
+                f"{source!r}, which is not a source this canary knows. "
+                "Either a source was added without updating this, or "
+                "nothing recorded where the figure came from."]
+    return []
+
+
 def check_universal_degradation(bodies: dict) -> list[str]:
     """
     Report an optional input that EVERY company has lost at once.
@@ -382,11 +417,14 @@ def main() -> int:
             continue
         bodies[ticker] = body
         found = check(ticker, body)
+        found += check_currency_source(ticker, body)
         wacc = body.get("wacc_build_up") or {}
         print(f"  {ticker}: value={body.get('intrinsic_value_per_share')} "
               f"price={body.get('current_price')} "
               f"w_eq={wacc.get('weight_equity')} wacc={wacc.get('wacc')} "
               f"equity_source={wacc.get('equity_value_source')!r} "
+              f"currency={body.get('reporting_currency')!r} from "
+              f"{(body.get('reporting_currency_source') or '?').split(':')[0]!r} "
               f"-> {'ok' if not found else 'FAILED'}")
         problems.extend(found)
 

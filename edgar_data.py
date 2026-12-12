@@ -1,6 +1,7 @@
 """A second opinion on the fundamentals, built from SEC EDGAR.
 
-**Nothing in production calls this.** It is a shadow fetcher: it builds the
+**One thing in production calls this: reporting_currency_for().** The rest
+is a shadow fetcher: it builds the
 same `CompanyFinancials` object `market_data.fetch_financials()` builds, from
 companies' own XBRL filings rather than from an aggregator, so the two can be
 compared figure by figure before anything is switched over. The switch is a
@@ -701,6 +702,111 @@ def _money(point: dict | None) -> float | None:
         return float(point["val"])
     except (KeyError, TypeError, ValueError):
         return None
+
+
+# ---------------------------------------------------------------------------
+# The reporting currency, which is the one thing production asks EDGAR for
+# ---------------------------------------------------------------------------
+
+_CONCEPT_URL = ("https://data.sec.gov/api/xbrl/companyconcept/"
+                "CIK{cik}/us-gaap/{tag}.json")
+
+# Tried in order until one answers with units. Deliberately not revenue
+# first: "Revenues" is one of the least consistently used tags in US GAAP -
+# filers use RevenueFromContractWithCustomerExcludingAssessedTax,
+# SalesRevenueNet and others - whereas every filer with a balance sheet
+# reports Assets, and its unit is the filing's currency just the same. The
+# currency does not care which figure it is read off, only that the figure
+# is monetary and present.
+CURRENCY_TAGS = ("Assets", "StockholdersEquity", "Revenues")
+
+# Not companyfacts. That document carries every fact a filer has ever
+# tagged and runs to megabytes; companyconcept carries one tag. Paying
+# several megabytes per company for a three-letter string, on a service
+# whose cold start a user watches, is not a trade worth making - and it
+# would be paid on the valuation path, not in a batch job.
+
+
+def _currency_from_concept(body: dict) -> tuple[str | None, int]:
+    """The best-supported currency in a companyconcept body, and its count.
+
+    Counting rather than taking the first key, for the reason this whole
+    week has been about: a response can be present and empty. A `units`
+    object with a currency key whose list has no rows in it is not a
+    currency, and `if body.get("units")` cannot tell the two apart.
+    """
+    counts: dict[str, int] = {}
+    for unit, rows in ((body.get("units") or {})).items():
+        code = str(unit).upper()
+        if len(code) != 3 or not code.isalpha():
+            # shares, pure, USD-per-share and the rest are not currencies.
+            continue
+        rows = [r for r in (rows or []) if isinstance(r, dict) and "val" in r]
+        if rows:
+            counts[code] = counts.get(code, 0) + len(rows)
+    if not counts:
+        return None, 0
+    code, count = max(counts.items(), key=lambda kv: kv[1])
+    return code, count
+
+
+def reporting_currency_for(ticker: str) -> tuple[str | None, str | None]:
+    """
+    (currency, None) on success, or (None, why) - never both, never neither.
+
+    The same three-outcome contract market_data._reporting_currency_lookup
+    uses, because the caller falls back on one of them and must not confuse
+    "EDGAR says EUR" with "EDGAR could not say".
+
+    Why EDGAR for this at all: an XBRL monetary fact carries its own unit,
+    so the currency is a property of the figure rather than a separate
+    field that can be retired out from under us. The aggregator's version
+    of this was a field named annualTotalRevenue, and when that name was
+    retired in December 2026 every company reporting in anything other
+    than dollars was refused for four days.
+
+    Raises nothing. An unconfigured contact address, a company EDGAR does
+    not list, a 20-F filer, a timeout: all of them are a reason string and
+    a fallback, not an exception, because this sits on the path of every
+    valuation.
+    """
+    try:
+        agent_check = sec_user_agent()
+    except EdgarNotConfigured:
+        return None, ("no SEC contact address is configured, so EDGAR was "
+                      "not asked")
+    if not agent_check:
+        return None, "no SEC contact address is configured"
+
+    try:
+        found = cik_for(ticker)
+    except Exception as e:
+        return None, f"the SEC ticker index could not be read ({e!r})"
+    if not found:
+        return None, f"EDGAR lists no filer for {ticker}"
+    cik, _name = found
+
+    tried: list[str] = []
+    for tag in CURRENCY_TAGS:
+        try:
+            raw = _fetch(_CONCEPT_URL.format(cik=cik, tag=tag), timeout=30)
+        except Exception as e:
+            return None, f"the SEC request for {tag} failed ({e!r})"
+        if not raw:
+            tried.append(f"{tag}: no response")
+            continue
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            tried.append(f"{tag}: unreadable")
+            continue
+        code, count = _currency_from_concept(body)
+        if code:
+            return code, None
+        tried.append(f"{tag}: no monetary rows")
+
+    return None, ("EDGAR returned no monetary figure to read a currency "
+                  f"from ({'; '.join(tried)})")
 
 
 def reporting_currency_of(facts: dict) -> str | None:

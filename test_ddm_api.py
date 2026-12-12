@@ -84,6 +84,11 @@ DCF_FIELDS_BEFORE_THE_DDM = {
     "upside_downside", "note", "base_year", "valuation", "assumptions",
     "global_levers", "wacc_build_up", "wacc_inputs", "sensitivity",
     "projection", "warnings",
+    # Added by phase 1 of the EDGAR plan: the reporting currency and, more
+    # to the point, WHICH source named it. A primary source that has
+    # quietly stopped answering, with a working fallback behind it, is
+    # invisible from the answer alone.
+    "reporting_currency", "reporting_currency_source",
 }
 
 
