@@ -71,7 +71,7 @@ void main() {
   // See test/privacy_claims_test.dart, which lists every sentence that
   // was wrong and fails if any of them comes back.
   for (final entry in const [
-    ('Privacy', 'Accounts are optional'),
+    ('Privacy', 'three companies without an account'),
     ('Terms of use', 'provided as-is'),
   ]) {
     testWidgets('the ${entry.$1} sheet opens and says what it must', (

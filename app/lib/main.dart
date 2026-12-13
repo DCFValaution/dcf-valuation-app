@@ -3375,11 +3375,11 @@ Future<void> showPrivacySheet(BuildContext context) => _legalSheet(
   context,
   title: 'Privacy',
   paragraphs: const [
-    'Accounts are optional and everything works without one. You can value '
-        'any company, change any assumption and export the spreadsheet '
-        'without signing in. Signing in is offered in one place: when you '
-        'save a company to a watchlist, save a valuation, or pass the free '
-        'valuation limit.',
+    'You can value up to three companies without an account. Changing the '
+        'assumptions and exporting a spreadsheet never need one either. '
+        'After those three, carrying on needs a Google sign-in, which is '
+        'free.',
+    'Intrinsic is intended for adults (18 and over).',
     'If you do not sign in, the app still creates an anonymous account for '
         'your installation, which is how the free allowance is counted. It '
         'holds no name and no email address.',
@@ -3390,7 +3390,7 @@ Future<void> showPrivacySheet(BuildContext context) => _legalSheet(
         'or contacts.',
     'What we store is what you asked us to keep: the companies on your '
         'watchlist, the valuations you saved, and your free valuation '
-        'count. Valuing a company is not itself recorded - the ticker is '
+        'count. Valuing a company is not itself recorded — the ticker is '
         'used to fetch that company’s filings and is not kept.',
     'You can delete your account and everything in it from the Account '
         'tab, or at intrinsic-web.onrender.com/delete. Deletion is '
@@ -3402,6 +3402,15 @@ Future<void> showPrivacySheet(BuildContext context) => _legalSheet(
         'screen. Nothing else, and nothing is sent unless you press send.',
     'No analytics. No advertising or tracking of any kind. No marketing '
         'emails. Your data is never used to train any AI model.',
+    'The app keeps your sign-in session and two settings on your own '
+        'device — whether you have seen the welcome screen, and whether '
+        'you have dismissed the card explaining how to read a result. On '
+        'the web those live in the browser’s storage for this site. '
+        'None of it is sent to us.',
+    'The Android app attests that it is genuine, using Google Play '
+        'Integrity, because the free allowance would otherwise be trivial '
+        'to take at scale. It reports on the app and the device, not on '
+        'you. The web version does not do this yet.',
     'Company financials come from a third-party market data provider; we '
         'request them from our own server, so your device never contacts '
         'them and they never see you. The web version loads its '

@@ -4,16 +4,28 @@ Last updated: 13 December 2026.
 
 ## The policy
 
-**Accounts are optional, and everything works without one.** You can value
-any company, change any assumption and export the spreadsheet without
-signing in, and we will not know you were here. Signing in is offered in
-one place only: when you try to save a company to a watchlist or save a
-valuation. You can decline and carry on.
+**You can value up to three companies without an account.** Changing the
+assumptions on a valuation and exporting it to a spreadsheet never need
+one either. After those three, carrying on needs a Google sign-in, which
+is free.
+
+**Signing in is offered in several places:** on the first screen, in the
+Account tab, when you save a company to a watchlist or save a valuation,
+and when the three free valuations have been used up. You can decline
+every one of them and carry on with everything that does not need an
+account.
+
+**Not signing in is not the same as being unknown to us.** The app keeps
+an anonymous identifier for your installation and counts valuations
+against it, which is how the three can be free per installation. The next
+two paragraphs set out exactly what that holds.
+
+**Intrinsic is intended for adults (18 and over).** The app does not ask
+your age and we have no way to check it, so that is a condition of use
+rather than something we enforce.
 
 **If you do not sign in,** the app creates an anonymous account for your
-installation the first time it opens. This is new, and it is the one
-place where less is now true than before, so it is stated plainly rather
-than buried.
+installation the first time it opens.
 
 An anonymous account holds no name, no email address and nothing that
 identifies you as a person. It is a random identifier belonging to that
@@ -69,29 +81,41 @@ account you have — and the anonymous identifier and its counter are
 deleted at that moment.
 
 **Where it is held.** Your account and saved work are stored in Google
-Firestore, in Singapore (Google Cloud region `asia-southeast1`). Google processes it on our behalf and under
-our instructions; it is not used for Google's own purposes, and it is not
+Firestore, in Singapore (Google Cloud region `asia-southeast1`). Google
+processes it on our behalf and under our instructions; it is not used for Google's own purposes, and it is not
 shared with anyone else. We do not sell data, and there is nobody to sell
 it to.
 
-**No tracking, as before.** No cookies. No analytics — including no Google
-Analytics, which was deliberately left switched off when the Firebase
-project was created. No advertising, no tracking of any kind, no marketing
-email. Your data is never used to train any AI model.
+**No tracking.** No analytics — including no Google Analytics, which was
+deliberately left switched off when the Firebase project was created. No
+advertising, no tracking of any kind, no marketing email. Your data is
+never used to train any AI model. Nothing in the app sets a cookie today;
+the paragraph above says when that will change.
+
+**What the app keeps on your own device.** Your sign-in session, so that
+signing in once is enough, and two settings: whether you have seen the
+welcome screen, and whether you have dismissed the card explaining how to
+read a result. On the web these are held in the browser's own storage for
+this site. None of it is sent to us, and none of it is used to recognise
+you anywhere else.
 
 **Deleting your account.** Open Account and choose *Delete account and all
 data*. You can also do it without the app, at
 `https://intrinsic-web.onrender.com/delete`. Either removes your account,
-your watchlist, your saved valuations and your valuation counter. They disappear from the app
-immediately and are gone from our systems, including backups, within 30
-days. It cannot be undone, and the app keeps working afterwards — signed
-out, exactly as it does for someone who never signed in.
+your watchlist, your saved valuations and your valuation counter. The
+deletion happens as the request runs rather than being queued for later,
+and we keep no backups of our own, so there is no second copy of your
+data sitting somewhere waiting to be deleted. Google may hold short-lived
+internal copies as part of how its database deletes data, which is
+outside our control. It cannot be undone, and the app keeps working
+afterwards — signed out, exactly as it does for someone who never signed
+in.
 
-**How long the counter is kept.** The per-day, per-company records are
-removed after 60 days; the counter itself lasts as long as the account
-does and goes with it when the account is deleted. An anonymous
-installation's counter is deleted when you sign in to an account you
-already had, and otherwise simply ends when the installation does.
+**How long the counter is kept.** As long as the account. The per-day,
+per-company records are not removed on a timer: they are deleted with the
+account, along with the counter itself. An anonymous installation's
+counter is deleted when you sign in to an account you already had, and
+otherwise simply ends when the installation does.
 
 **A daily count per network, held as a hash.** Alongside the per-
 installation allowance there is a cap on how many signed-out valuations
@@ -104,13 +128,17 @@ disk, reset every day, and cannot be matched against any address or
 against each other after a restart. Signing in removes you from this
 count entirely.
 
-**Checking that the app is the app.** Requests carry an attestation from
-Google's Firebase App Check, which tells our server that the request came
-from a genuine copy of this app rather than from a script. On Android this
-uses Google Play Integrity and on the web Google reCAPTCHA Enterprise;
-both report on the app and the device, not on you, and neither sets a
-cookie or tracks you between sites. It exists because the free allowance
-would otherwise be trivial to take at scale.
+**Checking that the app is the app, on Android.** Requests from the
+Android app carry an attestation from Google's Firebase App Check, which
+tells our server that the request came from a genuine copy of the app
+rather than from a script. It uses Google Play Integrity, and it reports
+on the app and the device, not on you. It exists because the free
+allowance would otherwise be trivial to take at scale.
+
+**The web version does not do this yet.** App Check is not switched on
+for the web build. When it is, it will use Google reCAPTCHA Enterprise,
+which does set a cookie and does see your IP address. This paragraph will
+be updated to say so before that happens, not after.
 
 **Deleting the app does not delete your data.** Uninstalling removes the
 app and the signed-in session from your device; the copy on our servers
@@ -134,7 +162,7 @@ logs are not linked to any account.
 **Asking us about any of this.** Questions about this policy, or about
 the data held about you, go to intrinsic.app.contact@gmail.com. You do
 not need an account to ask, and you do not need to explain why. Deleting
-your account does not require asking us at all - the app and the web link
+your account does not require asking us at all — the app and the web link
 above both do it without us.
 
 ---
@@ -142,8 +170,8 @@ above both do it without us.
 **Feedback and problem reports are whatever you choose to type.** The
 app can open your own mail app with a message already started. That
 message contains the app version, whether you are on Android or the web,
-and - if you are reporting a problem with a valuation - the ticker and the
-figure that were on your screen. Nothing else: no account identifier, no
+and — if you are reporting a problem with a valuation — the ticker and
+the figure that were on your screen. Nothing else: no account identifier, no
 email address, no device identifier. The draft is in your mail app before
 it is sent, so you can read it, delete any line you would rather not
 send, and add whatever you want us to know. We only receive it if you
@@ -184,6 +212,43 @@ paragraph and an addition of four more — not a footnote.
 Everything the old policy promised about people who **do not** sign in is
 unchanged and still true, and the new text says so explicitly rather than
 leaving a reader to infer it.
+
+### The 13 December 2026 review
+
+Four of the corrections were the same fault as above: a sentence that was
+true when written and was not re-checked when the code moved.
+
+- **"Accounts are optional, and everything works without one."** The free
+  allowance made that false: three valuations in, an account is required.
+  The opening now states the allowance, lists where signing in is offered
+  (it said "one place only", and there are five), and says plainly that
+  not signing in still means an anonymous identifier exists.
+- **"The per-day, per-company records are removed after 60 days."**
+  **This was never implemented.** `DESIGN_PROPOSAL.md` proposed it, the
+  policy published it as fact, and nothing was built: there is no TTL
+  policy on the `valued` subcollection and no pruning job. The markers
+  carry only a `ticker` field, and `firestore.rules` enforces
+  `onlyKeys(['ticker'])`, so a TTL policy could not be switched on
+  without a schema change, a rules change, and a console action on the
+  Firebase project. The claim has been removed rather than left standing.
+  If the expiry is wanted, those three steps are what it takes.
+- **"Gone from our systems, including backups, within 30 days."** There
+  are no backups to be gone from. Nothing in this repository configures
+  Firestore scheduled backups or point-in-time recovery, and both are off
+  until explicitly enabled. The sentence now says the deletion is
+  immediate and that we keep no backups of our own. **Check the Firebase
+  console before publishing any stronger claim**, since a backup schedule
+  enabled there would not appear in this repository.
+- **App Check "on the web uses reCAPTCHA Enterprise ... neither sets a
+  cookie".** `tools/render_build_web.sh` passes no `RECAPTCHA_SITE_KEY`,
+  so `kAppCheckConfigured` is false and App Check is not active on the
+  web at all. reCAPTCHA Enterprise also does set a cookie. The paragraph
+  now describes Android only and says what will change when the web
+  provider is turned on — **which is a change to this file as well as to
+  the build.**
+
+Also added: the age limit, and what the app stores on the device itself
+(the sign-in session, `welcome_answered`, `result_guide_dismissed`).
 
 ---
 

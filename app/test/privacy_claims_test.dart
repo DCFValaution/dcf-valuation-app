@@ -93,7 +93,7 @@ void main() {
     // Tied to the features themselves: if one of these is removed, the
     // sentence should go too, and this test is where that is noticed.
     const required = {
-      'accounts exist at all': 'Accounts are optional',
+      'accounts exist at all': 'Google sign-in',
       'an anonymous account is created': 'anonymous account',
       'an email address is kept on sign-in': 'email address',
       'a watchlist is stored': 'watchlist',
@@ -141,6 +141,107 @@ void main() {
       final policy = File('../PRIVACY.md').readAsStringSync();
       expect(policy, contains('/delete'));
       expect(privacySheetSource, contains('/delete'));
+    });
+  });
+
+  group('the 13 December 2026 review, so none of it comes back', () {
+    String publishedPolicy() =>
+        publicPartOf(File('../PRIVACY.md').readAsStringSync())
+            .replaceAll(RegExp(r'\s+'), ' ');
+
+    // Each of these was published as fact and was not true of the code.
+    // The phrase is what a reader saw, which is why the match is on the
+    // phrase rather than on a paraphrase of it.
+    const retired = [
+      'Accounts are optional',
+      'everything works without one',
+      'offered in one place',
+      'removed after 60 days',
+      'including backups',
+      'neither sets a cookie',
+      // Not false, but a changelog note addressed to a reader who had
+      // seen the previous version. Nobody arriving at /privacy has.
+      'This is new',
+    ];
+
+    for (final claim in retired) {
+      test('"$claim" is gone from the published policy', () {
+        expect(publishedPolicy(), isNot(contains(claim)));
+      });
+
+      test('"$claim" is gone from the in-app sheet', () {
+        expect(privacySheetSource, isNot(contains(claim)));
+      });
+    }
+
+    const required = {
+      'the allowance is stated': 'three companies without an account',
+      'the age limit is stated': 'intended for adults (18 and over)',
+      'Android attestation is named': 'Play Integrity',
+      'the web gap is admitted': 'does not do this yet',
+      'on-device storage is described': "browser's own storage",
+      'the backup position is stated': 'no backups of our own',
+    };
+
+    required.forEach((what, phrase) {
+      test(what, () {
+        expect(publishedPolicy(), contains(phrase), reason: phrase);
+      });
+    });
+
+    test('the sheet carries the age limit and the device storage', () {
+      expect(privacySheetSource, contains('adults (18 and over)'));
+      expect(privacySheetSource, contains('sign-in session'));
+      expect(privacySheetSource, contains('Play Integrity'));
+    });
+
+    test('the policy sets off clauses with em dashes', () {
+      final offenders = publicPartOf(File('../PRIVACY.md').readAsStringSync())
+          .split('\n')
+          .where((line) => line.contains(' - '))
+          .toList();
+
+      expect(offenders, isEmpty, reason: 'use an em dash (\u2014)');
+    });
+
+    test('the web App Check claim is tied to the build that decides it',
+        () {
+      // THE POINT OF THIS TEST. "On the web App Check uses reCAPTCHA"
+      // was true of an intention and false of the build for as long as
+      // nobody re-read it. The policy may only say the web does not
+      // attest while the web build genuinely passes no site key, so
+      // turning App Check on for the web fails here until the paragraph
+      // is rewritten.
+      final build = File('../tools/render_build_web.sh').readAsStringSync();
+      final webAppCheckOn = build.contains('RECAPTCHA_SITE_KEY');
+      final policy = publishedPolicy();
+
+      if (webAppCheckOn) {
+        expect(policy, isNot(contains('does not do this yet')),
+            reason: 'the web build now activates App Check: the policy '
+                'still tells readers it does not');
+        expect(policy, contains('reCAPTCHA'),
+            reason: 'reCAPTCHA Enterprise sets a cookie and sees the IP '
+                'address; a reader has to be told');
+      } else {
+        expect(policy, contains('does not do this yet'));
+      }
+    });
+
+    test('the 60-day claim may not return without a TTL to back it', () {
+      // The markers carry one field and the rules enforce it, so an
+      // expiry claim cannot be true until that changes. If a future
+      // commit adds the field, this test stops guarding and the claim
+      // becomes checkable against the rules instead.
+      final rules =
+          File('../firebase/firestore.rules').readAsStringSync();
+      final hasExpiryField = rules.contains("onlyKeys(['ticker', 'expireAt']")
+          || rules.contains("onlyKeys(['expireAt', 'ticker']");
+
+      if (!hasExpiryField) {
+        expect(publishedPolicy(), isNot(contains('60 days')),
+            reason: 'nothing deletes the markers on a timer');
+      }
     });
   });
 

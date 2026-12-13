@@ -51,7 +51,7 @@ void main() {
       // reader at this URL sees.
       expect(find.byType(TextField), findsNothing,
           reason: 'the ticker field means this is the Value tab');
-      expect(find.textContaining('Accounts are optional'), findsWidgets);
+      expect(find.textContaining('three companies without an account'), findsWidgets);
     });
 
     testWidgets('/terms renders the terms', (tester) async {
@@ -106,7 +106,7 @@ void main() {
     test("the privacy page stops before the reviewers' instructions", () {
       final published = publicPartOf(
           File(LegalDocument.privacy.asset).readAsStringSync());
-      expect(published, contains('Accounts are optional'));
+      expect(published, contains('three companies without an account'));
       // These are operational notes, not a privacy policy.
       expect(published, isNot(contains('data-safety form')));
       expect(published, isNot(contains('for Play reviewers')));
@@ -182,7 +182,7 @@ void main() {
       // A sentence from each section, so a parser that silently ate one
       // is caught.
       for (final phrase in [
-        'Accounts are optional',
+        'three companies without an account',
         'anonymous account',
         'Feedback and problem reports',
       ]) {
