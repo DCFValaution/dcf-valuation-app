@@ -44,7 +44,7 @@ come from a third-party market data provider. Some figures come from
 filings published by the US Securities and Exchange Commission. Interest
 rates come from the US Treasury, exchange rates from the European Central
 Bank, and the equity risk premium and industry betas from Aswath
-Damodaran's publicly published data, used with his permission.
+Damodaran's publicly published data, with attribution.
 
 **None of those sources endorses this app**, and none of them has checked
 what we do with their data. They may be delayed, incomplete, wrong, or

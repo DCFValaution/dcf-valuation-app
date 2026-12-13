@@ -332,6 +332,32 @@ void main() {
       expect(offenders, isEmpty, reason: 'use an em dash (\u2014)');
     });
 
+    test('the terms claim no permission they cannot evidence', () {
+      // The permission is real and SOURCES.md records it, but it was a
+      // brief verbal exchange with nothing in writing. A published legal
+      // document should not rest on a sentence only one party could
+      // attest to, so the terms describe the data as publicly published
+      // and promise attribution instead - a promise the app can keep on
+      // its own.
+      final terms = publicPartOf(File('../TERMS.md').readAsStringSync());
+
+      expect(terms, isNot(contains('with his permission')));
+      expect(terms, isNot(contains('used with permission')));
+      expect(terms, contains("publicly published data, with attribution"));
+    });
+
+    test('the attribution the terms promise is actually given', () {
+      // The clause above is only honest while the app really does name
+      // him beside the figures it takes from him.
+      final attributed = [
+        File('../app/lib/main.dart').readAsStringSync(),
+        File('../app/lib/wacc_build_up.dart').readAsStringSync(),
+      ].any((source) => source.contains('Damodaran'));
+
+      expect(attributed, isTrue,
+          reason: 'the terms promise attribution; nothing attributes');
+    });
+
     test('the in-app summary carries the age limit too', () {
       // Two texts, one of them a summary: the summary may be shorter, it
       // may not be missing a term the full text sets.

@@ -93,9 +93,16 @@ quotes remain as the fallback.
 <https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datacurrent.html>
 
 **Permission.** **Professor Damodaran gave permission in person, in November
-2026, to use his published data in this app with attribution.** That
-permission is the basis on which the implied equity risk premium and the
-industry beta tables are used.
+2026, to use his published data in this app with attribution.** It was a
+brief verbal exchange.
+
+**It is not documented in writing**, and this note is the only record of
+it. So the published terms do not rely on it: TERMS.md describes the
+datasets as publicly published and says the app attributes them, which is
+true whatever anyone remembers of a conversation. The permission is why
+the data is used with a clear conscience; the attribution is what the
+terms promise, and the app keeps that promise whether or not the
+conversation could ever be evidenced.
 
 **What we rely on.**
 
@@ -104,8 +111,9 @@ industry beta tables are used.
 | Implied equity risk premium (4.41%) | Implied ERP by month | November 2026 |
 | Industry unlevered betas | Betas by Sector (US) | January 2026 |
 
-**Attribution.** Required by the permission. Given in the ERP provenance
-line ("Damodaran's implied premium…") and in the About sheet.
+**Attribution.** Given either way, and promised in the terms. It appears
+in the ERP provenance line ("Damodaran's implied premium…") and in the
+About sheet.
 
 **Which column, and why.** The industry table is taken from
 `betas.xls`, sheet "Industry Averages", column **"Unlevered beta corrected
