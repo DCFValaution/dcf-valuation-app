@@ -79,6 +79,14 @@ these are things that fail silently months later.
 - [ ] Firebase API keys restricted in the Google Cloud console (Android
       key to this package + fingerprints, web key to the site's origins).
 - [ ] Privacy policy published at a public URL, matching `PRIVACY.md`.
+      CHECK THE PAGE, NOT THE STATUS CODE. `/privacy` returned HTTP 200
+      for months while serving the Value tab: the static host rewrites
+      every path to index.html, and only `/delete` had a matching route
+      inside the app. Both `/privacy` and `/terms` are real routes now,
+      but the same trap catches any future one - the table at the end of
+      this file already names it for `/delete`.
+- [ ] Terms of use published at `https://intrinsic-web.onrender.com/terms`,
+      matching `TERMS.md`, with the contact line filled in.
 - [ ] Account deletion reachable **both** in-app and at
       `https://intrinsic-web.onrender.com/delete`, with the web URL
       entered in Play Console → App content → Data safety.
@@ -117,6 +125,11 @@ these are things that fail silently months later.
       distinguish from a broken build, which is the thing the
       declaration exists to prevent.
 
+- [ ] `./tools/check_release_ready.sh` passes. It refuses while the
+      feedback address in `app/lib/feedback.dart` or the contact line in
+      `TERMS.md` is still a placeholder, or while `kAppVersion` and the
+      pubspec version disagree. The web build runs it too; run it by hand
+      before an appbundle, because nothing else will.
 - [ ] `flutter build appbundle --release` succeeds and is signed by the
       upload key (`key.properties` present).
 

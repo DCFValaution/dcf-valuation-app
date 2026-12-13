@@ -29,6 +29,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import 'account_service.dart';
+import 'feedback.dart';
+import 'feedback_sheet.dart';
 import 'excel_delivery.dart';
 import 'google_sign_in_button.dart';
 import 'release_log.dart';
@@ -196,6 +198,8 @@ class _AccountScreenState extends State<AccountScreen> {
           if (_signOutError != null) _signOutFailure(context),
           const SizedBox(height: AppGap.section),
 
+          _feedbackSection(context),
+
           _dangerLabel(context),
           const SizedBox(height: AppGap.block),
           _dangerZone(context, colors),
@@ -203,6 +207,48 @@ class _AccountScreenState extends State<AccountScreen> {
       ),
     );
   }
+
+  /// Shown whether or not anyone is signed in.
+  ///
+  /// It started out inside the signed-in layout, which left a guest - on
+  /// three free valuations, and so the reader most likely to meet a
+  /// problem worth reporting - with no way to report one from this tab at
+  /// all. Nothing in a feedback draft depends on an account; see
+  /// feedback.dart, which deliberately carries no identifier.
+  Widget _feedbackSection(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Its own section rather than part of "Your data", because
+          // sending feedback is not something that happens to a reader's
+          // data: nothing stored here travels with it.
+          _label(context, 'Feedback'),
+          _AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _actionRow(
+                  context,
+                  rowKey: const Key('account-send-feedback'),
+                  first: true,
+                  icon: Icons.mail_outline_rounded,
+                  label: 'Send feedback',
+                  hint: 'Opens your mail app, nothing is sent until you do',
+                  onTap: () => sendFeedback(context, FeedbackDraft.general()),
+                ),
+                _actionRow(
+                  context,
+                  rowKey: const Key('account-report-problem'),
+                  icon: Icons.flag_outlined,
+                  label: 'Report a problem',
+                  hint: 'Includes the app version and platform, nothing more',
+                  onTap: () => sendFeedback(context, FeedbackDraft.problem()),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppGap.section),
+        ],
+      );
 
   Widget _profile(BuildContext context, Account account) {
     final colors = context.colors;
@@ -465,6 +511,9 @@ class _AccountScreenState extends State<AccountScreen> {
             'identifier. No password reaches us.',
             style: context.text.labelSmall?.copyWith(height: 1.45),
           ),
+          const SizedBox(height: AppGap.section),
+
+          _feedbackSection(context),
         ],
       ),
     );

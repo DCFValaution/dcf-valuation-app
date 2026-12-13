@@ -11,6 +11,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,7 +94,130 @@ Future<void> drain(WidgetTester tester) async {
   await tester.pump(const Duration(minutes: 3));
 }
 
+/// A server that is asleep and then answers, so the notice can be watched
+/// both appearing and going away.
+///
+/// Built from the same fixture the other result tests use, so the answer
+/// is a real one rather than a shape invented here.
+class WakesUpBackend {
+  WakesUpBackend(this.ticker, this.body);
+
+  final String ticker;
+  final Map<String, dynamic> body;
+  final Completer<http.Response> _valuation = Completer();
+
+  /// Make the NEXT valuation hang, so a second request can be watched in
+  /// its first instants.
+  bool _holdNext = false;
+  void holdTheNextOne() => _holdNext = true;
+
+  void answerNow() => _valuation.complete(
+        http.Response(
+          jsonEncode(body),
+          200,
+          headers: const {'content-type': 'application/json'},
+        ),
+      );
+
+  ValuationApi api() => ValuationApi(
+        baseUrl: 'http://test',
+        client: MockClient((request) {
+          if (request.url.path == '/health') {
+            return Completer<http.Response>().future;
+          }
+          if (request.url.path == '/valuation/$ticker') {
+            if (_holdNext) return Completer<http.Response>().future;
+            return _valuation.future;
+          }
+          return Future.value(http.Response('{}', 404));
+        }),
+      );
+}
+
 void main() {
+  testWidgets('the notice goes the moment the result arrives', (
+    tester,
+  ) async {
+    // The explicit ask: it "should disappear the moment the result
+    // arrives". Nothing asserted that before - the notice lives inside
+    // the loading skeleton, so it SHOULD go when the skeleton does, but
+    // "should by construction" is how a notice ends up stranded over a
+    // result after someone moves it one widget up.
+    final cases = jsonDecode(
+            File('test/fixtures/method_fit_cases.json').readAsStringSync())
+        as Map<String, dynamic>;
+    final body = cases['aapl']['body'] as Map<String, dynamic>;
+    final ticker =
+        (body['company'] as Map<String, dynamic>)['ticker'] as String;
+    final server = WakesUpBackend(ticker, body);
+
+    await tester.pumpWidget(DcfApp(api: server.api()));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), ticker);
+    await tester.tap(find.widgetWithText(FilledButton, 'Value'));
+    await tester.pump();
+    await tester.pump(
+      ValuationApi.wakingThreshold + const Duration(seconds: 1),
+    );
+    expect(find.textContaining('Waking up the server'), findsOneWidget,
+        reason: 'the notice is not up, so its going away proves nothing');
+
+    server.answerNow();
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Waking up the server'), findsNothing);
+    expect(find.textContaining('taking longer than usual'), findsNothing);
+
+    await drain(tester);
+  });
+
+  testWidgets('and does not come straight back on the next valuation', (
+    tester,
+  ) async {
+    // The assertion above cannot fail. The notice is rendered INSIDE the
+    // loading skeleton, so when the result replaces the skeleton the
+    // notice goes with it whether or not the state behind it was cleared
+    // - a mutation that made _endWaitingFeedback do nothing survived it.
+    //
+    // This is where not clearing shows: the next valuation starts with
+    // the flag still set, so the notice appears at once rather than
+    // after the threshold, accusing a server that has just answered.
+    final cases = jsonDecode(
+            File('test/fixtures/method_fit_cases.json').readAsStringSync())
+        as Map<String, dynamic>;
+    final body = cases['aapl']['body'] as Map<String, dynamic>;
+    final ticker =
+        (body['company'] as Map<String, dynamic>)['ticker'] as String;
+    final server = WakesUpBackend(ticker, body);
+
+    await tester.pumpWidget(DcfApp(api: server.api()));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), ticker);
+    await tester.tap(find.widgetWithText(FilledButton, 'Value'));
+    await tester.pump();
+    await tester.pump(
+      ValuationApi.wakingThreshold + const Duration(seconds: 1),
+    );
+    server.answerNow();
+    await tester.pumpAndSettle();
+
+    // Back to the search screen and value it again. The second request
+    // hangs, so the only thing that could put a notice on screen in the
+    // first instants is a flag left over from the first wait.
+    server.holdTheNextOne();
+    await tester.tap(find.byKey(const Key('home-back')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), ticker);
+    await tester.tap(find.widgetWithText(FilledButton, 'Value'));
+    await tester.pump();
+
+    expect(find.textContaining('Waking up the server'), findsNothing,
+        reason: 'the notice is left over from the previous valuation');
+    expect(find.textContaining('taking longer than usual'), findsNothing);
+
+    await drain(tester);
+  });
+
   testWidgets('a slow valuation is explained even when the server answered', (
     tester,
   ) async {

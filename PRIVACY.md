@@ -1,31 +1,6 @@
 # Privacy
 
-The canonical text. The in-app sheet (`showPrivacySheet` in
-`app/lib/main.dart`) and the published policy page are both this, so they
-cannot drift apart.
-
-The Firestore location is `asia-southeast1` (Singapore), chosen when the
-project was created. It cannot be changed afterwards, which is why the
-policy names it rather than saying "our servers".
-
----
-
-## What changed, and why the old text could not stand
-
-The first line of the previous policy was:
-
-> Intrinsic has no accounts, no sign-in and no database. We do not ask who
-> you are and have no way to know.
-
-Optional accounts make all four clauses false. A policy that is false in
-its opening sentence is worse than no policy, so this is a rewrite of that
-paragraph and an addition of four more — not a footnote.
-
-Everything the old policy promised about people who **do not** sign in is
-unchanged and still true, and the new text says so explicitly rather than
-leaving a reader to infer it.
-
----
+Last updated: 13 December 2026.
 
 ## The policy
 
@@ -156,7 +131,62 @@ loads, as they would for any site using those files. They set no cookies.
 host, Render keeps standard server logs, which include IP addresses. Those
 logs are not linked to any account.
 
+**Asking us about any of this.** Questions about this policy, or about
+the data held about you, go to intrinsic.app.contact@gmail.com. You do
+not need an account to ask, and you do not need to explain why. Deleting
+your account does not require asking us at all - the app and the web link
+above both do it without us.
+
 ---
+
+**Feedback and problem reports are whatever you choose to type.** The
+app can open your own mail app with a message already started. That
+message contains the app version, whether you are on Android or the web,
+and - if you are reporting a problem with a valuation - the ticker and the
+figure that were on your screen. Nothing else: no account identifier, no
+email address, no device identifier. The draft is in your mail app before
+it is sent, so you can read it, delete any line you would rather not
+send, and add whatever you want us to know. We only receive it if you
+press send, and we see whatever your own email shows a recipient, which
+includes the address you send from.
+
+
+<!-- public-end -->
+
+## Why this file exists, and how it stays true
+
+The canonical text. The in-app sheet (`showPrivacySheet` in
+`app/lib/main.dart`) and the published policy page are both this, so
+they cannot drift apart; `app/test/privacy_claims_test.dart` fails if
+they do.
+
+The Firestore location is `asia-southeast1` (Singapore), chosen when
+the project was created. It cannot be changed afterwards, which is why
+the policy names it rather than saying "our servers".
+
+Everything from the marker above is for maintainers and must never
+reach the published page. It used to sit at the TOP of this file,
+which meant a reader arriving at /privacy was shown a note about a
+Dart function, then the text that USED to be wrong, and only then the
+policy itself.
+
+## What changed, and why the old text could not stand
+
+The first line of the previous policy was:
+
+> Intrinsic has no accounts, no sign-in and no database. We do not ask who
+> you are and have no way to know.
+
+Optional accounts make all four clauses false. A policy that is false in
+its opening sentence is worse than no policy, so this is a rewrite of that
+paragraph and an addition of four more — not a footnote.
+
+Everything the old policy promised about people who **do not** sign in is
+unchanged and still true, and the new text says so explicitly rather than
+leaving a reader to infer it.
+
+---
+
 
 ## Notes for the data-safety form
 

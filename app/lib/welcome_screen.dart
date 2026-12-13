@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'account_service.dart';
 import 'google_sign_in_button.dart';
+import 'main.dart' show showPrivacySheet, showTermsSheet;
 import 'release_log.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -183,6 +184,30 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     'date.',
                     style: context.text.bodySmall
                         ?.copyWith(color: colors.textSecondary),
+                  ),
+                  // These DO open sheets, which the comment above says
+                  // this screen avoids. The distinction is who started
+                  // it: that comment is about putting a second decision
+                  // in front of somebody unprompted, and a link they
+                  // chose to tap is not that. It would be worse to ask
+                  // someone to sign in with their Google account while
+                  // giving them no way to read the terms first.
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    children: [
+                      TextButton(
+                        key: const Key('welcome-terms'),
+                        onPressed: () => showTermsSheet(context),
+                        child: Text('Terms of use',
+                            style: context.text.bodySmall),
+                      ),
+                      TextButton(
+                        key: const Key('welcome-privacy'),
+                        onPressed: () => showPrivacySheet(context),
+                        child:
+                            Text('Privacy', style: context.text.bodySmall),
+                      ),
+                    ],
                   ),
                 ],
               ),

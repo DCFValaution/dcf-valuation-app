@@ -47,7 +47,15 @@ class RelativeView extends StatelessWidget {
     required this.peerSearch,
     this.intrinsicAdjusted = false,
     this.footer,
+    this.serverAwake = true,
   });
+
+  /// Whether the backend has answered anything yet this session.
+  ///
+  /// Only used to choose which true thing to say about a long wait. The
+  /// default is `true` - that is, "do not blame the server" - because a
+  /// caller that does not know should not be made to accuse it.
+  final bool serverAwake;
 
   /// The relative answer and the peer group being edited.
   final RelativeController controller;
@@ -72,7 +80,9 @@ class RelativeView extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        if (controller.loading) return const _Loading();
+        if (controller.loading) {
+          return _Loading(serverAwake: serverAwake);
+        }
 
         return switch (controller.outcome) {
           RelativeAvailable(:final report) => _Report(
@@ -109,7 +119,7 @@ class RelativeView extends StatelessWidget {
               ),
             ],
           ),
-          null => const _Loading(),
+          null => _Loading(serverAwake: serverAwake),
         };
       },
     );
@@ -1168,16 +1178,30 @@ class _Panel extends StatelessWidget {
 /// was. The second line's `textAlign` was already centre and could not
 /// help: it was centring text inside a box that was itself off to one
 /// side.
-class _Loading extends StatefulWidget {
-  const _Loading();
-
-  /// How long a reader waits before the screen admits it is slow.
-  ///
-  /// Longer than the Value tab's four seconds on purpose. One valuation
-  /// is one company; this prices up to six of them against a source that
-  /// rate-limits, so several seconds is the NORMAL case and a notice at
-  /// four would be crying wolf on every single open.
+/// How long the comparison waits before explaining itself, and why
+/// there are two answers.
+///
+/// Public so the gap between them is testable: the shorter one is used
+/// when nothing has answered yet this session, where the cause is already
+/// known and waiting the full eight seconds is eight seconds of
+/// unexplained spinner.
+abstract final class RelativeLoadingTimings {
+  /// One valuation is one company; this prices up to six of them against
+  /// a source that rate-limits, so several seconds is the NORMAL case and
+  /// a notice at four would be crying wolf on every single open.
   static const Duration slowAfter = Duration(seconds: 8);
+
+  /// A sleeping free instance measured 37 seconds to its first byte on an
+  /// endpoint that touches nothing upstream.
+  static const Duration wakingAfter = Duration(seconds: 4);
+}
+
+class _Loading extends StatefulWidget {
+  const _Loading({required this.serverAwake});
+
+  final bool serverAwake;
+
+  /// See [RelativeLoadingTimings].
 
   @override
   State<_Loading> createState() => _LoadingState();
@@ -1192,9 +1216,14 @@ class _LoadingState extends State<_Loading> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer(_Loading.slowAfter, () {
-      if (mounted) setState(() => _slow = true);
-    });
+    _timer = Timer(
+      widget.serverAwake
+          ? RelativeLoadingTimings.slowAfter
+          : RelativeLoadingTimings.wakingAfter,
+      () {
+        if (mounted) setState(() => _slow = true);
+      },
+    );
   }
 
   @override
@@ -1229,10 +1258,28 @@ class _LoadingState extends State<_Loading> {
             ),
             if (_slow) ...[
               const SizedBox(height: AppSpacing.lg),
+              // TWO TRUE THINGS, and only one of them is true at a time.
+              //
+              // A cold start and a rate-limited peer fetch both show up
+              // here as "slow", and they have different causes and
+              // different waits. Blaming the server on every slow
+              // comparison would be wrong most of the time - six
+              // companies against a source that throttles is slow when
+              // the server is wide awake, which is why this notice said
+              // what it said. But when nothing has answered yet this
+              // session, a cold start is the better explanation, and the
+              // reader is owed the one that is actually true.
               Text(
-                key: const Key('relative-slow-notice'),
-                'Still working — each company is a separate request, and '
-                'the source limits how fast they can be asked for.',
+                key: Key(widget.serverAwake
+                    ? 'relative-slow-notice'
+                    : 'relative-waking-notice'),
+                widget.serverAwake
+                    ? 'Still working — each company is a separate request, '
+                        'and the source limits how fast they can be asked '
+                        'for.'
+                    : 'Waking up the server. The first request after a '
+                        'quiet spell can take up to a minute. Later ones '
+                        'are quick.',
                 style: context.text.bodySmall?.copyWith(
                   color: context.colors.textSecondary,
                 ),

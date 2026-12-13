@@ -23,17 +23,20 @@ import 'theme.dart';
 /// privacy policy and the app itself all have to agree on it.
 const String kDeletePath = '/delete';
 
-/// Whether [path] asks for the deletion page.
+/// A path, with its trailing slash and its case taken off.
 ///
-/// Tolerant of the trailing slash and of case, because this URL gets typed
-/// by hand off a privacy policy more often than it gets clicked.
-bool isDeleteRoute(String path) {
+/// Shared by every route matcher here, because these URLs get typed by
+/// hand off a policy document or a store listing more often than they get
+/// clicked, and "/Privacy/" must reach the same page as "/privacy".
+String normalisePath(String path) {
   final trimmed = path.trim().toLowerCase();
-  final withoutSlash = trimmed.endsWith('/') && trimmed.length > 1
+  return trimmed.endsWith('/') && trimmed.length > 1
       ? trimmed.substring(0, trimmed.length - 1)
       : trimmed;
-  return withoutSlash == kDeletePath;
 }
+
+/// Whether [path] asks for the deletion page.
+bool isDeleteRoute(String path) => normalisePath(path) == kDeletePath;
 
 /// What the deletion page is currently showing.
 enum DeletionStage {

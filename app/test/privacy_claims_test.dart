@@ -1,0 +1,205 @@
+// The in-app privacy text said the opposite of the truth for months.
+//
+// It was written before accounts existed and stated, in order: no
+// accounts, no sign-in, no database, "nothing you do here is recorded",
+// "no marketing emails - we have no address to send one to", and
+// "because we store nothing, there is nothing to export, correct or
+// delete". Every one of those became false the day Google sign-in
+// shipped. There is Firebase Auth, a Firestore document per account, a
+// watchlist, saved valuations, a free-valuation counter and an email
+// address displayed on the account screen - and a /delete route whose
+// whole existence contradicts the last sentence.
+//
+// PRIVACY.md was kept current. The sheet in the app was not, and nothing
+// compared the two, so the app went on showing users a policy its own
+// behaviour disproved - while Play's data-safety answers were filed from
+// the other document.
+//
+// These tests do not try to prove the text is true; prose cannot be
+// type-checked. They pin the specific claims that were wrong, so this
+// particular rot cannot return in the same words, and they check the
+// sheet against the features whose existence falsified it.
+
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:dcf_app/main.dart';
+
+/// Dart source with its string concatenations joined up.
+///
+/// A paragraph in these sheets is written as several adjacent literals
+/// wrapped at the line length, so a phrase can straddle a quote: the
+/// terms really do say "if paid plans are introduced", and the source
+/// really does read `'...if paid ' 'plans are introduced...'`. Matching
+/// on the raw source reported the sentence missing from a document that
+/// contains it. The comma between list items is what stops this joining
+/// two separate paragraphs.
+String joinLiterals(String source) =>
+    source.replaceAll(RegExp(r"'\s*'"), '');
+
+/// Read from the source, because the paragraphs are a const list inside a
+/// function and there is no other way to see them without pumping the
+/// sheet for every assertion.
+String get privacySheetSource {
+  final source = File('lib/main.dart').readAsStringSync();
+  final start = source.indexOf('Future<void> showPrivacySheet');
+  expect(start, greaterThan(-1), reason: 'the privacy sheet has moved');
+  final end = source.indexOf('Future<void> showTermsSheet', start);
+  return joinLiterals(source.substring(start, end));
+}
+
+String get termsSheetSource {
+  final source = File('lib/main.dart').readAsStringSync();
+  final start = source.indexOf('Future<void> showTermsSheet');
+  expect(start, greaterThan(-1));
+  // To the next top-level declaration, found FROM start. Searching from
+  // the beginning of the file returned an index before this one and the
+  // slice came back as a single line, which read as "the sheet lost its
+  // paragraphs" rather than as the bug it was.
+  final end = source.indexOf('\nFuture<', start + 1);
+  return joinLiterals(
+      source.substring(start, end < 0 ? source.length : end));
+}
+
+void main() {
+  group('the claims that were false', () {
+    // Each entry is a phrase that was in the shipped app and is not true
+    // of it. Matching is on the phrase, because that is what a reader
+    // saw.
+    const retired = [
+      'has no accounts',
+      'no sign-in and no database',
+      'We do not ask who you are',
+      'have no way to know',
+      'Nothing you do here is recorded',
+      'we have no address to send one to',
+      'Because we store nothing',
+      'there is nothing to export, correct or delete',
+      'We do not store the ticker, the valuation, or anything',
+    ];
+
+    for (final claim in retired) {
+      test('"$claim" is gone', () {
+        expect(privacySheetSource, isNot(contains(claim)),
+            reason: 'this was false from the day sign-in shipped');
+      });
+    }
+  });
+
+  group('what the sheet now has to say, because the app does it', () {
+    // Tied to the features themselves: if one of these is removed, the
+    // sentence should go too, and this test is where that is noticed.
+    const required = {
+      'accounts exist at all': 'Accounts are optional',
+      'an anonymous account is created': 'anonymous account',
+      'an email address is kept on sign-in': 'email address',
+      'a watchlist is stored': 'watchlist',
+      'deletion is possible': 'delete',
+      'feedback can be sent': 'Feedback',
+      'the full policy is reachable': '/privacy',
+    };
+
+    required.forEach((what, phrase) {
+      test('it mentions $what', () {
+        expect(privacySheetSource, contains(phrase));
+      });
+    });
+  });
+
+  group('the sheet and the policy do not contradict each other', () {
+    test('neither asserts that nothing is stored', () {
+      // PRIVACY.md DOES contain the old sentences - quoted, in the
+      // section explaining why they could not stand. That is the
+      // opposite of the problem, so the check is not "does the phrase
+      // appear" but "does it appear as an assertion": anything outside a
+      // blockquote.
+      final asserted = File('../PRIVACY.md')
+          .readAsLinesSync()
+          .where((l) => !l.trimLeft().startsWith('>'))
+          .join(' ');
+      for (final text in [privacySheetSource, asserted]) {
+        expect(text, isNot(contains('we store nothing')));
+        expect(text, isNot(contains('no accounts, no sign-in')));
+      }
+    });
+
+    test('the old text is still quoted, so the change is explained', () {
+      // If someone deletes that section, a reader has no way to learn
+      // that the policy changed or why - and the honesty of the whole
+      // document rests on saying so.
+      final quoted = File('../PRIVACY.md')
+          .readAsLinesSync()
+          .where((l) => l.trimLeft().startsWith('>'))
+          .join(' ');
+      expect(quoted, contains('no accounts, no sign-in'));
+    });
+
+    test('both point at the same deletion route', () {
+      final policy = File('../PRIVACY.md').readAsStringSync();
+      expect(policy, contains('/delete'));
+      expect(privacySheetSource, contains('/delete'));
+    });
+  });
+
+  group('the terms sheet keeps up with the written terms', () {
+    test('it no longer claims to have no governing-law clause', () {
+      // Its own doc comment used to justify the omission by saying the
+      // app had no accounts.
+      expect(termsSheetSource, isNot(contains('no governing-law clause,')));
+    });
+
+    test('it carries the clauses TERMS.md carries', () {
+      for (final phrase in ['Singapore', 'liable', 'paid plans']) {
+        expect(termsSheetSource, contains(phrase), reason: phrase);
+      }
+    });
+
+    test('TERMS.md covers everything it was asked to', () {
+      // Whitespace-normalised, because Markdown is hard-wrapped at about
+      // 72 columns and half of these phrases straddle a line break. The
+      // first version of this test reported "free valuation allowance"
+      // missing from a document that says it, two words either side of a
+      // newline.
+      // Case-folded as well as whitespace-normalised: the document
+      // capitalises a phrase at the start of a sentence, and a test that
+      // cares about that is testing the prose style rather than the
+      // coverage it is meant to check.
+      final terms = File('../TERMS.md')
+          .readAsStringSync()
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .toLowerCase();
+      for (final phrase in [
+        'not financial advice',
+        'out of date',
+        'securities and exchange commission',
+        'no warranty',
+        'limitation of liability',
+        'scraping',
+        'free valuation allowance',
+        'paid plans may be introduced',
+        'changes to these terms',
+        'governing law',
+        'singapore',
+      ]) {
+        expect(terms, contains(phrase), reason: phrase);
+      }
+    });
+  });
+
+  group('both documents are reachable from the app', () {
+    testWidgets('the About sheet links each of them', (tester) async {
+      await tester.pumpWidget(const DcfApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('About and disclaimer'));
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(TextButton, 'Privacy'), findsWidgets);
+      expect(find.widgetWithText(TextButton, 'Terms of use'), findsWidgets);
+      expect(find.byKey(const Key('about-send-feedback')), findsOneWidget);
+      expect(find.byKey(const Key('about-report-problem')), findsOneWidget);
+    });
+  });
+}

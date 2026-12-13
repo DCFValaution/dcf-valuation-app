@@ -60,8 +60,18 @@ void main() {
     expect(find.text('Intrinsic'), findsWidgets);
   });
 
+  // The privacy phrase used to be "no accounts, no sign-in", which this
+  // test held in place for months after it stopped being true. The app
+  // has Firebase Auth, a Firestore document per account, a watchlist,
+  // saved valuations and an email address on the account screen - so the
+  // sentence this asserted was one the app disproved, and the assertion
+  // is what made it look checked. What it should pin is a claim the app
+  // keeps, so this now pins the opposite one.
+  //
+  // See test/privacy_claims_test.dart, which lists every sentence that
+  // was wrong and fails if any of them comes back.
   for (final entry in const [
-    ('Privacy', 'no accounts, no sign-in'),
+    ('Privacy', 'Accounts are optional'),
     ('Terms of use', 'provided as-is'),
   ]) {
     testWidgets('the ${entry.$1} sheet opens and says what it must', (

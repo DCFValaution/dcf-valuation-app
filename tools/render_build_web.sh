@@ -31,6 +31,16 @@ git config --global --add safe.directory "${FLUTTER_DIR}" || true
 flutter --version
 flutter config --enable-web
 
+# Placeholders must not reach a published build. Exits non-zero and says
+# which line to change.
+./tools/check_release_ready.sh
+
+# The privacy policy and terms are bundled as assets so /privacy and
+# /terms can serve them. They are copied from the repository root, so the
+# copy has to be refreshed before the build or the deployed page serves
+# whatever text was committed last time the copy was made.
+./tools/sync_legal_assets.sh
+
 cd app
 flutter pub get
 

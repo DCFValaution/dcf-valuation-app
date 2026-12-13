@@ -13,6 +13,10 @@ import 'glossary_sheet.dart';
 import 'free_valuations.dart';
 import 'sign_in_sheet.dart';
 import 'hypothetical_screen.dart';
+import 'feedback.dart';
+import 'feedback_sheet.dart';
+import 'legal_documents.dart';
+import 'legal_page.dart';
 import 'relative_controller.dart';
 import 'result_guide.dart';
 import 'relative_view.dart';
@@ -307,8 +311,17 @@ class DcfApp extends StatelessWidget {
   /// route costs no new service and no DNS. `path` is injected by tests;
   /// in the app it is the address bar, which on Android is always "/".
   Widget _home() {
-    if (isDeleteRoute(path ?? Uri.base.path)) {
+    final here = path ?? Uri.base.path;
+    if (isDeleteRoute(here)) {
       return DeleteAccountRoute(service: accounts);
+    }
+    // /privacy and /terms, which Play requires as working URLs and which
+    // until now rendered this screen: the static host rewrites every path
+    // to index.html, so they returned HTTP 200 with the Value tab behind
+    // it and any check looking for a 200 was satisfied.
+    final legal = legalRouteFor(here);
+    if (legal != null) {
+      return LegalPage(document: legal);
     }
     // The default is HERE, not inside the shell, and never absent.
     //
@@ -797,6 +810,19 @@ class _ValuationScreenState extends State<ValuationScreen>
     });
   }
 
+  /// Belt and braces, and known to be: no test can tell whether this runs.
+  ///
+  /// Making the whole method a no-op survives the suite, and it survives
+  /// it correctly. [_beginWaitingFeedback] opens every valuation by
+  /// cancelling the timer and clearing the flag, [dispose] cancels it as
+  /// well, and the notice is only ever rendered inside the loading
+  /// skeleton - so a flag left set has nowhere to show itself. The
+  /// mutation is equivalent, not an untested path.
+  ///
+  /// Keep it anyway: it means a result on screen never has a timer still
+  /// running behind it, which is cheap to guarantee here and tedious to
+  /// reason about at each new call site. Don't write a test that pretends
+  /// to cover it.
   void _endWaitingFeedback() {
     _wakingTimer?.cancel();
     _wakingTimer = null;
@@ -1910,6 +1936,9 @@ class _ValuationScreenState extends State<ValuationScreen>
                         child: RelativeView(
                           controller: _relativeController!,
                           peerSearch: _peerSearch,
+                          // So a cold start on this tab is explained as
+                          // one, rather than as the rate limit it is not.
+                          serverAwake: _serverAwake,
                           intrinsicAdjusted: _activeOverrides.isNotEmpty,
                           // Passed unconditionally: the peer comparison arrives after
                           // this build, and notifies the view rather than this screen,
@@ -2097,6 +2126,25 @@ class _ValuationScreenState extends State<ValuationScreen>
                                 },
                               ),
                             ],
+                            // At the very bottom, after the sliders and
+                            // the panel: a reader reports a problem once
+                            // they have looked at everything, and a
+                            // complaint button above the figures invites
+                            // one before there is anything to complain
+                            // about. Carries the ticker and the figure as
+                            // displayed, and nothing about the reader.
+                            const SizedBox(height: AppSpacing.xxl),
+                            ReportThisValuation(
+                              ticker: _resultTicker,
+                              // As displayed, symbol and all. "What the
+                              // reader saw" is the fact worth sending,
+                              // not a number re-derived here that could
+                              // round differently from the one on
+                              // screen, so this matches the format
+                              // _SuccessCard._money uses for the
+                              // headline figure.
+                              figure: '\$${(_displayIntrinsic ?? result.intrinsicValuePerShare).toStringAsFixed(2)}',
+                            ),
                           ],
                         ),
                       ),
@@ -3295,7 +3343,21 @@ class _DividendBasisCard extends StatelessWidget {
 /// styled like an error is one people learn to dismiss; this needs to be
 /// read once and remembered, and it sits next to the number it qualifies.
 /// Tapping opens the full text.
-/// What happens to what the user types, which is: nothing.
+/// What happens to what the user types.
+///
+/// THIS TEXT WAS FALSE FOR MONTHS AND THAT IS THE POINT OF THE TEST
+/// BESIDE IT. It was written before accounts existed and said, in order:
+/// no accounts, no sign-in, no database, nothing recorded, no email
+/// address to send to, and "because we store nothing, there is nothing to
+/// export, correct or delete". Every one of those became untrue the day
+/// sign-in shipped - there is Firebase Auth, a Firestore document per
+/// account, a watchlist, saved valuations and an email address on the
+/// account screen - and the app went on showing it. PRIVACY.md was kept
+/// current; this was not, and nothing compared the two.
+///
+/// `test/privacy_claims_test.dart` now fails on the specific sentences
+/// that were wrong, so the particular way this rotted cannot happen
+/// again in the same words.
 ///
 /// Written to be true rather than reassuring. The gstatic paragraph is the
 /// one most apps leave out - the web build really does fetch its engine and
@@ -3313,15 +3375,33 @@ Future<void> showPrivacySheet(BuildContext context) => _legalSheet(
   context,
   title: 'Privacy',
   paragraphs: const [
-    'Intrinsic has no accounts, no sign-in and no database. We do not ask '
-        'who you are and have no way to know.',
-    'When you value a company, your device sends us the ticker symbol. We '
-        'use it to fetch that company’s published financials and return '
-        'a valuation. We do not store the ticker, the valuation, or anything '
-        'else about your session. Nothing you do here is recorded.',
-    'No cookies. No analytics. No advertising or tracking of any kind. No '
-        'marketing emails — we have no address to send one to. Your data '
-        'is never used to train any AI model.',
+    'Accounts are optional and everything works without one. You can value '
+        'any company, change any assumption and export the spreadsheet '
+        'without signing in. Signing in is offered in one place: when you '
+        'save a company to a watchlist, save a valuation, or pass the free '
+        'valuation limit.',
+    'If you do not sign in, the app still creates an anonymous account for '
+        'your installation, which is how the free allowance is counted. It '
+        'holds no name and no email address.',
+    'If you do sign in with Google, we keep the account identifier Google '
+        'gives us and your email address, so the account screen can show '
+        'whose account it is and your saved work can be found again. We do '
+        'not receive your password, and we do not ask for your name, photo '
+        'or contacts.',
+    'What we store is what you asked us to keep: the companies on your '
+        'watchlist, the valuations you saved, and your free valuation '
+        'count. Valuing a company is not itself recorded - the ticker is '
+        'used to fetch that company’s filings and is not kept.',
+    'You can delete your account and everything in it from the Account '
+        'tab, or at intrinsic-web.onrender.com/delete. Deletion is '
+        'immediate and is not reversible.',
+    'Feedback and problem reports are whatever you choose to type. The app '
+        'can open your own mail app with a message already started, '
+        'containing the app version, whether you are on Android or the '
+        'web, and for a problem report the ticker and figure on your '
+        'screen. Nothing else, and nothing is sent unless you press send.',
+    'No analytics. No advertising or tracking of any kind. No marketing '
+        'emails. Your data is never used to train any AI model.',
     'Company financials come from a third-party market data provider; we '
         'request them from our own server, so your device never contacts '
         'them and they never see you. The web version loads its '
@@ -3329,17 +3409,23 @@ Future<void> showPrivacySheet(BuildContext context) => _legalSheet(
         'network, which means Google’s servers see your IP address when '
         'the page loads, as they would for any site using those files. They '
         'set no cookies.',
-    'The app and its server run on Render. Like any web host, Render keeps '
-        'standard server logs, which include IP addresses.',
-    'Because we store nothing, there is nothing to export, correct or '
-        'delete.',
+    'Signing in uses Firebase, which is Google. The app and its server run '
+        'on Render. Like any web host, Render keeps standard server logs, '
+        'which include IP addresses.',
+    'The full policy, including what the Play data-safety form says, is at '
+        'intrinsic-web.onrender.com/privacy.',
   ],
 );
 
-/// What is and is not being promised. No liability caps, no indemnities and
-/// no governing-law clause: enterprise machinery on a free app with no
-/// accounts is noise, and noise in a legal document is where the important
-/// sentence goes to hide.
+/// What is and is not being promised.
+///
+/// This used to justify its own omissions in a doc comment: "no liability
+/// caps, no indemnities and no governing-law clause: enterprise machinery
+/// on a free app with no accounts is noise". The app has accounts now,
+/// and that reasoning retired with them. The full terms at /terms carry
+/// the liability and governing-law clauses; this sheet stays the short,
+/// readable form, because the rest of that sentence was right - noise in
+/// a legal document is where the important sentence goes to hide.
 Future<void> showTermsSheet(BuildContext context) => _legalSheet(
   context,
   title: 'Terms of use',
@@ -3356,7 +3442,16 @@ Future<void> showTermsSheet(BuildContext context) => _legalSheet(
     'Please don’t attempt to disrupt the service or overload it with '
         'automated requests. There are rate limits; they are there to keep '
         'it working for everyone.',
-    'The service may change or stop at any time.',
+    'The service may change or stop at any time. It is free today; if paid '
+        'plans are introduced, anything free now will not silently start '
+        'costing money - you will be told in the app first.',
+    'To the fullest extent the law allows, we are not liable for any loss '
+        'arising from using Intrinsic, including investment losses. '
+        'Liability that cannot lawfully be excluded is not excluded.',
+    'These terms are governed by the laws of Singapore. If your own '
+        'consumer law gives you rights that a clause like that cannot take '
+        'away, those rights still apply.',
+    'The full terms are at intrinsic-web.onrender.com/terms.',
   ],
 );
 
@@ -4104,6 +4199,25 @@ Future<void> showDisclaimerSheet(BuildContext context) {
               icon: const Icon(Icons.gavel_rounded, size: 18),
               label: const Text('Terms of use'),
             ),
+            // Here as well as in the Account tab, because this sheet is
+            // reachable from every screen and from the first second of
+            // the app, without going anywhere.
+            TextButton.icon(
+              key: const Key('about-send-feedback'),
+              onPressed: () => sendFeedback(context, FeedbackDraft.general()),
+              icon: const Icon(Icons.mail_outline_rounded, size: 18),
+              label: const Text('Send feedback'),
+            ),
+            TextButton.icon(
+              key: const Key('about-report-problem'),
+              onPressed: () => sendFeedback(
+                context,
+                FeedbackDraft.problem(),
+              ),
+              icon: const Icon(Icons.flag_outlined, size: 18),
+              label: const Text('Report a problem'),
+            ),
+            const FeedbackAddressLine(),
             // Attribution, which is an obligation rather than a courtesy.
             // Almost everything this app is built on is BSD-3-Clause, and
             // that licence asks for the copyright notice to be reproduced

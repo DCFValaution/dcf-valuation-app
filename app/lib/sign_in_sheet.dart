@@ -19,6 +19,7 @@ import 'account_service.dart';
 import 'google_sign_in_button.dart';
 import 'release_log.dart';
 import 'theme.dart';
+import 'main.dart' show showPrivacySheet, showTermsSheet;
 
 /// Ask the reader to sign in, because they asked to save something.
 ///
@@ -234,6 +235,29 @@ class _SignInSheetState extends State<_SignInSheet> {
                 minimumSize: const Size.fromHeight(48),
               ),
               child: const Text('Not now'),
+            ),
+            // Below the choice, not above it: this sheet appears at the
+            // moment somebody is deciding whether to hand over a Google
+            // account, which is exactly when the terms stop being
+            // boilerplate. Quiet, because reading them is optional and
+            // signing in is the thing being asked.
+            Center(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  TextButton(
+                    key: const Key('sign-in-terms'),
+                    onPressed: () => showTermsSheet(context),
+                    child:
+                        Text('Terms of use', style: context.text.bodySmall),
+                  ),
+                  TextButton(
+                    key: const Key('sign-in-privacy'),
+                    onPressed: () => showPrivacySheet(context),
+                    child: Text('Privacy', style: context.text.bodySmall),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

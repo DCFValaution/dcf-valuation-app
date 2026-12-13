@@ -50,6 +50,12 @@ dependencies:
   shared_preferences: ^2.3.5
   share_plus: ^13.3.0
 
+  # Opens the reader's own mail app for feedback. Only ever handed a
+  # mailto: URI built in feedback.dart - never a web link from a server,
+  # because a launcher pointed at an attacker-supplied URL is a way out of
+  # the app.
+  url_launcher: ^6.3.1
+
   # Browser APIs for the web build's file delivery (Web Share / download).
   web: ^1.1.0
 
@@ -84,6 +90,15 @@ flutter:
     # approximation on a sign-in button is a compliance problem rather
     # than a detail. The only thing the app does to it is scale it.
     - assets/google_g.png
+
+    # The canonical privacy policy and terms, copied here from the
+    # repository root by tools/sync_legal_assets.sh. Bundled rather than
+    # retyped into Dart so there is exactly one text of each: a privacy
+    # policy that disagrees with itself is worse than one that is merely
+    # hard to find. Served as their own pages at /privacy and /terms,
+    # which Play requires and which previously rendered the Value tab.
+    - assets/legal/PRIVACY.md
+    - assets/legal/TERMS.md
 
   # To add assets to your application, add an assets section, like this:
   # assets:
