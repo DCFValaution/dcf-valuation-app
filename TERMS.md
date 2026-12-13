@@ -1,11 +1,5 @@
 # Terms of use
 
-**This is a draft for review.** It was written in plain English by someone
-who is not a lawyer, to be read rather than to be impressive. If you are
-reviewing it, the test to apply is not "does this sound legal" but "is
-every sentence here true, and would a reader understand what they are
-agreeing to".
-
 Last updated: 13 December 2026.
 
 By using Intrinsic you agree to what follows. If you do not agree, please
@@ -29,6 +23,8 @@ assumptions, and you can see every one of them.
 Intrinsic, that decision and its outcome are yours. Please do your own
 research, and consider speaking to a licensed financial professional.
 
+**It is for adults.** Intrinsic is intended for adults (18 and over).
+
 ## The estimates may be wrong
 
 **Expect them to be wrong sometimes.** A valuation is only ever as good as
@@ -38,7 +34,7 @@ describe a period that has already ended.
 
 **We refuse rather than guess where we can.** Where the model's mechanics
 make an estimate untrustworthy, the app says so instead of showing a
-number. That is a safeguard, not a guarantee - a figure being shown does
+number. That is a safeguard, not a guarantee — a figure being shown does
 not mean it is right.
 
 ## Where the data comes from
@@ -48,7 +44,7 @@ come from a third-party market data provider. Some figures come from
 filings published by the US Securities and Exchange Commission. Interest
 rates come from the US Treasury, exchange rates from the European Central
 Bank, and the equity risk premium and industry betas from Aswath
-Damodaran's published data, used with permission.
+Damodaran's publicly published data, used with his permission.
 
 **None of those sources endorses this app**, and none of them has checked
 what we do with their data. They may be delayed, incomplete, wrong, or
@@ -56,16 +52,18 @@ unavailable. We do not control them and we do not warrant them.
 
 ## Accounts, and using it fairly
 
-**You do not need an account** to value a company, change an assumption or
-export a spreadsheet. An account exists so a watchlist and saved
-valuations can follow you between devices.
+**You can value up to three companies without an account.** After those
+three, carrying on needs a Google sign-in, which is free. Changing the
+assumptions on a valuation and exporting it to a spreadsheet never need an
+account. An account also keeps your watchlist and your saved valuations
+with you across devices.
 
 **Keep your account to yourself.** You are responsible for what happens
 under your account. Tell us if you think someone else is using it.
 
 **Please use it as a person, not as a pipeline.** Automated scraping,
 bulk or machine-driven requests, and working around the free valuation
-allowance - for example by repeatedly creating accounts - are not
+allowance — for example by repeatedly creating accounts — are not
 permitted. There are rate limits, and they exist so the app keeps working
 for everyone. We may limit or end access that breaks this.
 
@@ -83,7 +81,7 @@ any particular time. The service may change, break or stop at any time.
 ## Limitation of liability
 
 **To the fullest extent allowed by law, we are not liable for any loss
-arising from your use of Intrinsic** - including investment losses, lost
+arising from your use of Intrinsic** — including investment losses, lost
 profits, or losses caused by an estimate being wrong, out of date, or
 unavailable.
 
@@ -145,8 +143,9 @@ served at /terms. The page stops at the marker above, and
   individual was not wanted. If a company is registered later, the
   provider should be named here and in the no-warranty and liability
   sections.
-- **The contact address is a placeholder** and the test suite fails while
-  it is. It must be filled in before any release.
+- **The contact address is checked by the release gate.**
+  `tools/check_release_ready.sh` fails while it is a placeholder, so it
+  cannot reach a release unset.
 - **Governing law is Singapore** per the maintainer's instruction. Note
   that a governing-law clause does not override mandatory consumer
   protection law where a user lives, which is what the final sentence

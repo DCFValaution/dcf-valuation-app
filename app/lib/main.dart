@@ -3439,12 +3439,13 @@ Future<void> showTermsSheet(BuildContext context) => _legalSheet(
         'delayed, incomplete or incorrect.',
     'You are responsible for any decision you make. Do your own research '
         'and consider speaking to a licensed financial professional.',
+    'Intrinsic is intended for adults (18 and over).',
     'Please don’t attempt to disrupt the service or overload it with '
         'automated requests. There are rate limits; they are there to keep '
         'it working for everyone.',
     'The service may change or stop at any time. It is free today; if paid '
         'plans are introduced, anything free now will not silently start '
-        'costing money - you will be told in the app first.',
+        'costing money — you will be told in the app first.',
     'To the fullest extent the law allows, we are not liable for any loss '
         'arising from using Intrinsic, including investment losses. '
         'Liability that cannot lawfully be excluded is not excluded.',

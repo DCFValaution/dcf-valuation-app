@@ -25,6 +25,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:dcf_app/legal_documents.dart';
 import 'package:dcf_app/main.dart';
 
 /// Dart source with its string concatenations joined up.
@@ -182,9 +183,59 @@ void main() {
         'changes to these terms',
         'governing law',
         'singapore',
+        // Added at review: the age limit, and the allowance stated as it
+        // actually works rather than as "you do not need an account".
+        'intended for adults (18 and over)',
+        'three companies without an account',
       ]) {
         expect(terms, contains(phrase), reason: phrase);
       }
+    });
+
+    test('the terms no longer claim an account is never needed', () {
+      // The old sentence promised that valuing a company needs no account.
+      // Three valuations in, that stopped being true, and a term that is
+      // false is worse than one that is missing.
+      final terms = File('../TERMS.md')
+          .readAsStringSync()
+          .replaceAll(RegExp(r'\s+'), ' ');
+
+      expect(terms, isNot(contains('You do not need an account to value')));
+      expect(
+        terms,
+        contains('carrying on needs a Google sign-in, which is free'),
+      );
+    });
+
+    test('the published terms are no longer marked as a draft', () {
+      // It was published as a draft deliberately, for review. Once the
+      // review has happened the notice has to go, or every reader is told
+      // the terms they are agreeing to are provisional.
+      final terms = File('../TERMS.md').readAsStringSync();
+      final published = publicPartOf(terms);
+
+      expect(published, isNot(contains('draft for review')));
+      expect(published, contains('Last updated:'));
+    });
+
+    test('the terms set off clauses with em dashes, as the app does', () {
+      // The same rule `wording_review_test.dart` holds the glossary to.
+      // A legal document read on a phone is the last place to mix the two
+      // conventions.
+      final published = publicPartOf(File('../TERMS.md').readAsStringSync());
+      final offenders = published
+          .split('\n')
+          .where((line) => line.contains(' - '))
+          .toList();
+
+      expect(offenders, isEmpty, reason: 'use an em dash (\u2014)');
+    });
+
+    test('the in-app summary carries the age limit too', () {
+      // Two texts, one of them a summary: the summary may be shorter, it
+      // may not be missing a term the full text sets.
+      expect(termsSheetSource, contains('adults (18 and over)'));
+      expect(termsSheetSource, isNot(contains('costing money - ')));
     });
   });
 
