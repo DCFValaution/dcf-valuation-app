@@ -81,7 +81,7 @@ account you have — and the anonymous identifier and its counter are
 deleted at that moment.
 
 **Where it is held.** Your account and saved work are stored in Google
-Firestore, in Singapore (Google Cloud region `asia-southeast1`). Google
+Firestore, in Singapore (Google Cloud region asia-southeast1). Google
 processes it on our behalf and under our instructions; it is not used for Google's own purposes, and it is not
 shared with anyone else. We do not sell data, and there is nobody to sell
 it to.
@@ -99,9 +99,9 @@ read a result. On the web these are held in the browser's own storage for
 this site. None of it is sent to us, and none of it is used to recognise
 you anywhere else.
 
-**Deleting your account.** Open Account and choose *Delete account and all
-data*. You can also do it without the app, at
-`https://intrinsic-web.onrender.com/delete`. Either removes your account,
+**Deleting your account.** Open Account and choose **Delete account and
+all data**. You can also do it without the app, at
+https://intrinsic-web.onrender.com/delete. Either removes your account,
 your watchlist, your saved valuations and your valuation counter. The
 deletion happens as the request runs rather than being queued for later,
 and we keep no backups of our own, so there is no second copy of your
@@ -145,8 +145,8 @@ app and the signed-in session from your device; the copy on our servers
 stays until you ask for it to be deleted. If you have uninstalled the app
 and want your data gone, use the web link above.
 
-**Getting a copy.** Account → *Download my data* gives you everything we
-hold about you as a JSON file. There is no form and no wait.
+**Getting a copy.** Account → **Download my data** gives you everything
+we hold about you as a JSON file. There is no form and no wait.
 
 **Where the figures come from.** Company financials come from a
 third-party market data provider; we request them from our own server, so
@@ -165,7 +165,6 @@ not need an account to ask, and you do not need to explain why. Deleting
 your account does not require asking us at all — the app and the web link
 above both do it without us.
 
----
 
 **Feedback and problem reports are whatever you choose to type.** The
 app can open your own mail app with a message already started. That

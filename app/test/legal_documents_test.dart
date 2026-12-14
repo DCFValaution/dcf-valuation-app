@@ -103,6 +103,60 @@ void main() {
       }
     });
 
+    // WHY THIS EXISTS. `parseLegalMarkdown` understands six block forms
+    // and exactly one inline form. Anything else in the source does not
+    // fail, does not warn, and is not dropped: it is PRINTED, punctuation
+    // and all. A reader at /privacy met "Open Account and choose *Delete
+    // account and all data*", backticks around a URL, and a paragraph
+    // whose entire content was "---".
+    //
+    // Nothing in the suite could have caught it, because every other test
+    // asks what the text SAYS and this is about what it LOOKS like. So
+    // the rule is stated here instead: the published part of a legal
+    // document may contain only markup the parser renders.
+    group('the published text uses only markup the parser renders', () {
+      const unsupported = <String, String>{
+        'inline code spans': r'`[^`]+`',
+        'single-asterisk emphasis': r'(?<![*\w])\*(?!\*)[^*]+?\*(?!\*)',
+        'underscore emphasis': r'(?<![\w_])_[^_\n]+_(?![\w_])',
+        'inline links': r'\[[^\]]+\]\([^)]+\)',
+        'autolinks': r'<https?://[^>]+>',
+        // ^ and $ below are per line, hence multiLine on the RegExp.
+        'numbered lists': r'^\s*\d+\.\s',
+        'horizontal rules': r'^-{3,}\s*$',
+      };
+
+      for (final doc in LegalDocument.values) {
+        final published =
+            publicPartOf(File(doc.asset).readAsStringSync());
+
+        unsupported.forEach((what, pattern) {
+          test('${doc.asset} has no $what', () {
+            final offenders = RegExp(pattern, dotAll: true, multiLine: true)
+                .allMatches(published)
+                .map((m) => m.group(0)!.replaceAll(RegExp(r'\s+'), ' '))
+                .toList();
+
+            expect(offenders, isEmpty,
+                reason: 'the parser prints this rather than rendering it; '
+                    'write it as plain text or **bold**');
+          });
+        });
+      }
+
+      test('bold is still used, so the rule above has not banned it all',
+          () {
+        // Without this, deleting every ** from both documents would pass
+        // the whole group above.
+        for (final doc in LegalDocument.values) {
+          final published =
+              publicPartOf(File(doc.asset).readAsStringSync());
+          expect(RegExp(r'\*\*[^*]+\*\*').hasMatch(published), isTrue,
+              reason: '${doc.asset} lost its bold leads');
+        }
+      });
+    });
+
     test("the privacy page stops before the reviewers' instructions", () {
       final published = publicPartOf(
           File(LegalDocument.privacy.asset).readAsStringSync());

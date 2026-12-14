@@ -11,7 +11,7 @@ that rests on it says so at the same volume as the other things that change
 the answer.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -134,7 +134,25 @@ def test_the_stored_rate_is_a_caution_not_an_aside():
     assert got.kind == "risk_free_fallback"
 
 
-def test_the_headline_says_what_happened_and_when_the_rate_is_from():
+def _a_day_the_stored_rate_is_still_fresh(monkeypatch):
+    """Pin the clock just inside the staleness threshold.
+
+    WHY THIS IS NOT date.today(). Two tests below assert the fresh
+    headline and the fresh is_stale flag, and both used the real calendar
+    - so they passed while FALLBACK_RISK_FREE_AS_OF was recent and failed
+    the morning it turned 31 days old, reporting the stale branch as a
+    regression in code nobody had touched. Which branch is under test is
+    the test's decision.
+    """
+    monkeypatch.setattr(
+        Asm, "_today",
+        lambda: Asm.FALLBACK_RISK_FREE_AS_OF + timedelta(
+            days=Asm.RISK_FREE_STALE_AFTER_DAYS))
+
+
+def test_the_headline_says_what_happened_and_when_the_rate_is_from(
+        monkeypatch):
+    _a_day_the_stored_rate_is_still_fresh(monkeypatch)
     got = A.stored_rate_warning({"risk_free_rate": _Prov(0.0515, "default")})
     assert "live interest rate was unavailable" in got.headline
     assert "5.15%" in got.headline
@@ -150,11 +168,21 @@ def test_the_headline_hardens_once_the_stored_rate_is_itself_old(monkeypatch):
     assert "may be out of date" not in got.headline
 
 
-def test_the_detail_carries_the_figures_for_the_app():
+def test_the_detail_carries_the_figures_for_the_app(monkeypatch):
+    _a_day_the_stored_rate_is_still_fresh(monkeypatch)
     got = A.stored_rate_warning({"risk_free_rate": _Prov(0.0515, "default")})
     assert got.detail["rate"] == 0.0515
     assert got.detail["as_of"] == Asm.risk_free_as_of_text()
     assert got.detail["is_stale"] is False
+
+
+def test_the_detail_says_so_once_the_stored_rate_is_old(monkeypatch):
+    monkeypatch.setattr(
+        Asm, "_today",
+        lambda: Asm.FALLBACK_RISK_FREE_AS_OF + timedelta(
+            days=Asm.RISK_FREE_STALE_AFTER_DAYS + 1))
+    got = A.stored_rate_warning({"risk_free_rate": _Prov(0.0515, "default")})
+    assert got.detail["is_stale"] is True
 
 
 # ---------------------------------------------------------------------------
