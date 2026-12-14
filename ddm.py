@@ -27,7 +27,8 @@ comparable.
 from dataclasses import dataclass
 from typing import List, Optional
 
-from dcf import SENSITIVITY_GROWTH_STEP, SENSITIVITY_OFFSETS, SENSITIVITY_WACC_STEP
+from dcf import (PERPETUITY_MARGIN, SENSITIVITY_GROWTH_STEP,
+                 SENSITIVITY_OFFSETS, SENSITIVITY_WACC_STEP)
 
 # The DCF steps its discount-rate axis by the WACC step. The DDM's discount
 # rate is the cost of equity, and it is stepped by the same amount.
@@ -66,11 +67,21 @@ class DDMResult:
     current_price: float
     upside_downside: float          # fraction, e.g. -0.12
     tv_pct_of_value: float          # fraction
-    # [cost_of_equity_row][g_col] -> value per share. None where g >= r,
-    # for which the perpetuity has no finite value.
+    # [cost_of_equity_row][g_col] -> value per share. None where terminal
+    # growth comes within PERPETUITY_MARGIN of the cost of equity, for
+    # which the perpetuity stops meaning anything long before it stops
+    # being finite.
     sensitivity: List[List[Optional[float]]]
     sensitivity_costs_of_equity: List[float]
     sensitivity_gs: List[float]
+    # Where the company's own case sits. The middle of both axes when the
+    # grid is symmetric; the lowest cost of equity and the highest growth
+    # when it is one-sided, which is the corner where the two run closest.
+    sensitivity_centre_row: int
+    sensitivity_centre_col: int
+    # True when the axes had to run one way to stay computable. See
+    # _ddm_sensitivity_axes.
+    sensitivity_one_sided: bool
 
 
 def _validate(inputs: DDMInputs, a: DDMAssumptions) -> None:
@@ -109,6 +120,75 @@ def _two_stage(d0: float, r: float, g1: float, n: int,
     return years, pv_sum, terminal_value, pv_terminal_value
 
 
+def _ddm_cell_is_computable(cost: float, growth: float) -> bool:
+    """Whether a cell's perpetuity still means anything.
+
+    The guard used to be `growth >= cost`, which declines only the cells
+    where the perpetuity is infinite or negative. One step below that line
+    it is finite and absurd: at a tenth of a point of headroom the terminal
+    value is seventy times the dividend, and a single such cell takes the
+    table's range and its colour scale with it.
+
+    So the same three points the DCF holds its terminal growth below its
+    discount rate. The two grids now decline on the same rule, which is
+    what lets the app describe them in one sentence.
+    """
+    return growth <= max(cost - PERPETUITY_MARGIN, 0.0) and growth < cost
+
+
+def _ddm_sensitivity_axes(cost: float, growth: float):
+    """(costs, growths, centre_row, centre_col, one_sided).
+
+    The DCF's rule, ported. Where the symmetric grid - a point of cost
+    either side, a point of growth either side - would contain a cell the
+    perpetuity cannot speak for, the axes turn instead of the cells
+    emptying: growth steps DOWN from the company's own rate and the cost
+    of equity steps UP, so the centre becomes the corner where the two run
+    closest and every other cell has strictly more headroom than it.
+
+    WHAT IS DIFFERENT FROM THE DCF, and it is not a detail. There the
+    derived terminal growth is capped at the discount rate less three
+    points, so the centre is safe by construction and a test says it can
+    never blank. Here terminal growth is a flat 2.5% default that knows
+    nothing about the cost of equity, so the centre is safe by MEASUREMENT
+    rather than by construction: of the fourteen companies that reach this
+    model, the tightest is Allstate at 4.21 points and the widest
+    Citigroup at 7.68. Two of the fourteen - Allstate and Chubb - have a
+    symmetric grid that crosses the band and will turn their axes.
+
+    An override can still push terminal growth inside the band, because
+    the model validates only that it stays below the cost of equity. Then
+    even the corner cannot be computed, and run_ddm returns a grid of
+    nothing rather than a table built around a figure the perpetuity
+    cannot speak for. The headline is still shown, with the warnings it
+    already carries.
+    """
+    n = len(SENSITIVITY_OFFSETS)
+    centre = n // 2
+    symmetric_costs = [
+        cost if i == 0 else round(cost + i * SENSITIVITY_COST_OF_EQUITY_STEP, 10)
+        for i in SENSITIVITY_OFFSETS]
+    symmetric_gs = [
+        growth if i == 0 else round(growth + i * SENSITIVITY_GROWTH_STEP, 10)
+        for i in SENSITIVITY_OFFSETS]
+    if all(_ddm_cell_is_computable(c, g)
+           for c in symmetric_costs for g in symmetric_gs):
+        return symmetric_costs, symmetric_gs, centre, centre, False
+    if not _ddm_cell_is_computable(cost, growth):
+        # The company's own case is itself inside the band, so there is no
+        # corner to anchor a turned grid on and nothing to show. Reachable
+        # only through an override: the model validates that terminal
+        # growth stays below the cost of equity and nothing more, while
+        # every company that reaches it unaided has at least four points
+        # of headroom.
+        return [], [], -1, -1, False
+    costs = [cost if k == 0 else round(cost + k * SENSITIVITY_COST_OF_EQUITY_STEP, 10)
+             for k in range(n)]
+    gs = [growth if m == 0 else round(growth - m * SENSITIVITY_GROWTH_STEP, 10)
+          for m in range(n - 1, -1, -1)]
+    return costs, gs, 0, n - 1, True
+
+
 def run_ddm(inputs: DDMInputs, assumptions: DDMAssumptions) -> DDMResult:
     _validate(inputs, assumptions)
 
@@ -122,16 +202,14 @@ def run_ddm(inputs: DDMInputs, assumptions: DDMAssumptions) -> DDMResult:
     value = pv_sum + pv_terminal_value
 
     # --- Sensitivity, centred on this model's own r and g ------------------
-    # Rounded at 10dp for the same reason as the DCF grid: clean axis labels,
-    # while the centre cell still reproduces the headline value exactly.
-    costs = [round(r + i * SENSITIVITY_COST_OF_EQUITY_STEP, 10) for i in SENSITIVITY_OFFSETS]
-    growths = [round(g2 + i * SENSITIVITY_GROWTH_STEP, 10) for i in SENSITIVITY_OFFSETS]
+    costs, growths, centre_row, centre_col, one_sided = (
+        _ddm_sensitivity_axes(r, g2))
 
     sensitivity: List[List[Optional[float]]] = []
     for cost in costs:
         row: List[Optional[float]] = []
         for growth in growths:
-            if growth >= cost:
+            if not _ddm_cell_is_computable(cost, growth):
                 row.append(None)
                 continue
             _, s_pv, _, s_pv_tv = _two_stage(d0, cost, g1, n, growth)
@@ -150,4 +228,7 @@ def run_ddm(inputs: DDMInputs, assumptions: DDMAssumptions) -> DDMResult:
         sensitivity=sensitivity,
         sensitivity_costs_of_equity=costs,
         sensitivity_gs=growths,
+        sensitivity_centre_row=centre_row,
+        sensitivity_centre_col=centre_col,
+        sensitivity_one_sided=one_sided,
     )

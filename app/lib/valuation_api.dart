@@ -937,11 +937,11 @@ class SensitivityGrid {
 
   /// Why the axes run that way, for the footnote. Null where they straddle.
   String? get axesNote => oneSided
-      ? 'This company\'s terminal growth is already at its ceiling of three '
-            'points below the discount rate, so there is nothing above it to '
-            'show. The table runs the other way instead: slower growth across, '
-            'a higher discount rate down, and this company\'s own case in the '
-            'outlined corner'
+      ? 'Raising terminal growth and lowering the discount rate together '
+            'would bring them within three points of each other, where the '
+            'growth formula stops meaning anything. So the table runs one '
+            'way instead: slower growth across, a higher discount rate '
+            'down, and this company\'s own case in the outlined corner'
       : null;
 
   const SensitivityGrid({
@@ -972,13 +972,19 @@ class SensitivityGrid {
   /// cell inside that band is not computed at all. The dividend discount
   /// model has no such margin; its only impossible cell is one where growth
   /// reaches the discount rate outright.
-  static const _dcfGrowthBlank =
+  // ONE string, because the two models now decline on one rule: terminal
+  // growth within three points of the discount rate, where the perpetuity
+  // stops meaning anything rather than where it stops being finite.
+  //
+  // They were split apart deliberately when they differed - the dividend
+  // model declined only growth at or above the rate outright, and
+  // describing that as a three-point band was wrong about it. Sharing a
+  // string again is only correct for as long as the rules agree, so a
+  // Python test (test_the_two_grids_decline_on_the_same_rule) compares
+  // the two predicates directly and fails if either moves.
+  static const _growthBlank =
       'no value: terminal growth within three points of the discount rate, '
       'where the growth formula stops meaning anything';
-
-  static const _ddmGrowthBlank =
-      'no value: terminal growth at or above the discount rate, where the '
-      'growth formula breaks down';
 
   /// The DCF's WACC x terminal growth grid.
   static SensitivityGrid? fromDcf(Map<String, dynamic>? json) => _parse(
@@ -988,7 +994,7 @@ class SensitivityGrid {
     rowAxis: 'Discount rate (WACC)',
     columnAxis: 'Terminal growth',
     columnsArePercent: true,
-    blankMeaning: _dcfGrowthBlank,
+    blankMeaning: _growthBlank,
   );
 
   /// The DDM's cost of equity x terminal growth grid.
@@ -999,7 +1005,7 @@ class SensitivityGrid {
     rowAxis: 'Cost of equity',
     columnAxis: 'Terminal growth',
     columnsArePercent: true,
-    blankMeaning: _ddmGrowthBlank,
+    blankMeaning: _growthBlank,
   );
 
   /// The speculative estimate's target margin x years to profitability grid.

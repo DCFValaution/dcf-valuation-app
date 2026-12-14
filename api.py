@@ -1091,12 +1091,31 @@ class DDMSensitivityOut(BaseModel):
     costs_of_equity: list[float]
     growth_rates: list[float]
     grid: list[list[float | None]] = Field(
-        ..., description="[cost_of_equity_row][growth_col]; null where growth >= cost of equity"
+        ...,
+        description=(
+            "[cost_of_equity_row][growth_col]; null where terminal growth "
+            "comes within three points of the cost of equity, which is "
+            "where the perpetuity stops meaning anything rather than where "
+            "it stops being finite. A tenth of a point of headroom gives a "
+            "terminal value seventy times the dividend, and one such cell "
+            "takes the table's range with it."
+        ),
     )
     centre_cost_of_equity: float
     centre_terminal_growth: float
     centre_row: int
     centre_col: int
+    one_sided: bool = Field(
+        False,
+        description=(
+            "True where the axes had to run one way to stay computable: "
+            "terminal growth DOWN from the company's own rate and the cost "
+            "of equity UP, with the company's own case in the top-right "
+            "corner rather than the middle. Two of the fourteen companies "
+            "that reach this model have a symmetric grid that would cross "
+            "the band."
+        ),
+    )
 
 
 class DDMValuationResponse(BaseModel):
@@ -1124,7 +1143,17 @@ class DDMValuationResponse(BaseModel):
     cost_of_equity_inputs: list[AssumptionOut] = Field(
         ..., description="Where each CAPM input came from"
     )
-    sensitivity: DDMSensitivityOut
+    sensitivity: DDMSensitivityOut | None = Field(
+        None,
+        description=(
+            "Null where the company's own cost of equity and terminal "
+            "growth are themselves within three points of each other, so "
+            "there is no cell the perpetuity can speak for and no corner "
+            "to anchor a turned grid on. Reachable only by override: every "
+            "company that reaches this model unaided has at least four "
+            "points of headroom."
+        ),
+    )
     projection: list[DividendYearOut]
     warnings: list[str]
     warning_items: list[WarningOut] = Field(
@@ -1774,7 +1803,11 @@ def _serialise_ddm(report: DDMReport) -> DDMValuationResponse:
     diagnostics = report.derived.diagnostics
     combined = {**report.derived.provenance, **report.derived.capm_inputs}
     levers = {name: combined[name] for name in GLOBAL_LEVERS if name in combined}
-    centre = len(r.sensitivity_costs_of_equity) // 2
+    # The grid is empty where the company's own case is itself inside the
+    # band the perpetuity cannot speak for - reachable only by override.
+    # A table of neighbours around a figure that cannot be computed is
+    # worse than no table, and the app already draws none.
+    has_grid = bool(r.sensitivity_costs_of_equity) and r.sensitivity_centre_row >= 0
 
     return DDMValuationResponse(
         snapshot=_snapshot_out(report.snapshot),
@@ -1816,15 +1849,17 @@ def _serialise_ddm(report: DDMReport) -> DDMValuationResponse:
         global_levers=_assumption_list(levers),
         cost_of_equity_build_up=diagnostics.get("capm", {}),
         cost_of_equity_inputs=_assumption_list(report.derived.capm_inputs),
-        sensitivity=DDMSensitivityOut(
+        sensitivity=(DDMSensitivityOut(
             costs_of_equity=r.sensitivity_costs_of_equity,
             growth_rates=r.sensitivity_gs,
             grid=r.sensitivity,
-            centre_cost_of_equity=r.sensitivity_costs_of_equity[centre],
-            centre_terminal_growth=r.sensitivity_gs[centre],
-            centre_row=centre,
-            centre_col=centre,
-        ),
+            centre_cost_of_equity=r.sensitivity_costs_of_equity[
+                r.sensitivity_centre_row],
+            centre_terminal_growth=r.sensitivity_gs[r.sensitivity_centre_col],
+            centre_row=r.sensitivity_centre_row,
+            centre_col=r.sensitivity_centre_col,
+            one_sided=r.sensitivity_one_sided,
+        ) if has_grid else None),
         projection=[
             DividendYearOut(period=y.period, dividend=y.dividend,
                             discount_factor=y.discount_factor, pv_dividend=y.pv_dividend)

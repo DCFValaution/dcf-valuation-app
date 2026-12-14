@@ -235,8 +235,28 @@ void main() {
       );
 
       expect(find.byKey(const Key('sensitivity-axes-note')), findsOneWidget);
-      expect(find.textContaining('already at its ceiling'), findsOneWidget);
       expect(find.text('—'), findsNothing);
+
+      // The note has to carry three things, because a reader who is shown
+      // a table running one way and is told only "there is no room" learns
+      // nothing they can act on: WHY the axes turned, WHICH way they now
+      // run, and WHERE this company's own case sits.
+      final note = ValuationSuccess.fromJson(edgeCase('aapl_one_sided_axes'))
+          .sensitivity!
+          .axesNote!;
+      expect(note, contains('Raising terminal growth'),
+          reason: 'the reason is what would happen, not a bare statement '
+              'that there is no room');
+      expect(note, contains('lowering the discount rate'));
+      expect(note, contains('within three points of each other'));
+      expect(note, contains('slower growth across'));
+      expect(note, contains('higher discount rate down'));
+      expect(note, contains('outlined corner'));
+      expect(note, isNot(contains('ceiling')),
+          reason: 'true of the DCF, whose growth is capped three points '
+              'below its discount rate, and false of the dividend model, '
+              'whose terminal growth is a flat default that knows nothing '
+              'about the cost of equity');
     });
 
     testWidgets('a grid with room on both sides says nothing of the sort',
@@ -346,13 +366,18 @@ void main() {
       },
     );
 
-    // The two grids decline cells for different reasons, so they must not
-    // share one sentence. The DCF holds terminal growth three points below
-    // the discount rate; the dividend discount model has no such margin and
-    // only declines growth that reaches the rate outright. One shared
-    // string described the DCF wrongly, saying "at or above" of cells up to
-    // three points below.
-    test('the DCF explains a blank as the three-point band', () {
+    // The two grids now decline cells on ONE rule: terminal growth within
+    // three points of the discount rate, where the perpetuity stops
+    // meaning anything rather than where it stops being finite.
+    //
+    // They were split apart deliberately when they differed. The dividend
+    // model used to decline only growth at or above the rate outright, and
+    // one shared string described the DCF wrongly, saying "at or above" of
+    // cells up to three points below. Sharing a string again is only
+    // correct for as long as the rules agree, which a Python test
+    // (test_the_two_grids_decline_on_the_same_rule) checks by comparing
+    // the two predicates directly.
+    test('a blank is explained as the three-point band', () {
       final grid = dcfWithABlank();
 
       expect(grid.hasBlanks, isTrue);
@@ -363,12 +388,12 @@ void main() {
       expect(
         grid.blankMeaning,
         isNot(contains('at or above')),
-        reason: 'the DCF declines cells well below the discount rate, so '
+        reason: 'both grids decline cells well below the discount rate, so '
             '"at or above" understates the band to a reader',
       );
     });
 
-    test('the dividend discount model keeps its own, narrower reason', () {
+    test('and the dividend model gives the reader the same reason', () {
       final ddm = SensitivityGrid.fromDdm(const {
         'costs_of_equity': [0.08, 0.085, 0.09],
         'growth_rates': [0.02, 0.025, 0.03],
@@ -381,9 +406,10 @@ void main() {
         'centre_col': 1,
       })!;
 
-      expect(ddm.blankMeaning, contains('at or above the discount rate'));
-      expect(ddm.blankMeaning, isNot(equals(dcfWithABlank().blankMeaning)),
-          reason: 'sharing one string is how the wrong wording spread');
+      expect(ddm.blankMeaning, equals(dcfWithABlank().blankMeaning),
+          reason: 'one rule, so one sentence; two sentences for one rule is '
+              'how a reader learns the two models differ when they do not');
+      expect(ddm.blankMeaning, isNot(contains('at or above')));
     });
 
     test('the range ignores blanks', () {

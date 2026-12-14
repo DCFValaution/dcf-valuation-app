@@ -270,6 +270,58 @@ def test_the_ddm_sensitivity_centre_is_the_headline(client):
         body["intrinsic_value_per_share"])
 
 
+def test_a_one_sided_ddm_grid_is_served_as_one(client):
+    """The axes turn where the symmetric grid would cross the band, and the
+    response has to say so and point at the right corner.
+
+    Nothing else here reaches this shape - the stub bank has room on both
+    sides - so a serialiser that hard-coded one_sided to False, or went
+    back to assuming the centre is the middle of the axes, would pass every
+    other test in this file.
+    """
+    body = client.post("/valuation", json={
+        "ticker": BANK,
+        "overrides": {"cost_of_equity": 0.067, "terminal_growth": 0.025},
+    }).json()
+    s = body["sensitivity"]
+
+    assert s["one_sided"] is True
+    assert (s["centre_row"], s["centre_col"]) == (0, 4)
+    assert (s["centre_row"], s["centre_col"]) != (2, 2)
+    assert s["centre_cost_of_equity"] == pytest.approx(s["costs_of_equity"][0])
+    assert s["centre_terminal_growth"] == pytest.approx(s["growth_rates"][-1])
+
+    # Growth down from the company's own rate, the cost of equity up.
+    assert s["costs_of_equity"] == sorted(s["costs_of_equity"])
+    assert s["growth_rates"] == sorted(s["growth_rates"])
+    assert all(c is not None for row in s["grid"] for c in row)
+    assert s["grid"][0][4] == pytest.approx(body["intrinsic_value_per_share"])
+
+
+def test_a_grid_with_room_on_both_sides_is_not_marked_one_sided(client):
+    s = client.get(f"/valuation/{BANK}").json()["sensitivity"]
+    assert s["one_sided"] is False
+    assert (s["centre_row"], s["centre_col"]) == (2, 2)
+
+
+def test_a_centre_inside_the_band_is_served_with_no_grid_at_all(client):
+    """A table of neighbours around a figure the perpetuity cannot speak
+    for is worse than no table, and the app already draws none.
+
+    Reachable only by override: the model validates that terminal growth
+    stays below the cost of equity and nothing more, while every company
+    that reaches it unaided has at least four points of headroom.
+    """
+    body = client.post("/valuation", json={
+        "ticker": BANK,
+        "overrides": {"cost_of_equity": 0.04, "terminal_growth": 0.03},
+    }).json()
+
+    assert body["sensitivity"] is None
+    # The headline survives; only the table is withheld.
+    assert body["intrinsic_value_per_share"] > 0
+
+
 def test_a_ddm_response_carries_no_dcf_fields(client):
     body = client.get(f"/valuation/{BANK}").json()
     for dcf_only in ("base_year", "wacc_build_up", "wacc_inputs"):
