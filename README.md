@@ -22,6 +22,12 @@ confident but meaningless number.
 | `tools/` | Fixture generation and the app icon generator. |
 | `AAPL_DCF_Model.xlsx` | Reference model the engine is tested against. |
 
+## Working from a second machine
+
+`SETUP_SECOND_MACHINE.md` has the tool versions to match, the files that
+are not in git and where they live, the logins, and the pull-before,
+push-after routine that keeps two laptops from diverging.
+
 ## Running locally
 
 ```bash
