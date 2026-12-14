@@ -1062,7 +1062,14 @@ def edgar_financials(ticker: str, years: int = 5, *,
 
     income, balance, cashflow = [], [], []
     for end in periods:
-        fiscal_year = labels[end]
+        # A string, because that is what the aggregator's row builder puts
+        # here: _period_label returns str(date.year), and "?" where it
+        # cannot tell. This builder used to put an int, so the same fiscal
+        # year was "2025" from one source and 2025 from the other, and any
+        # join on the field silently matched nothing. Nothing in the model
+        # does arithmetic on it - every use is a label or a string
+        # comparison - so the aggregator's type is the one to match.
+        fiscal_year = str(labels[end])
         point = income_series["revenue"][end]
         row = _row(facts, INCOME_TAGS, end, income_series)
         row["fiscalYear"] = fiscal_year

@@ -236,8 +236,8 @@ def company(monkeypatch):
 
 def test_five_years_newest_first(company):
     fin = company()
-    assert [r["fiscalYear"] for r in fin.income] == [2025, 2024, 2023, 2022,
-                                                     2021]
+    assert [r["fiscalYear"] for r in fin.income] == ["2025", "2024", "2023",
+                                                     "2022", "2021"]
     assert len(fin.balance) == 5
     assert len(fin.cashflow) == 5
 
@@ -265,7 +265,7 @@ def test_a_september_year_end_keeps_the_filer_s_own_label(company):
     """Apple's 2025 ends in September 2025; Microsoft's ends in June."""
     fin = company({"Revenues": ("USD", [
         point(1000.0, "2024-10-01", "2025-09-27", fy=2025)])})
-    assert fin.income[0]["fiscalYear"] == 2025
+    assert fin.income[0]["fiscalYear"] == "2025"
     assert fin.income[0]["date"] == "2025-09-27"
 
 
@@ -274,7 +274,7 @@ def test_a_year_ending_in_january_is_labelled_by_the_filer_not_the_date(
     """A retailer's FY2025 ends 31 January 2026. "2026" would be wrong."""
     fin = company({"Revenues": ("USD", [
         point(1000.0, "2025-02-02", "2026-01-31", fy=2025)])})
-    assert fin.income[0]["fiscalYear"] == 2025
+    assert fin.income[0]["fiscalYear"] == "2025"
 
 
 def test_a_balance_sheet_dated_a_day_out_is_still_matched(company):
@@ -1117,7 +1117,7 @@ def test_a_comparative_column_does_not_take_the_filings_own_year(monkeypatch):
     monkeypatch.setattr(E, "company_facts", lambda cik: f)
     fin = E.edgar_financials("TEST")
     years = [r["fiscalYear"] for r in fin.income]
-    assert years == [2025, 2024, 2023]
+    assert years == ["2025", "2024", "2023"]
     assert len(years) == len(set(years)), "two periods claimed one year"
 
 
@@ -1136,16 +1136,16 @@ def test_a_fifty_two_week_year_ending_in_january_belongs_to_the_year_before(
                         lambda t: (("0000000001", "Test Co"),))
     monkeypatch.setattr(E, "company_facts", lambda cik: f)
     fin = E.edgar_financials("TEST")
-    assert [r["fiscalYear"] for r in fin.income] == [2024, 2023, 2022]
+    assert [r["fiscalYear"] for r in fin.income] == ["2024", "2023", "2022"]
 
 
 @pytest.mark.parametrize("newest_fy, expected", [
     # Walmart calls the year ending 31 January 2026 fiscal 2026...
-    (2026, [2026, 2025]),
+    (2026, ["2026", "2025"]),
     # ...and Target calls the equivalent year fiscal 2025. Both are real
     # conventions, so no arithmetic on the date gets both - which is why
     # the filer is believed for the newest period.
-    (2025, [2025, 2024]),
+    (2025, ["2025", "2024"]),
 ])
 def test_a_january_year_end_is_whatever_the_filer_calls_it(
         monkeypatch, newest_fy, expected):
@@ -1165,7 +1165,7 @@ def test_a_september_year_end_is_the_year_it_ends_in(monkeypatch):
                         lambda t: (("0000000001", "Test Co"),))
     monkeypatch.setattr(E, "company_facts", lambda cik: f)
     fin = E.edgar_financials("TEST")
-    assert [r["fiscalYear"] for r in fin.income] == [2026, 2025]
+    assert [r["fiscalYear"] for r in fin.income] == ["2026", "2025"]
 
 
 def test_a_june_year_end_is_the_year_it_ends_in(monkeypatch):
@@ -1175,7 +1175,7 @@ def test_a_june_year_end_is_the_year_it_ends_in(monkeypatch):
                         lambda t: (("0000000001", "Test Co"),))
     monkeypatch.setattr(E, "company_facts", lambda cik: f)
     fin = E.edgar_financials("TEST")
-    assert [r["fiscalYear"] for r in fin.income] == [2026, 2025]
+    assert [r["fiscalYear"] for r in fin.income] == ["2026", "2025"]
 
 
 def test_a_gap_in_the_annual_series_stops_the_count_rather_than_shifting_it(
@@ -1194,7 +1194,7 @@ def test_a_gap_in_the_annual_series_stops_the_count_rather_than_shifting_it(
                         lambda t: (("0000000001", "Test Co"),))
     monkeypatch.setattr(E, "company_facts", lambda cik: f)
     fin = E.edgar_financials("TEST")
-    assert [r["fiscalYear"] for r in fin.income] == [2025, 2024, 2022]
+    assert [r["fiscalYear"] for r in fin.income] == ["2025", "2024", "2022"]
 
 
 def test_only_an_annual_filings_label_is_believed(monkeypatch):
@@ -1210,6 +1210,64 @@ def test_only_an_annual_filings_label_is_believed(monkeypatch):
                         lambda t: (("0000000001", "Test Co"),))
     monkeypatch.setattr(E, "company_facts", lambda cik: f)
     fin = E.edgar_financials("TEST")
-    assert [r["fiscalYear"] for r in fin.income] == [2024, 2023], (
+    assert [r["fiscalYear"] for r in fin.income] == ["2024", "2023"], (
         "a quarterly fiscal-year label was used for an annual period"
     )
+
+
+# ---------------------------------------------------------------------------
+# One type for fiscalYear, across both row builders.
+#
+# The aggregator's _period_label returns str(date.year), and "?" where it
+# cannot tell. This builder returned an int, so the same fiscal year was
+# "2025" from one source and 2025 from the other and any join on the field
+# matched nothing at all - silently, because a dict lookup that finds no key
+# raises nothing. Nothing in the model does arithmetic on the field; every
+# use is a label or a string comparison.
+# ---------------------------------------------------------------------------
+
+def test_fiscal_year_is_a_string_on_every_statement(company):
+    fin = company()
+    rows = [("income", r) for r in fin.income] \
+        + [("balance", r) for r in fin.balance] \
+        + [("cashflow", r) for r in fin.cashflow]
+    assert rows, "the fixture company should have statements"
+    for where, row in rows:
+        if "fiscalYear" not in row:
+            continue
+        assert isinstance(row["fiscalYear"], str), (
+            f"{where} row carries fiscalYear as "
+            f"{type(row['fiscalYear']).__name__}: {row['fiscalYear']!r}")
+
+
+def test_both_sources_agree_on_the_type_of_fiscal_year(company):
+    """The statement the join actually depends on.
+
+    Checking this builder alone would not catch the aggregator changing its
+    mind, which is the other half of the same bug.
+    """
+    import datetime
+
+    import market_data as M
+
+    edgar_year = next(
+        (r["fiscalYear"] for r in company().income if "fiscalYear" in r), None)
+    assert edgar_year is not None
+
+    # The aggregator's label for a period it CAN read. Passing it something
+    # unreadable would take the except branch, which returns "?" and so
+    # would pass whatever the real branch did - the first version of this
+    # test did exactly that and missed the point.
+    class _Frame:
+        columns = [datetime.date(2025, 9, 27)]
+
+    aggregator_year, _ = M._period_label(_Frame(), 0)
+    assert aggregator_year == "2025", (
+        "the aggregator should have read the year from the period end")
+    assert type(edgar_year) is type(aggregator_year), (
+        f"EDGAR puts {type(edgar_year).__name__} in fiscalYear and the "
+        f"aggregator puts {type(aggregator_year).__name__}")
+
+    # And the unreadable case, which must not be the only one covered.
+    unknown, _ = M._period_label(None, 0)
+    assert type(unknown) is type(aggregator_year)
