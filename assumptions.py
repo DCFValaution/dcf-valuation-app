@@ -804,9 +804,14 @@ def margin_from_history(series: list[float]) -> tuple[float, str, str]:
                 f"the latest year's {latest:.1%}, which sits inside the "
                 f"previous years' own range ({low:.1%} to {high:.1%})")
     if low - MARGIN_RANGE_TOLERANCE <= latest <= high + MARGIN_RANGE_TOLERANCE:
+        # POINTS, spelled out. "within 2%" reads as two per cent OF the
+        # range's edge, which is about a third of what this allows, and the
+        # sentence is read by someone being told why their company's
+        # forecast margin is the number it is.
+        points = MARGIN_RANGE_TOLERANCE * 100
         return (latest, "latest",
                 f"the latest year's {latest:.1%}, which is within "
-                f"{MARGIN_RANGE_TOLERANCE:.0%} of the previous years' own "
+                f"{points:.0f} percentage points of the previous years' own "
                 f"range ({low:.1%} to {high:.1%}) - close enough to be the "
                 f"same level rather than a break from it")
 

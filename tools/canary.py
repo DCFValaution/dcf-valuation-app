@@ -380,6 +380,46 @@ def report_share_crosscheck(ticker: str, body: dict) -> str:
         gap * 100.0, "" if got.get("agrees") else ", DIVERGES"))
 
 
+def report_operating_income_crosscheck(ticker: str, body: dict) -> str:
+    """One line on the operating income beside the filing's own, for the log.
+
+    NOT a check, for a stronger reason than the share count's. A share
+    count has one right answer and the two sources either agree about it or
+    one of them is wrong. Operating income does not: a restructuring charge
+    genuinely belongs in some valuations and not others, so a divergence
+    here is two conventions rather than a fault, and failing on it would
+    mean failing on Coca-Cola for having had a bad year.
+
+    What it is for is noticing a CHANGE. The gaps below are stable
+    properties of each company's accounting; one that moves, or appears
+    where there was none, is the aggregator having changed what it
+    normalises - which is the thing that went unnoticed for four days in
+    December when a provider field was retired.
+
+    The reason is printed, not swallowed, where there is no comparison. A
+    bare "unchecked" reads as agreement to anyone skimming the log, and
+    four of the companies here tag no operating income at all.
+    """
+    got = (body.get("base_year") or {}).get("operating_income_crosscheck")
+    if not got:
+        return "opinc=unchecked"
+    if got.get("edgar") is None:
+        why = (got.get("why") or "no reason given")
+        # The long form of "stopped tagging it in 2014" is a sentence; the
+        # log wants a word.
+        if "does not tag" in why:
+            return "opinc=untagged"
+        if "no annual operating income" in why:
+            return "opinc=nomatch"
+        return "opinc=unchecked"
+    gap = got.get("divergence")
+    if gap is None:
+        return "opinc=unchecked"
+    return ("opinc=%.2fB vs filed %.2fB (%+.1f%%%s)" % (
+        (got.get("used") or 0.0) / 1e9, (got.get("edgar") or 0.0) / 1e9,
+        gap * 100.0, "" if got.get("agrees") else ", DIVERGES"))
+
+
 def check_universal_degradation(bodies: dict) -> list[str]:
     """
     Report an optional input that EVERY company has lost at once.
@@ -446,6 +486,7 @@ def main() -> int:
               f"currency={body.get('reporting_currency')!r} from "
               f"{(body.get('reporting_currency_source') or '?').split(':')[0]!r} "
               f"{report_share_crosscheck(ticker, body)} "
+              f"{report_operating_income_crosscheck(ticker, body)} "
               f"-> {'ok' if not found else 'FAILED'}")
         problems.extend(found)
 

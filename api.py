@@ -737,6 +737,24 @@ class BaseYearOut(BaseModel):
             "every instance with no SEC contact address configured."
         ),
     )
+    operating_income_crosscheck: dict | None = Field(
+        None,
+        description=(
+            "The newest annual operating income the forecast margin is "
+            "built from, beside the figure the company's own filing tags "
+            "for the same period, with the gap between them. SHADOW ONLY: "
+            "nothing forecasts, margins or values from the EDGAR figure. "
+            "Served because the two differ by 7.7% for Coca-Cola and 25% "
+            "for AbbVie on the same revenue, where the aggregator "
+            "normalises a restructuring charge out and the filing leaves "
+            "it in - and because which of the two belongs in a valuation "
+            "is a question with no single answer, so it is measured rather "
+            "than decided. `edgar` is null with a `why` where the filer "
+            "tags no operating income (Exxon, BP, Realty Income), stopped "
+            "tagging it years ago (Johnson & Johnson, last 2014), or EDGAR "
+            "was not asked."
+        ),
+    )
     base_notes: list[str] = Field(
         default_factory=list,
         description="Any field that fell back, and why")
@@ -1687,6 +1705,8 @@ def _serialise(report: ValuationReport) -> ValuationResponse:
             base_capex=report.meta.get("base_capex"),
             base_notes=list(report.meta.get("base_notes") or []),
             shares_crosscheck=report.meta.get("shares_crosscheck"),
+            operating_income_crosscheck=report.meta.get(
+                "operating_income_crosscheck"),
             minority_interest=report.base.minority_interest,
         ),
         valuation=ValuationOut(

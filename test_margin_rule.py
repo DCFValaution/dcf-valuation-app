@@ -331,7 +331,11 @@ class TestTheToleranceBand:
         margin, rule, why = margin_from_history([0.328, 0.211, 0.249, 0.324])
         assert rule == "latest"
         assert margin == pytest.approx(0.328)
-        assert "within 2%" in why and "same level" in why
+        # Points, not per cent: "within 2%" of a 32.4% edge is 0.65pp, a
+        # third of what the band actually allows, and the sentence is the
+        # one a reader is shown.
+        assert "within 2 percentage points" in why and "same level" in why
+        assert "within 2%" not in why
 
     def test_a_latest_year_well_outside_still_breaks_the_pattern(self):
         margin, rule, _ = margin_from_history([0.356, 0.196, 0.186, 0.245])

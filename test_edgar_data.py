@@ -548,7 +548,20 @@ PRODUCTION_MODULES = ["analysis.py", "api.py", "assumptions.py",
 #                              onto it is a separate decision and a separate
 #                              commit, and this list is what stops that
 #                              happening by accident.
-ALLOWED_EDGAR_CALLS = {"reporting_currency_for", "diluted_share_count_for"}
+#   annual_operating_income  - phase 2, SHADOW ONLY. Nothing forecasts,
+#                              margins or values from it. It is compared
+#                              with the newest year of the margin window,
+#                              because the two differ by 7.7% for KO and
+#                              25% for ABBV on the same revenue - the
+#                              aggregator normalises a restructuring charge
+#                              out and the filing leaves it in. Switching
+#                              the model onto the filed figure is NOT
+#                              queued behind this: unlike a currency or a
+#                              share count it has no single right answer,
+#                              and the decision taken was to measure it and
+#                              leave the model where it is.
+ALLOWED_EDGAR_CALLS = {"reporting_currency_for", "diluted_share_count_for",
+                       "annual_operating_income"}
 
 
 def test_only_market_data_reaches_for_edgar_at_all():

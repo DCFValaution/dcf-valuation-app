@@ -2737,6 +2737,20 @@ def fetch_financials(ticker: str,
             profile["edgarDilutedShares"] = shadow
             profile["edgarDilutedSharesAsOf"] = shadow_as_of
 
+        # SHADOW ONLY, same rule, same reason it is fetched here. The
+        # series rather than one figure, because operating income is a flow
+        # and the comparison has to be between the same two periods; see
+        # operating_income_crosscheck.
+        #
+        # The REASON is carried as well as the series. Four large caps tag
+        # no operating income at all and one stopped in 2014, and a bare
+        # absence reads as "EDGAR agreed" to anybody looking at the field.
+        op_series, op_why = edgar_annual_operating_income(ticker)
+        if op_series:
+            profile["edgarOperatingIncome"] = op_series
+        if op_why:
+            profile["edgarOperatingIncomeWhy"] = op_why
+
         # Throttled statement requests do not raise - yfinance hands back an
         # empty DataFrame. The exception retry above therefore never fires
         # for the single most common cloud failure mode, so emptiness is
@@ -3362,6 +3376,9 @@ def _ttm_base_year_from(fin: CompanyFinancials,
         "shares_source": shares_source,
         # Shadow only; nothing divides by it. See share_count_crosscheck.
         "shares_crosscheck": share_count_crosscheck(fin, shares_mm),
+        # Shadow only; nothing forecasts from it. See
+        # operating_income_crosscheck.
+        "operating_income_crosscheck": operating_income_crosscheck(fin),
         "minority_interest_source": minority_source,
         "minority_interest_reported": reported_minority is not None,
         "price_source": _price_source_note(fin),
@@ -3481,6 +3498,9 @@ def base_year_from(fin: CompanyFinancials) -> tuple[BaseYearData, dict]:
         "shares_source": shares_source,
         # Shadow only; nothing divides by it. See share_count_crosscheck.
         "shares_crosscheck": share_count_crosscheck(fin, shares_mm),
+        # Shadow only; nothing forecasts from it. See
+        # operating_income_crosscheck.
+        "operating_income_crosscheck": operating_income_crosscheck(fin),
         "minority_interest_source": minority_source,
         "minority_interest_reported": reported_minority is not None,
         "price_source": _price_source_note(fin),
@@ -3514,12 +3534,149 @@ def edgar_diluted_shares(ticker: str) -> tuple[float | None, str | None,
     return edgar_data.diluted_share_count_for(ticker)
 
 
+def edgar_annual_operating_income(ticker: str) -> tuple[dict | None,
+                                                        str | None]:
+    """Every annual operating income the filer has tagged, for comparison
+    only.
+
+    Wrapped and imported inside the function for the same two reasons as
+    edgar_diluted_shares above: a test stubs one name, and edgar_data
+    imports this module.
+    """
+    import edgar_data
+
+    return edgar_data.annual_operating_income(ticker)
+
+
 # How far apart the two counts may be before it is worth saying so. The
 # measured agreement on companies where both answer is far inside this:
 # AAPL 0.0005%, TSLA 0.003%. NVO was 33% apart, which is the case this
 # exists for, and 1% is wide enough that an ordinary buyback between two
 # reporting dates does not trip it.
 SHARE_COUNT_TOLERANCE = 0.01
+
+# How far apart two period ends may be and still be the same fiscal year.
+#
+# A 52/53-week filer ends its year on a weekday near a month end - Apple on
+# 27 September, PepsiCo on 27 December, NVIDIA on 25 January - and the
+# aggregator rounds that to the month end it is nearest. Matching on the
+# exact date therefore finds nothing for any of them, which is not a
+# disagreement about operating income but a disagreement about how to
+# write down a date.
+#
+# A week is wide enough for every 52/53-week calendar and far narrower than
+# the three months that would be needed to confuse two fiscal years.
+PERIOD_END_TOLERANCE_DAYS = 7
+
+# How far the two operating income figures may differ before it is worth a
+# reader's attention. Wider than the share count's 1% because the two are
+# measuring genuinely different things where a charge is involved, and a
+# fraction of a per cent is rounding in one source or the other.
+OPERATING_INCOME_TOLERANCE = 0.01
+
+
+def operating_income_crosscheck(fin: "CompanyFinancials") -> dict | None:
+    """
+    The two operating income figures for ONE period, or None.
+
+    PURE, for the same reason share_count_crosscheck is: this is reached
+    from base_year_from(), which is a pure function of its argument and has
+    to stay one. The EDGAR series is read in fetch_financials and carried
+    on the profile.
+
+    SHADOW ONLY. Nothing forecasts, margins or values from this.
+
+    WHAT IS COMPARED, AND WHY IT IS THE NEWEST ANNUAL YEAR
+    -----------------------------------------------------
+    The model has no single "base year operating income" to compare - the
+    forecast margin comes from a window of four annual years, and on the
+    TTM path the base period is not an annual year at all. So the figure
+    compared is the newest year of that WINDOW, in both paths: the one
+    whose weight in the margin rule is largest and whose divergence is
+    therefore the one worth watching.
+
+    PERIODS ARE MATCHED, NOT ASSUMED
+    --------------------------------
+    The newest figure from one source against the newest from another is a
+    comparison of two different years whenever the sources are a filing
+    apart - it would report a divergence for a company that agrees, and
+    miss one for a company that does not. The match is within a week,
+    because a 52/53-week filer and the aggregator write the same year-end
+    down differently; see PERIOD_END_TOLERANCE_DAYS.
+
+    WHERE IT SAYS NOTHING, IT SAYS WHY
+    ----------------------------------
+    Three real cases, and a reader cannot tell them apart from a bare
+    absence: the filer tags no operating income at all (Exxon, BP, Realty
+    Income, TSMC), the filer stopped tagging it years ago (Johnson &
+    Johnson, last tagged for 2014), and EDGAR was never asked because no
+    contact address is configured. Each is carried with its reason.
+    """
+    used = None
+    period_end = ""
+    if fin.income:
+        row = fin.income[0]
+        used = reported(row, "operatingIncome")
+        period_end = str(row.get("date") or "")
+
+    series = fin.profile.get("edgarOperatingIncome")
+    why = fin.profile.get("edgarOperatingIncomeWhy")
+
+    if used is None or not period_end:
+        return None
+    base = {
+        "used": used,
+        "period_end": period_end,
+        "fiscal_year": (fin.income[0].get("fiscalYear") if fin.income else None),
+    }
+    if not series:
+        return {**base, "edgar": None, "why": why or "EDGAR was not asked"}
+
+    matched_end, matched_val = _nearest_period(series, period_end)
+    if matched_val is None:
+        newest = max(series)
+        return {**base, "edgar": None,
+                "why": ("EDGAR has no annual operating income for a period "
+                        f"ending near {period_end}; the newest it has is "
+                        f"{newest}")}
+
+    divergence = (matched_val - used) / abs(used) if used else None
+    return {
+        **base,
+        "edgar": matched_val,
+        "edgar_period_end": matched_end,
+        "divergence": divergence,
+        "agrees": (divergence is not None
+                   and abs(divergence) <= OPERATING_INCOME_TOLERANCE),
+        "why": None,
+    }
+
+
+def _nearest_period(series: dict, period_end: str
+                    ) -> tuple[str | None, float | None]:
+    """The series entry whose end date is nearest *period_end*, within the
+    tolerance, or (None, None).
+
+    Nearest rather than first-within-tolerance: a filer with a 53-week year
+    can end two consecutive years 371 days apart, and on a transition both
+    could in principle fall inside a week of the same date. The nearer one
+    is the one meant.
+    """
+    try:
+        want = date.fromisoformat(period_end)
+    except (ValueError, TypeError):
+        return None, None
+    best_end, best_val, best_gap = None, None, None
+    for end, val in series.items():
+        try:
+            gap = abs((date.fromisoformat(str(end)) - want).days)
+        except (ValueError, TypeError):
+            continue
+        if gap > PERIOD_END_TOLERANCE_DAYS:
+            continue
+        if best_gap is None or gap < best_gap:
+            best_end, best_val, best_gap = end, float(val), gap
+    return best_end, best_val
 
 
 def share_count_crosscheck(fin: "CompanyFinancials",

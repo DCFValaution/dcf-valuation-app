@@ -897,6 +897,132 @@ def diluted_share_count_for(ticker: str) -> tuple[float | None, str | None,
     return best_val, best_end, None
 
 
+# US GAAP only, and only one tag, because _CONCEPT_URL asks the us-gaap
+# namespace and an ifrs-full tag can only 404 there. INCOME_TAGS lists the
+# IFRS name beside this one, which is right for edgar_financials - that
+# reads the bulk facts, where every taxonomy is in the same file. Listing
+# it here would spend a request per company to be told no.
+#
+# Foreign private issuers are gated out of the model anyway, so the only
+# thing lost is a shadow figure for companies that cannot be valued.
+_OPERATING_INCOME_TAGS = ("OperatingIncomeLoss",)
+
+
+def annual_operating_income(ticker: str) -> tuple[dict[str, float] | None,
+                                                  str | None]:
+    """
+    ({period end: operating income}, None), or (None, why).
+
+    Every annual figure the filer has tagged, keyed by the END date of the
+    period, so a caller can compare LIKE PERIODS. That is the whole reason
+    this returns a series rather than the newest value the way
+    diluted_share_count_for does. A share count is a level and the newest
+    one is the one to compare; operating income is a flow, and the newest
+    annual figure from one source against the newest from another is a
+    comparison of two different years whenever the two sources are a filing
+    apart. It would report a divergence for a company that agrees and miss
+    one for a company that does not.
+
+    SHADOW ONLY. Nothing multiplies, divides or forecasts from this. It is
+    fetched so the figure the model DOES use can be compared with the one
+    the filing reports, because the two differ by 6.1 points of margin for
+    KO and 4.0 for JNJ on identical revenue - a restructuring charge the
+    aggregator normalises out and the filing leaves in.
+
+    Which of the two is right is not a question this answers, and is not a
+    question with one answer: a charge genuinely belongs in some valuations
+    and not others. See tools/edgar_operating_income.py for the measured
+    effect on value per share, and SOURCES.md for why the model is not
+    being switched to this basis.
+
+    READ, NEVER RECONSTRUCTED, which is the difference between this and
+    the operating income edgar_financials() builds. That one falls back to
+    `income before tax + interest expense` where the filer tags no
+    operating income, and for Johnson & Johnson - which stopped tagging
+    OperatingIncomeLoss after 2014 - that fallback is the whole figure. A
+    reconstruction is OUR arithmetic, not the filing's, so comparing one
+    against the aggregator's figure measures our own derivation and reports
+    it as a source disagreement. That is the class of error this crosscheck
+    exists to find, so it is not going to be built into it: where the filer
+    tags nothing, this says so and compares nothing.
+
+    Raises nothing. This is on the path of every valuation.
+    """
+    try:
+        if not sec_user_agent():
+            return None, "no SEC contact address is configured"
+    except EdgarNotConfigured:
+        return None, ("no SEC contact address is configured, so EDGAR was "
+                      "not asked")
+
+    try:
+        found = cik_for(ticker)
+    except Exception as e:
+        return None, f"the SEC ticker index could not be read ({e!r})"
+    if not found:
+        return None, f"EDGAR lists no filer for {ticker}"
+    cik, _name = found
+
+    series: dict[str, float] = {}
+    for tag in _OPERATING_INCOME_TAGS:
+        per_tag: dict[str, float] = {}
+        try:
+            raw = _fetch(_CONCEPT_URL.format(cik=cik, tag=tag), timeout=30)
+        except Exception as e:
+            return None, f"the SEC request failed ({e!r})"
+        if not raw:
+            continue
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            return None, "EDGAR's response could not be read"
+
+        for unit, rows in ((body.get("units") or {})).items():
+            if not unit.startswith("USD") and len(unit) != 3:
+                # A pure currency unit only. "USD-per-shares" and the like
+                # are a per-share figure wearing a currency's name.
+                continue
+            if "-" in unit:
+                continue
+            for row in (rows or []):
+                if not isinstance(row, dict):
+                    continue
+                if row.get("form") not in ANNUAL_FORMS:
+                    continue
+                start, end = str(row.get("start") or ""), str(row.get("end") or "")
+                val = row.get("val")
+                if val is None or not start or not end:
+                    continue
+                try:
+                    span = (date.fromisoformat(end)
+                            - date.fromisoformat(start)).days
+                except ValueError:
+                    continue
+                if not ANNUAL_DAYS[0] <= span <= ANNUAL_DAYS[1]:
+                    # A quarter, a half, or a two-year comparative.
+                    continue
+                try:
+                    val = float(val)
+                except (TypeError, ValueError):
+                    continue
+                # An amended filing restates the same period. Later filings
+                # come later in the list, so the last one for a period end
+                # wins - which is the restatement, not the original.
+                per_tag[end] = val
+
+        # Per PERIOD, not per chain, and the earlier tag wins: a filer that
+        # changed tags mid-history has one covering the early years and
+        # another the late ones. Breaking out at the first tag that answers
+        # at all would have pinned Johnson & Johnson to a series ending in
+        # 2014, the last year it tagged OperatingIncomeLoss.
+        for end, val in per_tag.items():
+            series.setdefault(end, val)
+
+    if not series:
+        return None, "the filer does not tag an annual operating income"
+    return series, None
+
+
 def reporting_currency_of(facts: dict) -> str | None:
     """The currency the filing is in, from the units on its own revenue.
 
