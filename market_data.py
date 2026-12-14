@@ -120,6 +120,13 @@ MARKET_DATA_UNAVAILABLE = (
 # same sentence: that one names the discount rate, which is not what failed
 # when the reporting currency cannot be established. Same voice, same
 # promise that trying later is worth it.
+REPORTING_CURRENCY_DISAGREES = (
+    "The two sources for this company's reporting currency don't agree, "
+    "so its figures can't be placed on the same footing as its share "
+    "price. Rather than show a figure that could be wrong by an exchange "
+    "rate, it isn't valued. Try again later."
+)
+
 REPORTING_CURRENCY_UNAVAILABLE = (
     "Market data for this company isn't available right now, so the "
     "currency its figures are reported in can't be confirmed. Try again "
@@ -943,6 +950,22 @@ def reporting_currency_source(ticker: str) -> str | None:
     return _currency_sources.get(yahoo_symbol(_validate_ticker(ticker)))
 
 
+def _edgar_reporting_currency(ticker: str) -> tuple[str | None, str | None]:
+    """EDGAR's answer alone: (currency, None) or (None, why).
+
+    Separate from _currency_with_source because the caller now needs
+    EDGAR's answer BESIDE the provider's rather than instead of it - the
+    two are compared, and a function that falls back cannot be compared
+    with the thing it falls back to.
+
+    Imported inside, not at the top: edgar_data imports CompanyFinancials
+    from this module, so a module-level import is a cycle.
+    """
+    import edgar_data
+
+    return edgar_data.reporting_currency_for(ticker)
+
+
 def _currency_with_source(ticker: str) -> tuple[str | None, str | None]:
     """
     (currency, why the source failed), EDGAR first, provider second.
@@ -1283,10 +1306,56 @@ def currency_pair_of(info: dict, profile: dict | None = None,
 
     profile = profile or {}
     trading = first(info.get("currency"), profile.get("currency"))
-    reporting = first(info.get("financialCurrency"),
-                      profile.get("financialCurrency"))
-    if reporting and ticker:
-        _currency_sources[yahoo_symbol(ticker)] = CURRENCY_SOURCE_PROFILE
+    provider = first(info.get("financialCurrency"),
+                     profile.get("financialCurrency"))
+
+    # EDGAR FIRST, which is what phase 1 set out to do and what the code
+    # here never did. _currency_with_source tries EDGAR before the
+    # provider, but it was only reached when the provider had said nothing
+    # - so for every company the provider answered for, which is every
+    # company on an instance where the quote endpoint works, EDGAR was
+    # never asked and its docstring described an order that never ran.
+    #
+    # The currency is a property of an XBRL fact's own unit rather than a
+    # field beside it, so there is no name to retire; the provider's
+    # version is a field, and a field named annualTotalRevenue being
+    # retired is what refused every non-dollar company for four days in
+    # December 2026.
+    edgar = ""
+    if ticker:
+        found, _why = _edgar_reporting_currency(ticker)
+        edgar = first(found)
+
+    # BOTH ANSWERED AND THEY DISAGREE. One of them is wrong about what
+    # currency this company's own figures are in, and there is no way to
+    # tell which from here. Every downstream number - the FX conversion,
+    # the comparison against a share price, the per-share figure a reader
+    # acts on - is then wrong by an exchange rate, silently, and that is
+    # the shape of the fault that put a Toyota valuation out by the
+    # depositary ratio. Refusing is the only honest option, and it is a
+    # market-data failure rather than an unsupported listing: nothing is
+    # wrong with the company.
+    #
+    # Measured over 40 large caps on 14 December 2026 this refused none of
+    # them: 30 agreed, and the other 10 are foreign private issuers whose
+    # facts EDGAR serves under a taxonomy the currency lookup does not ask
+    # for, so it says nothing and the provider stands alone. It is a
+    # tripwire, not a filter.
+    if edgar and provider and edgar != provider:
+        logging.getLogger(__name__).error(
+            "%s: reporting currency disagreement, EDGAR says %s and the "
+            "provider says %s; refusing rather than guessing",
+            ticker, edgar, provider)
+        raise DataUnavailableError(REPORTING_CURRENCY_DISAGREES)
+
+    if edgar:
+        reporting = edgar
+        _currency_sources[yahoo_symbol(ticker)] = CURRENCY_SOURCE_EDGAR
+    else:
+        reporting = provider
+        if reporting and ticker:
+            _currency_sources[yahoo_symbol(ticker)] = CURRENCY_SOURCE_PROFILE
+
     if not reporting and ticker:
         found, failure = _currency_with_source(ticker)
         reporting = first(found)

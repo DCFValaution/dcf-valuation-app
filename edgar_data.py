@@ -750,6 +750,26 @@ def _currency_from_concept(body: dict) -> tuple[str | None, int]:
     return code, count
 
 
+# EDGAR's answer for a ticker, for the life of the process.
+#
+# A company's reporting currency changes about as often as a country
+# redenominates, so this is not a figure that goes stale inside one
+# process - unlike a price, which has its own cache and its own expiry.
+# What it is for is cost: reporting_currency_for is now asked on the path
+# of EVERY valuation rather than only where the provider was silent, and
+# it is one to three SEC round-trips, about 1-2 seconds. Paying that once
+# per ticker per process is the difference between a comparison worth
+# having and one that visibly slows the app down.
+_currency_answers: dict[str, tuple[str | None, str | None]] = {}
+_currency_answers_lock = threading.Lock()
+
+
+def clear_currency_cache() -> None:
+    """Forget EDGAR's currency answers. For tests, which fake them."""
+    with _currency_answers_lock:
+        _currency_answers.clear()
+
+
 def reporting_currency_for(ticker: str) -> tuple[str | None, str | None]:
     """
     (currency, None) on success, or (None, why) - never both, never neither.
@@ -770,6 +790,21 @@ def reporting_currency_for(ticker: str) -> tuple[str | None, str | None]:
     a fallback, not an exception, because this sits on the path of every
     valuation.
     """
+    key = (ticker or "").strip().upper()
+    with _currency_answers_lock:
+        if key in _currency_answers:
+            return _currency_answers[key]
+
+    answer = _reporting_currency_uncached(ticker)
+    if key:
+        with _currency_answers_lock:
+            _currency_answers[key] = answer
+    return answer
+
+
+def _reporting_currency_uncached(ticker: str
+                                 ) -> tuple[str | None, str | None]:
+    """reporting_currency_for without the cache; see it for the contract."""
     try:
         agent_check = sec_user_agent()
     except EdgarNotConfigured:

@@ -19,6 +19,7 @@ import sys
 
 import pytest
 
+import tools.canary as C
 from tools.canary import (CURRENCY_EXPECTED, CURRENCY_SOURCES,
                           report_share_crosscheck,
                           RELATIVE_MIN_PEERS, RELATIVE_TICKER,
@@ -771,3 +772,103 @@ class TestTheShareCountBesideTheFilings:
         # And it is reached at all, so this is not passing by absence.
         assert "report_share_crosscheck(" in source.split("def main")[-1], (
             "nothing prints the comparison, so nobody will ever see it")
+
+
+class TestTheEdgarCurrencyCheckIsHardNow:
+    """It was soft for as long as the order was aspirational.
+
+    _currency_with_source tried EDGAR before the provider, but it was only
+    reached where the provider had already said nothing - so on any
+    instance whose quote endpoint worked, the provider answered every time
+    and a hard check would have failed a healthy instance. The order is
+    real now, so the check can be.
+    """
+
+    def test_the_provider_answering_is_now_a_failure(self):
+        got = C.check_currency_is_edgars(
+            "AAPL",
+            {"reporting_currency_source":
+             "the data provider's financialCurrency field"},
+            configured=True)
+        assert got and "rather than from EDGAR" in got[0]
+
+    def test_edgar_answering_passes(self):
+        assert C.check_currency_is_edgars(
+            "AAPL", {"reporting_currency_source": C.EDGAR_CURRENCY_SOURCE},
+            configured=True) == []
+
+    def test_an_unconfigured_instance_is_skipped_not_failed(self):
+        """EDGAR is genuinely not asked without a contact address, so the
+        provider answering is correct there. Failing would turn a local run
+        red for a reason nobody running it can act on."""
+        assert C.check_currency_is_edgars(
+            "AAPL",
+            {"reporting_currency_source":
+             "the data provider's financialCurrency field"},
+            configured=False) == []
+
+    def test_a_company_edgar_cannot_speak_for_is_not_expected_to(self):
+        """A foreign private issuer files under a taxonomy the currency
+        lookup does not ask for. Ten of forty large caps."""
+        assert "SAP" not in C.EDGAR_CURRENCY_EXPECTED
+        assert C.check_currency_is_edgars(
+            "SAP",
+            {"reporting_currency_source":
+             "the data provider's financialCurrency field"},
+            configured=True) == []
+
+    def test_every_expected_company_is_one_the_canary_fetches(self):
+        """A ticker in the list that is never fetched is a check that never
+        runs and always passes."""
+        assert set(C.EDGAR_CURRENCY_EXPECTED) <= set(C.TICKERS)
+
+    def test_a_missing_source_is_a_failure_not_a_pass(self):
+        assert C.check_currency_is_edgars("AAPL", {}, configured=True)
+
+    def test_the_source_string_is_the_one_market_data_sets(self):
+        """Two copies of a string, compared with ==. If market_data renames
+        it, this check silently fails every company instead of passing."""
+        import market_data as M
+        assert C.EDGAR_CURRENCY_SOURCE == M.CURRENCY_SOURCE_EDGAR
+
+
+class TestTheInstanceIsAskedWhetherItIsConfigured:
+    def test_a_configured_instance_says_so(self, monkeypatch):
+        monkeypatch.setattr(C, "urllib", _fake_urllib(
+            '{"sec_contact_configured": true}'))
+        assert C.sec_contact_configured("http://x") is True
+
+    def test_an_unconfigured_instance_says_so(self, monkeypatch):
+        monkeypatch.setattr(C, "urllib", _fake_urllib(
+            '{"sec_contact_configured": false}'))
+        assert C.sec_contact_configured("http://x") is False
+
+    def test_an_unreachable_instance_is_treated_as_unconfigured(
+            self, monkeypatch):
+        """The conservative direction: a skipped check beats a canary that
+        goes red because /health timed out."""
+        monkeypatch.setattr(C, "urllib", _fake_urllib(None))
+        assert C.sec_contact_configured("http://x") is False
+
+
+def _fake_urllib(payload):
+    import types
+
+    class _Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return payload.encode("utf-8")
+
+    def urlopen(url, timeout=None):
+        if payload is None:
+            raise OSError("unreachable")
+        return _Response()
+
+    return types.SimpleNamespace(
+        request=types.SimpleNamespace(urlopen=urlopen),
+        error=types.SimpleNamespace(HTTPError=Exception))

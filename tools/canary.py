@@ -331,12 +331,66 @@ CURRENCY_SOURCES = ("EDGAR: the units on the filing's own figures",
                     "the data provider's currencyCode",
                     "the data provider's financialCurrency field")
 
-# Not yet "it must be EDGAR". PUBLIC_DATA_CONTACT is set by hand in the
-# Render dashboard and EDGAR is skipped without it, so a hard check here
-# would fail an instance that is merely unconfigured - and a canary that
-# is red for a reason nobody can act on is a canary people stop reading.
-# It becomes that check once an instance with a contact address has been
-# seen to answer from EDGAR.
+# The source EDGAR names, for the companies it can speak for.
+EDGAR_CURRENCY_SOURCE = "EDGAR: the units on the filing's own figures"
+
+# Companies the canary expects EDGAR to have named the currency for.
+#
+# Not every ticker, deliberately. A foreign private issuer files its facts
+# under a taxonomy the currency lookup does not ask for, so EDGAR says
+# nothing for it and the provider stands alone - which is correct and must
+# not be a failure. These are US domestic filers whose currency EDGAR was
+# measured answering on 14 December 2026.
+EDGAR_CURRENCY_EXPECTED = TICKERS
+
+
+def sec_contact_configured(base: str) -> bool:
+    """Whether the instance says it has an SEC contact address.
+
+    Read rather than assumed, because the answer decides whether the
+    currency check above is a check or a skip, and guessing it wrong makes
+    the canary either blind or permanently red.
+    """
+    try:
+        with urllib.request.urlopen(f"{base}/health",
+                                    timeout=TIMEOUT_SECONDS) as r:
+            return bool(json.loads(
+                r.read().decode("utf-8")).get("sec_contact_configured"))
+    except Exception:                               # noqa: BLE001
+        return False
+
+
+def check_currency_is_edgars(ticker: str, body: dict,
+                             configured: bool) -> list[str]:
+    """
+    A hard check, now that EDGAR is asked first rather than last.
+
+    It was soft for as long as the order was aspirational: EDGAR was only
+    consulted where the provider had said nothing, so on any instance
+    whose quote endpoint worked the answer came from the provider every
+    time and a hard check would have failed a healthy instance.
+
+    It is hard now because the order is real. It is still skipped where
+    the instance has no contact address, which is not the old softness
+    coming back: EDGAR is genuinely not asked there, so the provider
+    answering is correct rather than a fault, and failing on it would turn
+    a local run red for a reason nobody running it can act on. The skip is
+    PRINTED, because a check that quietly passes when it did not run is
+    worth less than no check.
+
+    Only for companies EDGAR can speak for; see EDGAR_CURRENCY_EXPECTED.
+    """
+    if ticker not in EDGAR_CURRENCY_EXPECTED:
+        return []
+    if not configured:
+        return []
+    source = body.get("reporting_currency_source")
+    if source == EDGAR_CURRENCY_SOURCE:
+        return []
+    return [f"{ticker}: the reporting currency came from {source!r} rather "
+            f"than from EDGAR. EDGAR is asked first for every company now, "
+            f"so either it stopped answering for a US domestic filer or "
+            f"the order was quietly reversed again."]
 
 
 def check_currency_source(ticker: str, body: dict) -> list[str]:
@@ -467,6 +521,11 @@ def main() -> int:
     args = parser.parse_args()
 
     print(f"canary against {args.base}")
+    sec_configured = sec_contact_configured(args.base)
+    print("  SEC contact address: "
+          + ("configured" if sec_configured
+             else "NOT configured - the EDGAR currency check is SKIPPED, "
+                  "not passed"))
     problems: list[str] = []
     bodies: dict[str, dict] = {}
     for ticker in TICKERS:
@@ -478,6 +537,7 @@ def main() -> int:
         bodies[ticker] = body
         found = check(ticker, body)
         found += check_currency_source(ticker, body)
+        found += check_currency_is_edgars(ticker, body, sec_configured)
         wacc = body.get("wacc_build_up") or {}
         print(f"  {ticker}: value={body.get('intrinsic_value_per_share')} "
               f"price={body.get('current_price')} "

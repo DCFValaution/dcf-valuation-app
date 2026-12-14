@@ -328,3 +328,157 @@ class TestTheApiServesTheSourceNotJustTheKey:
                             lambda t: (None, "not configured"))
         body = self._body(monkeypatch)
         assert check_currency_source("AAPL", body) == []
+
+
+class TestEdgarIsAskedFirstAndNotOnlyLast:
+    """Phase 1's stated order, which the code did not run.
+
+    _currency_with_source tries EDGAR before the provider and says so in
+    its docstring - but currency_pair_of only reached it when the provider
+    had already said nothing. On any instance where the quote endpoint
+    answers, which is every ordinary one, the provider's financialCurrency
+    won every time and EDGAR was never asked. The order was real inside a
+    function that ran last.
+    """
+
+    def test_edgar_wins_when_both_answer(self, monkeypatch):
+        monkeypatch.setattr(E, "reporting_currency_for",
+                            lambda t: ("USD", None))
+        reporting, trading = M.currency_pair_of(
+            {"financialCurrency": "USD", "currency": "USD"}, ticker="AAPL")
+        assert reporting == "USD"
+        assert M.reporting_currency_source("AAPL") == M.CURRENCY_SOURCE_EDGAR, (
+            "the provider's field answered, and before this change that "
+            "alone ended the question")
+
+    def test_edgar_is_asked_even_though_the_provider_answered(self, monkeypatch):
+        asked = []
+
+        def record(ticker):
+            asked.append(ticker)
+            return "USD", None
+
+        monkeypatch.setattr(E, "reporting_currency_for", record)
+        M.currency_pair_of({"financialCurrency": "USD", "currency": "USD"},
+                           ticker="KO")
+        assert asked == ["KO"]
+
+    def test_the_provider_still_stands_alone_where_edgar_says_nothing(
+            self, monkeypatch):
+        """Ten of forty large caps on 14 December 2026: foreign private
+        issuers whose facts EDGAR serves under a taxonomy this lookup does
+        not ask for. Nothing about them changes."""
+        monkeypatch.setattr(E, "reporting_currency_for",
+                            lambda t: (None, "EDGAR lists no filer"))
+        reporting, _ = M.currency_pair_of(
+            {"financialCurrency": "EUR", "currency": "EUR"}, ticker="SAP")
+        assert reporting == "EUR"
+        assert M.reporting_currency_source("SAP") == M.CURRENCY_SOURCE_PROFILE
+
+    def test_edgar_alone_is_enough(self, monkeypatch):
+        monkeypatch.setattr(E, "reporting_currency_for",
+                            lambda t: ("JPY", None))
+        reporting, _ = M.currency_pair_of({"currency": "USD"}, ticker="TM")
+        assert reporting == "JPY"
+        assert M.reporting_currency_source("TM") == M.CURRENCY_SOURCE_EDGAR
+
+    def test_no_ticker_means_no_edgar_and_no_crash(self, monkeypatch):
+        monkeypatch.setattr(E, "reporting_currency_for",
+                            lambda t: (_ for _ in ()).throw(
+                                AssertionError("asked without a ticker")))
+        reporting, trading = M.currency_pair_of(
+            {"financialCurrency": "USD", "currency": "USD"})
+        assert (reporting, trading) == ("USD", "USD")
+
+
+class TestADisagreementIsRefused:
+    """One of the two is wrong about what currency the company's own
+    figures are in, and there is no way to tell which from here. Every
+    downstream number is then wrong by an exchange rate, silently."""
+
+    def test_both_answering_and_disagreeing_refuses(self, monkeypatch):
+        monkeypatch.setattr(E, "reporting_currency_for",
+                            lambda t: ("DKK", None))
+        with pytest.raises(M.DataUnavailableError) as got:
+            M.currency_pair_of({"financialCurrency": "USD", "currency": "USD"},
+                               ticker="NVO")
+        assert str(got.value) == M.REPORTING_CURRENCY_DISAGREES
+
+    def test_it_is_a_market_data_failure_not_an_unsupported_listing(
+            self, monkeypatch):
+        """Nothing is wrong with the company. Telling a reader it cannot be
+        valued would blame it for our disagreement."""
+        monkeypatch.setattr(E, "reporting_currency_for",
+                            lambda t: ("DKK", None))
+        with pytest.raises(M.DataUnavailableError):
+            M.currency_pair_of({"financialCurrency": "USD", "currency": "USD"},
+                               ticker="NVO")
+        assert not issubclass(M.DataUnavailableError, M.UnsupportedListingError)
+
+    def test_the_refusal_says_what_went_wrong_without_naming_a_source(
+            self, monkeypatch):
+        text = M.REPORTING_CURRENCY_DISAGREES
+        assert "currency" in text and "exchange rate" in text
+        assert "EDGAR" not in text and "SEC" not in text, (
+            "a reader cannot act on which of our two sources we believe")
+
+    def test_agreement_is_not_a_disagreement(self, monkeypatch):
+        monkeypatch.setattr(E, "reporting_currency_for",
+                            lambda t: ("USD", None))
+        reporting, _ = M.currency_pair_of(
+            {"financialCurrency": "USD", "currency": "USD"}, ticker="KO")
+        assert reporting == "USD"
+
+    def test_case_and_spacing_are_not_a_disagreement(self, monkeypatch):
+        monkeypatch.setattr(E, "reporting_currency_for",
+                            lambda t: (" usd ", None))
+        reporting, _ = M.currency_pair_of(
+            {"financialCurrency": "USD", "currency": "USD"}, ticker="KO")
+        assert reporting == "USD"
+
+    def test_one_source_silent_is_never_a_disagreement(self, monkeypatch):
+        monkeypatch.setattr(E, "reporting_currency_for",
+                            lambda t: (None, "no filer"))
+        reporting, _ = M.currency_pair_of(
+            {"financialCurrency": "USD", "currency": "USD"}, ticker="KO")
+        assert reporting == "USD"
+
+
+class TestEdgarIsAskedOncePerTicker:
+    """It is now on the path of every valuation rather than only where the
+    provider was silent, and it is one to three SEC round-trips."""
+
+    def test_the_second_ask_is_free(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(E, "_reporting_currency_uncached",
+                            lambda t: calls.append(t) or ("USD", None))
+        assert E.reporting_currency_for("KO") == ("USD", None)
+        assert E.reporting_currency_for("KO") == ("USD", None)
+        assert calls == ["KO"]
+
+    def test_a_different_ticker_is_asked_again(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(E, "_reporting_currency_uncached",
+                            lambda t: calls.append(t) or ("USD", None))
+        E.reporting_currency_for("KO")
+        E.reporting_currency_for("PEP")
+        assert calls == ["KO", "PEP"]
+
+    def test_a_failure_is_cached_too(self, monkeypatch):
+        """Otherwise a company EDGAR does not list is three round-trips on
+        every valuation of it, forever."""
+        calls = []
+        monkeypatch.setattr(E, "_reporting_currency_uncached",
+                            lambda t: calls.append(t) or (None, "no filer"))
+        E.reporting_currency_for("SAP")
+        E.reporting_currency_for("SAP")
+        assert calls == ["SAP"]
+
+    def test_clearing_it_asks_again(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(E, "_reporting_currency_uncached",
+                            lambda t: calls.append(t) or ("USD", None))
+        E.reporting_currency_for("KO")
+        E.clear_currency_cache()
+        E.reporting_currency_for("KO")
+        assert calls == ["KO", "KO"]

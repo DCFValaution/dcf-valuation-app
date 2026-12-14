@@ -109,6 +109,11 @@ def _fresh_prices():
     """
     import price_source
     price_source.clear_caches()
+    # Same hazard, same fix: EDGAR's reporting currency is now cached for
+    # the life of the process, so without this the second test to fake a
+    # currency for a ticker silently gets the first test's answer.
+    import edgar_data
+    edgar_data.clear_currency_cache()
     price_source.reset_source()
     yield
     price_source.clear_caches()
