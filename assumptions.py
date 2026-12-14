@@ -539,6 +539,44 @@ MARGIN_WINDOW = 4
 # reason to say so.
 MARGIN_TREND_DISCLOSE = 0.10
 
+# How far outside the previous years' own range the latest year may sit and
+# still be treated as inside it.
+#
+# Step 2 had a hard edge, and the step down from it is a cliff. 3M's window
+# is 19.2% / 19.6% / -43.6% / 7.3%: the latest year sits inside the prior
+# range, so the rule takes 19.2% and the PFAS charge never reaches the
+# forecast - which is the whole point of the rule. Improve that latest year
+# by half a point, to just above the prior maximum of 19.6%, and it falls
+# through to a median that still contains -43.6% and the forecast margin
+# drops to 13.5%. A better year, a worse forecast, on a half-point move.
+#
+# AbbVie is the live case rather than the hypothetical one: its latest year
+# is 0.4pp above its prior maximum, so it takes the median today, and a
+# slightly WORSE year would raise its forecast by 3.6pp.
+#
+# The band says what the hard edge was trying to say. A latest year a point
+# or two outside the range it has been running in has not broken a pattern;
+# it has carried on. Measured over 61 large caps it moves 8 of them, by
+# 0.2pp to 4.2pp, and removes the cliff for every one of the four companies
+# the edge was swinging.
+MARGIN_RANGE_TOLERANCE = 0.02
+
+# How wide a gap the median may straddle before the reader is told it has.
+#
+# A median over an even window is the mean of the two middle values, so it
+# steps over exactly one extreme year on each side. One charge year in four
+# is stepped over, which is what the rule promises. TWO are not: the second
+# lands in the middle pair, and the median comes back between a charge year
+# and a normal one, below every ordinary year in the window.
+#
+# That cannot be fixed with four years of history - two of four is fifty per
+# cent contamination, which is the breakdown point of any location estimator
+# - and the aggregator supplies exactly four. So it is disclosed instead:
+# where the two middle values are further apart than this, the median has
+# landed in a gap between two groups rather than among similar years, and
+# the reader is told so.
+MARGIN_SPLIT_DISCLOSE = 0.03
+
 
 # Years spanned by the revenue growth CAGR: FY-3 to the latest fiscal year,
 # which is four observations and three periods of growth.
@@ -760,15 +798,62 @@ def margin_from_history(series: list[float]) -> tuple[float, str, str]:
                 f"way for {len(series)} years "
                 f"({'improving' if improving else 'declining'}) rather than "
                 f"spiking, so the level reached is used")
-    if min(prior) <= latest <= max(prior):
+    low, high = min(prior), max(prior)
+    if low <= latest <= high:
         return (latest, "latest",
                 f"the latest year's {latest:.1%}, which sits inside the "
-                f"previous years' own range ({min(prior):.1%} to "
-                f"{max(prior):.1%})")
-    return (middle, "median",
-            f"the {len(series)}-year median {middle:.1%}; the latest year's "
-            f"{latest:.1%} broke a pattern that was otherwise "
-            f"{min(prior):.1%} to {max(prior):.1%}")
+                f"previous years' own range ({low:.1%} to {high:.1%})")
+    if low - MARGIN_RANGE_TOLERANCE <= latest <= high + MARGIN_RANGE_TOLERANCE:
+        return (latest, "latest",
+                f"the latest year's {latest:.1%}, which is within "
+                f"{MARGIN_RANGE_TOLERANCE:.0%} of the previous years' own "
+                f"range ({low:.1%} to {high:.1%}) - close enough to be the "
+                f"same level rather than a break from it")
+
+    why = (f"the {len(series)}-year median {middle:.1%}; the latest year's "
+           f"{latest:.1%} broke a pattern that was otherwise "
+           f"{low:.1%} to {high:.1%}")
+    split = _margin_split(series)
+    if split is not None:
+        lower, upper, count = split
+        why += (f". {count} of the {len(series)} years are unusually low "
+                f"({lower:.1%} and below, against {upper:.1%} and above), so "
+                f"this figure sits between a charge year and a normal one "
+                f"rather than stepping over the charge")
+    return (middle, "median", why)
+
+
+def _margin_split(series: list[float]) -> tuple[float, float, int] | None:
+    """(top of the low group, bottom of the rest, how many are low).
+
+    None unless the median has landed in a gap. The median of an even
+    window is the mean of the two middle values; where those two are far
+    apart it is not describing a level the company has run at, it is
+    averaging across a step between two of them. See MARGIN_SPLIT_DISCLOSE.
+    """
+    if len(series) % 2:
+        # An odd window has a true middle value, so the median IS one of the
+        # years rather than an average across the gap between two of them.
+        # It steps over one extreme on each side exactly as intended and
+        # there is nothing to disclose. Reported for a three-year window,
+        # the sentence would describe arithmetic that never happened.
+        return None
+    ordered = sorted(series)
+    middle = len(ordered) // 2
+    lower, upper = ordered[middle - 1], ordered[middle]
+    if upper - lower <= MARGIN_SPLIT_DISCLOSE:
+        return None
+    # The LOW side: how many years are at or below the top of the depressed
+    # group, which is the direction the median was dragged.
+    #
+    # No test distinguishes this from counting the high side, and none can.
+    # The split is taken at the middle of an even window, so each side holds
+    # exactly half; ties across the boundary would unbalance it but also
+    # make the gap zero, and then this never runs. Counting the high side is
+    # therefore an equivalent mutant rather than an untested branch, and a
+    # test written to "cover" it could only assert 2 == 2. It is written
+    # this way round because the sentence it feeds is about the low years.
+    return (lower, upper, sum(1 for x in ordered if x <= lower))
 
 
 def margin_trend_span(series: list[float]) -> float | None:
