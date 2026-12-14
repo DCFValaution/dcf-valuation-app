@@ -217,7 +217,9 @@ void main() {
 
       expect(find.text('—'), findsNWidgets(blanks));
       expect(
-        find.textContaining('terminal growth at or above the discount rate'),
+        find.textContaining(
+          'terminal growth within three points of the discount rate',
+        ),
         findsOneWidget,
       );
       expect(find.textContaining('NaN'), findsNothing);
@@ -235,6 +237,50 @@ void main() {
         expect(grid.blankMeaning, contains('no path to profitability'));
       },
     );
+
+    // The two grids decline cells for different reasons, so they must not
+    // share one sentence. The DCF holds terminal growth three points below
+    // the discount rate and declines every cell inside that band; the
+    // dividend discount model has no such margin and only declines growth
+    // that reaches the rate outright. One shared string described the DCF
+    // wrongly, saying "at or above" of cells up to three points below.
+    test('the DCF explains its blanks as the three-point band', () {
+      final grid = ValuationSuccess.fromJson(edgeCase('aapl_growth_near_wacc'))
+          .sensitivity!;
+
+      expect(grid.hasBlanks, isTrue,
+          reason: 'this fixture is recorded for its declined cells');
+      expect(
+        grid.blankMeaning,
+        contains('within three points of the discount rate'),
+      );
+      expect(
+        grid.blankMeaning,
+        isNot(contains('at or above')),
+        reason: 'the DCF declines cells well below the discount rate, so '
+            '"at or above" understates the band to a reader',
+      );
+    });
+
+    test('the dividend discount model keeps its own, narrower reason', () {
+      final dcf = ValuationSuccess.fromJson(edgeCase('aapl_growth_near_wacc'))
+          .sensitivity!;
+      final ddm = SensitivityGrid.fromDdm(const {
+        'costs_of_equity': [0.08, 0.085, 0.09],
+        'growth_rates': [0.02, 0.025, 0.03],
+        'grid': [
+          [10.0, 11.0, 12.0],
+          [9.5, 10.5, 11.5],
+          [9.0, 10.0, 11.0],
+        ],
+        'centre_row': 1,
+        'centre_col': 1,
+      })!;
+
+      expect(ddm.blankMeaning, contains('at or above the discount rate'));
+      expect(ddm.blankMeaning, isNot(equals(dcf.blankMeaning)),
+          reason: 'sharing one string is how the wrong wording spread');
+    });
 
     test('the range ignores blanks', () {
       final grid = ValuationSuccess.fromJson(edgeCase('aapl_growth_near_wacc'))

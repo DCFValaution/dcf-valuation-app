@@ -40,10 +40,25 @@ def main() -> int:
             raise SystemExit(1)
         cases[name] = body
 
-    # Growth near WACC: the upper-right cells have g >= WACC.
+    # Growth at its ceiling: the upper-right cells are inside the band where
+    # the perpetuity stops meaning anything, so the backend declines them.
+    #
+    # The old parameters here were wacc 5% with growth 4.5%, which the API
+    # has refused with `invalid_override` since terminal growth gained a
+    # ceiling of WACC less three points - so this generator could not be run
+    # and the recorded fixture described a response the backend no longer
+    # produced. Growth is now set AT that ceiling, which is accepted, and the
+    # band still bites at the grid's own edges because the rows reach a
+    # percentage point below the company's WACC.
+    #
+    # The WACC has to be under 7% for this case to exist at all: the growth
+    # ceiling is the lowest of the risk-free rate, long-run nominal growth
+    # (4.0%) and WACC less three points, and only below 7% is the third the
+    # one that binds. Above that the cap is 4.0% whatever the WACC, the band
+    # never reaches the grid, and no cell is declined.
     record("aapl_growth_near_wacc",
            client.post("/valuation", json={
-               "ticker": "AAPL", "overrides": {"wacc": 0.05, "terminal_growth": 0.045}}),
+               "ticker": "AAPL", "overrides": {"wacc": 0.06, "terminal_growth": 0.03}}),
            lambda g: g[0][4] is None)
 
     # Speculative at its default: the 0% margin row is blank.

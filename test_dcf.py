@@ -365,3 +365,170 @@ def test_fading_lowers_the_value_of_a_fast_grower():
     faded = run_dcf(AAPL_BASE, _faded(fade_enabled=True, fade_start_year=3, **kw))
     assert faded.intrinsic_value_per_share < flat.intrinsic_value_per_share
     assert faded.tv_pct_of_ev < flat.tv_pct_of_ev
+
+
+# ---------------------------------------------------------------------------
+# The sensitivity grid may not show a figure computed at a rate other than
+# the one its column names.
+#
+# The grid used to guard only `g >= wacc`, which left a band three points
+# wide where _perpetuity_growth held the rate down and the cell was computed
+# at the held rate instead. Two columns then printed the SAME number under
+# different headers - a table whose whole purpose is to show that the figure
+# moves, reporting that it does not.
+# ---------------------------------------------------------------------------
+
+from dataclasses import replace as _replace
+
+from dcf import PERPETUITY_MARGIN, _perpetuity_growth
+import assumptions as _A
+
+
+def _grid_at(wacc: float, growth: float):
+    return run_dcf(AAPL_BASE,
+                   _replace(AAPL_ASSUMPTIONS, wacc=wacc, terminal_growth=growth))
+
+
+@pytest.mark.parametrize("wacc,growth", [
+    (0.085, 0.030),   # the golden case: nothing near the band
+    (0.070, 0.040),   # growth sitting exactly on its own ceiling
+    (0.060, 0.030),   # ditto, lower down
+    (0.035, 0.005),   # a WACC low enough that the band covers most of it
+    (0.020, 0.000),   # a WACC BELOW the margin, where the floor does the work
+])
+def test_every_computed_cell_uses_the_growth_its_column_names(wacc, growth):
+    r = _grid_at(wacc, growth)
+    for i, w in enumerate(r.sensitivity_waccs):
+        for j, g in enumerate(r.sensitivity_gs):
+            if r.sensitivity[i][j] is None:
+                continue
+            assert _perpetuity_growth(g, w) == g, (
+                f"cell ({w:.3%}, {g:.3%}) was computed at a held rate, not "
+                f"at the rate its column header names")
+
+
+@pytest.mark.parametrize("wacc,growth", [
+    (0.085, 0.030), (0.070, 0.040), (0.060, 0.030), (0.035, 0.005),
+    (0.020, 0.000),
+])
+def test_no_two_growth_columns_show_the_same_figure(wacc, growth):
+    """The clamped-duplicate check.
+
+    Within one WACC row, a higher terminal growth is worth strictly more.
+    Two equal figures in different columns can only mean both were computed
+    at the same held rate.
+    """
+    r = _grid_at(wacc, growth)
+    for w, row in zip(r.sensitivity_waccs, r.sensitivity):
+        shown = [(g, c) for g, c in zip(r.sensitivity_gs, row) if c is not None]
+        values = [c for _, c in shown]
+        assert len(values) == len(set(values)), (
+            f"WACC row {w:.3%} repeats a figure across growth columns: "
+            f"{[(f'{g:.2%}', c) for g, c in shown]}")
+        # And strictly increasing, which is the same statement with a
+        # direction: a clamp would flatten the row, not reverse it.
+        assert values == sorted(values), (
+            f"WACC row {w:.3%} is not increasing in terminal growth")
+
+
+def test_the_band_blanks_cells_instead_of_clamping_them():
+    """Growth at its ceiling must leave a staircase of blanks, not a wall of
+    repeated numbers."""
+    r = _grid_at(0.070, 0.040)
+    blanks = sum(1 for row in r.sensitivity for c in row if c is None)
+    assert blanks > 0, "nothing blanked where the band certainly bites"
+    # The centre is the headline figure and may never blank.
+    centre = r.sensitivity[len(r.sensitivity) // 2][len(r.sensitivity[0]) // 2]
+    assert centre is not None
+    assert centre == pytest.approx(r.intrinsic_value_per_share, abs=1e-9)
+    # Blanks are contiguous from the right of each row: once growth is too
+    # close to that row's discount rate, every higher growth is too.
+    for w, row in zip(r.sensitivity_waccs, r.sensitivity):
+        seen_blank = False
+        for g, c in zip(r.sensitivity_gs, row):
+            if c is None:
+                seen_blank = True
+            else:
+                assert not seen_blank, (
+                    f"WACC row {w:.3%} computes {g:.2%} after blanking a "
+                    f"lower growth rate")
+
+
+def test_building_a_grid_logs_no_backstop_warning(caplog):
+    """The backstop says 'something upstream let it through'. The grid WAS
+    the something; now that it guards properly the warning must be silent,
+    or it goes back to crying wolf."""
+    with caplog.at_level("WARNING", logger="dcf"):
+        for wacc, growth in ((0.085, 0.030), (0.070, 0.040), (0.060, 0.030)):
+            _grid_at(wacc, growth)
+    held = [r for r in caplog.records if "let it through" in r.getMessage()]
+    assert not held, (
+        f"{len(held)} backstop warnings from building sensitivity grids: "
+        f"{[r.getMessage() for r in held[:3]]}")
+
+
+def test_the_centre_cell_can_never_be_blanked_by_the_band():
+    """Two constants, two modules, one meaning.
+
+    The grid blanks a cell when growth is within PERPETUITY_MARGIN of that
+    cell's WACC; the derivation caps growth at WACC less
+    TERMINAL_GROWTH_SAFETY_MARGIN. If the second were ever the looser of the
+    two, the centre cell would blank - and a grid with no centre is dropped
+    whole, so the table would vanish from the screen with nothing to say why.
+    """
+    assert _A.TERMINAL_GROWTH_SAFETY_MARGIN >= PERPETUITY_MARGIN
+
+
+def test_a_wacc_below_the_margin_still_computes_the_cells_it_can():
+    """The floor under `wacc - PERPETUITY_MARGIN`, which is not decoration.
+
+    For a company whose cost of capital is under three points that
+    subtraction is negative, and comparing against the raw figure would
+    blank every cell in the row - including growth of zero, which the
+    perpetuity handles perfectly well and which the ceiling has already
+    held it to. The floor is what keeps those cells on the table.
+    """
+    r = _grid_at(0.020, 0.000)
+    low = min(range(len(r.sensitivity_waccs)), key=lambda i: r.sensitivity_waccs[i])
+    row = r.sensitivity[low]
+    computed = [(g, c) for g, c in zip(r.sensitivity_gs, row) if c is not None]
+    assert computed, (
+        f"WACC row {r.sensitivity_waccs[low]:.3%} blanked every cell; a "
+        f"non-positive terminal growth is computable at any discount rate")
+    assert all(g <= 0.0 for g, _ in computed), (
+        "a WACC under the margin may only compute non-positive growth")
+
+
+def test_a_three_phase_company_is_guarded_too():
+    """The shape where a clamped cell does NOT look like a duplicate.
+
+    Terminal growth feeds the projection for a three-phase company - it is
+    where the decay path lands - as well as the perpetuity. So when the
+    backstop held the perpetuity down, the projected years still moved with
+    the column header and each cell came back a different number. The cell
+    was not a visible duplicate; it was a projection at the growth rate its
+    header named bolted to a terminal value at a rate it did not, which is
+    harder to spot and no more true. Most mature large caps take this path.
+    """
+    three_phase = _replace(
+        AAPL_ASSUMPTIONS,
+        year_one_growth=0.04,
+        years_two_to_five_growth=0.03,
+        projection_years=10,
+        wacc=0.060,
+        terminal_growth=0.030,
+    )
+    r = run_dcf(AAPL_BASE, three_phase)
+
+    moved = False
+    for i, w in enumerate(r.sensitivity_waccs):
+        for j, g in enumerate(r.sensitivity_gs):
+            if r.sensitivity[i][j] is None:
+                continue
+            assert _perpetuity_growth(g, w) == g, (
+                f"cell ({w:.3%}, {g:.3%}) projects at {g:.3%} but discounts "
+                f"its perpetuity at {_perpetuity_growth(g, w):.3%}")
+        row = [c for c in r.sensitivity[i] if c is not None]
+        if len(row) > 1 and len(set(row)) > 1:
+            moved = True
+    assert moved, "the grid should still vary where it is defined"

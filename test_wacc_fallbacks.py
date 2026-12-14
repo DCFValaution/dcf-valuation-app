@@ -213,30 +213,54 @@ def test_sensitivity_marks_undefined_cells_when_growth_meets_wacc():
     assert r.sensitivity[0][4] is None
 
 
-def test_a_derived_centre_can_no_longer_produce_a_degenerate_grid():
+def test_a_derived_centre_never_produces_a_clamped_grid():
     """What the three-point margin bought, beyond the headline.
 
-    The grid walks WACC down a point and growth up a point from the centre.
-    At the old 1.5-point margin that was enough to cross into g >= WACC, so
-    a reader dragging toward the corner met blank cells on an otherwise
-    ordinary company. Three points leaves a point of room at the worst
-    corner, so every cell is defined.
-    """
-    from dcf import (BaseYearData, SENSITIVITY_GROWTH_STEP,
-                     SENSITIVITY_OFFSETS, SENSITIVITY_WACC_STEP, run_dcf)
-    import assumptions as A
+    This test used to assert that every cell of the grid is DEFINED. That
+    was the wrong promise, and it held only because the grid was computing
+    cells it had no business computing: a cell whose growth sits inside the
+    three-point band was built at the rate the backstop held it to, not at
+    the rate its own column header names. The table looked complete and
+    part of it was not true.
 
-    worst = (A.TERMINAL_GROWTH_SAFETY_MARGIN
-             + min(SENSITIVITY_OFFSETS) * SENSITIVITY_WACC_STEP
-             - max(SENSITIVITY_OFFSETS) * SENSITIVITY_GROWTH_STEP)
-    assert worst > 0, "the grid's far corner must stay defined"
+    The promise now is the one worth keeping: no cell is ever computed at a
+    growth rate other than its own. Cells inside the band are declined and
+    render as blanks, like cells where growth reaches the discount rate.
+
+    That is a visible change. A company's derived growth is the lowest of
+    the risk-free rate, long-run nominal growth and WACC less three points,
+    so for any company with a WACC under about 9% the centre sits at or near
+    the band's edge and the grid's own excursions cross it. Measured over 47
+    large caps, 33 now show blank cells and 23 of those blank 10 to 12 of
+    their 25. Those cells were previously filled with figures computed at a
+    different growth rate from the one written above them.
+    """
+    import assumptions as A
+    from dcf import BaseYearData, PERPETUITY_MARGIN, _perpetuity_growth, run_dcf
+
+    assert PERPETUITY_MARGIN <= A.TERMINAL_GROWTH_SAFETY_MARGIN, (
+        "the derivation must not hand the grid a centre the grid declines")
 
     base = BaseYearData(revenue=10_000, total_debt=1_000, cash=1_000,
                         shares=1_000, current_price=100.0)
     for wacc in (0.045, 0.06, 0.09, 0.15):
         d = derive_assumptions(make_fin(), overrides={"wacc": wacc})
         r = run_dcf(base, d.assumptions)
-        assert all(cell is not None for row in r.sensitivity for cell in row),             f"wacc={wacc}"
+
+        for i, w in enumerate(r.sensitivity_waccs):
+            for j, g in enumerate(r.sensitivity_gs):
+                if r.sensitivity[i][j] is None:
+                    continue
+                assert _perpetuity_growth(g, w) == g, (
+                    f"wacc={wacc}: cell ({w:.3%}, {g:.3%}) was computed at a "
+                    f"held rate, not the one its column names")
+
+        # The centre is the headline figure and may never be declined,
+        # whatever else the band takes: the app drops a grid whose centre is
+        # empty, so the table would vanish with nothing to say why.
+        centre = r.sensitivity[len(r.sensitivity) // 2][
+            len(r.sensitivity[0]) // 2]
+        assert centre is not None, f"wacc={wacc}: the centre cell was declined"
 
 
 def test_unknown_override_is_rejected_and_lists_valid_names():

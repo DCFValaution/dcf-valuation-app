@@ -950,7 +950,18 @@ class SensitivityGrid {
 
   bool get hasBlanks => cells.any((r) => r.any((c) => c == null));
 
-  static const _growthBlank =
+  /// The two grids blank cells for different reasons, so they say
+  /// different things. The DCF holds terminal growth three points below the
+  /// discount rate - a perpetuity whose denominator is thinner than that
+  /// carries almost the whole valuation on a rounding difference - and a
+  /// cell inside that band is not computed at all. The dividend discount
+  /// model has no such margin; its only impossible cell is one where growth
+  /// reaches the discount rate outright.
+  static const _dcfGrowthBlank =
+      'no value: terminal growth within three points of the discount rate, '
+      'where the growth formula stops meaning anything';
+
+  static const _ddmGrowthBlank =
       'no value: terminal growth at or above the discount rate, where the '
       'growth formula breaks down';
 
@@ -962,7 +973,7 @@ class SensitivityGrid {
     rowAxis: 'Discount rate (WACC)',
     columnAxis: 'Terminal growth',
     columnsArePercent: true,
-    blankMeaning: _growthBlank,
+    blankMeaning: _dcfGrowthBlank,
   );
 
   /// The DDM's cost of equity x terminal growth grid.
@@ -973,7 +984,7 @@ class SensitivityGrid {
     rowAxis: 'Cost of equity',
     columnAxis: 'Terminal growth',
     columnsArePercent: true,
-    blankMeaning: _growthBlank,
+    blankMeaning: _ddmGrowthBlank,
   );
 
   /// The speculative estimate's target margin x years to profitability grid.

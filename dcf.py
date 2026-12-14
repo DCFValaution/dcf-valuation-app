@@ -576,9 +576,26 @@ def run_dcf(base: BaseYearData, assumptions: Assumptions,
     if with_sensitivity:
         for w in sensitivity_waccs:
             row: List[Optional[float]] = []
+            # The cell is computable only where the perpetuity means
+            # something at THAT cell's discount rate - not merely where g is
+            # below it. Guarding on `g_s >= w` alone left a band three points
+            # wide where the backstop in _perpetuity_growth silently held the
+            # growth rate down, so the cell was computed at the held rate
+            # rather than at the rate its own column header named. Two
+            # adjacent columns then printed the SAME figure under different
+            # headers, which reads as a model insensitive to terminal growth
+            # and is the opposite of what the table is for. It also made the
+            # backstop log "something upstream let it through" on every such
+            # cell - true, and the something was this loop.
+            held = max(w - PERPETUITY_MARGIN, 0.0)
             for g_s in sensitivity_gs:
-                if g_s >= w:
-                    # Gordon growth requires WACC > g; the cell has no meaning.
+                # Two conditions, not one. `g_s > held` is the band; the
+                # second is Gordon growth's own requirement, which the band
+                # implies only while PERPETUITY_MARGIN is positive. A test
+                # stands the margin down to zero to exercise the cell check
+                # on its own, and there `held == w`, so a cell at exactly
+                # g == WACC would be computed and divide by zero.
+                if g_s > held or g_s >= w:
                     row.append(None)
                     continue
                 row.append(_equity_value_per_share(
