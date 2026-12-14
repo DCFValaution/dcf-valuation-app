@@ -220,6 +220,47 @@ def test_sensitivity_is_centred_on_the_headline_value(client):
     assert centre_value == pytest.approx(body["intrinsic_value_per_share"])
 
 
+def test_a_one_sided_grid_is_served_as_one(client):
+    """The axes turn for a company whose growth is at its ceiling, and the
+    response has to say so and point at the right corner.
+
+    Nothing else in the API tests reaches this shape: the default fixture
+    company has room on both sides, so a serialiser that hard-coded
+    one_sided to False, or went back to assuming the centre is the middle
+    of the axes, would pass every other test here.
+    """
+    body = client.post("/valuation", json={
+        "ticker": PROFITABLE,
+        "overrides": {"wacc": 0.06, "terminal_growth": 0.03},
+    }).json()
+    sens = body["sensitivity"]
+
+    assert sens["one_sided"] is True
+    # The corner, not the middle.
+    assert (sens["centre_row"], sens["centre_col"]) == (0, 4)
+    assert (sens["centre_row"], sens["centre_col"]) != (2, 2)
+    assert sens["centre_wacc"] == pytest.approx(sens["waccs"][0])
+    assert sens["centre_terminal_growth"] == pytest.approx(
+        sens["growth_rates"][-1])
+
+    # Growth runs down from the company's own rate, the discount rate up.
+    assert sens["waccs"] == sorted(sens["waccs"])
+    assert sens["growth_rates"] == sorted(sens["growth_rates"])
+    assert sens["waccs"][0] == pytest.approx(0.06)
+    assert sens["growth_rates"][-1] == pytest.approx(0.03)
+
+    # Every cell computable, and the corner is the headline.
+    assert all(cell is not None for row in sens["grid"] for cell in row)
+    assert sens["grid"][sens["centre_row"]][sens["centre_col"]] == (
+        pytest.approx(body["intrinsic_value_per_share"]))
+
+
+def test_a_grid_with_room_on_both_sides_is_not_marked_one_sided(client):
+    sens = client.get(f"/valuation/{PROFITABLE}").json()["sensitivity"]
+    assert sens["one_sided"] is False
+    assert (sens["centre_row"], sens["centre_col"]) == (2, 2)
+
+
 def test_projection_and_valuation_blocks_present(client):
     body = client.get(f"/valuation/{PROFITABLE}").json()
     # Ten years for every company. It used to be five, or ten for a fast

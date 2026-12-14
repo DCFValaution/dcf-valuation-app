@@ -431,27 +431,53 @@ def test_no_two_growth_columns_show_the_same_figure(wacc, growth):
             f"WACC row {w:.3%} is not increasing in terminal growth")
 
 
-def test_the_band_blanks_cells_instead_of_clamping_them():
-    """Growth at its ceiling must leave a staircase of blanks, not a wall of
-    repeated numbers."""
+def test_growth_at_its_ceiling_turns_the_axes_rather_than_emptying_the_grid():
+    """The case that decides the shape of the table.
+
+    A company whose terminal growth sits at WACC less three points has no
+    room above it. Walking growth up and WACC down from there crosses into
+    the band at once. Blanking those cells is honest and costs most of the
+    table; computing them is dishonest and costs nothing visible, which is
+    what used to happen. So the axes turn: growth steps down, WACC steps
+    up, and every cell is computable at the rate its own column names.
+    """
     r = _grid_at(0.070, 0.040)
-    blanks = sum(1 for row in r.sensitivity for c in row if c is None)
-    assert blanks > 0, "nothing blanked where the band certainly bites"
-    # The centre is the headline figure and may never blank.
-    centre = r.sensitivity[len(r.sensitivity) // 2][len(r.sensitivity[0]) // 2]
-    assert centre is not None
+
+    assert r.sensitivity_one_sided is True
+    assert all(c is not None for row in r.sensitivity for c in row), (
+        "turning the axes is meant to keep the whole table")
+
+    # Growth runs down from the company's own rate, WACC up from it.
+    assert r.sensitivity_gs[-1] == pytest.approx(0.040)
+    assert r.sensitivity_gs == sorted(r.sensitivity_gs)
+    assert max(r.sensitivity_gs) == pytest.approx(0.040)
+    assert r.sensitivity_waccs[0] == pytest.approx(0.070)
+    assert r.sensitivity_waccs == sorted(r.sensitivity_waccs)
+    assert min(r.sensitivity_waccs) == pytest.approx(0.070)
+
+    # The company's own case is the corner where the two axes run closest,
+    # and it still carries the headline figure.
+    assert (r.sensitivity_centre_row, r.sensitivity_centre_col) == (0, 4)
+    centre = r.sensitivity[r.sensitivity_centre_row][r.sensitivity_centre_col]
     assert centre == pytest.approx(r.intrinsic_value_per_share, abs=1e-9)
-    # Blanks are contiguous from the right of each row: once growth is too
-    # close to that row's discount rate, every higher growth is too.
-    for w, row in zip(r.sensitivity_waccs, r.sensitivity):
-        seen_blank = False
-        for g, c in zip(r.sensitivity_gs, row):
-            if c is None:
-                seen_blank = True
-            else:
-                assert not seen_blank, (
-                    f"WACC row {w:.3%} computes {g:.2%} after blanking a "
-                    f"lower growth rate")
+
+
+def test_a_company_with_room_on_both_sides_keeps_the_symmetric_grid():
+    """Turning the axes costs the reader the optimistic quadrant, so it
+    happens only where the alternative is a half-empty table."""
+    r = _grid_at(0.120, 0.030)
+
+    assert r.sensitivity_one_sided is False
+    assert all(c is not None for row in r.sensitivity for c in row)
+    assert (r.sensitivity_centre_row, r.sensitivity_centre_col) == (2, 2)
+    assert r.sensitivity_waccs[2] == pytest.approx(0.120)
+    assert r.sensitivity_gs[2] == pytest.approx(0.030)
+    # It really does straddle: a lower discount rate and a faster perpetuity
+    # are both on the table here.
+    assert min(r.sensitivity_waccs) < 0.120 < max(r.sensitivity_waccs)
+    assert min(r.sensitivity_gs) < 0.030 < max(r.sensitivity_gs)
+    centre = r.sensitivity[2][2]
+    assert centre == pytest.approx(r.intrinsic_value_per_share, abs=1e-9)
 
 
 def test_building_a_grid_logs_no_backstop_warning(caplog):

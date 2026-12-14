@@ -175,42 +175,69 @@ def test_sensitivity_grid_centres_on_derived_wacc_and_growth():
     assert r.sensitivity[2][2] == pytest.approx(r.intrinsic_value_per_share)
 
 
-def test_sensitivity_marks_undefined_cells_when_growth_meets_wacc():
-    """Gordon growth needs WACC > g; a cell where it does not hold is None.
+def test_the_cell_guard_knows_what_is_computable():
+    """Gordon growth needs WACC > g, and the perpetuity needs three points
+    of room. The predicate the grid is built on, tested on its own terms.
 
-    Built directly rather than through derive_assumptions, because the
-    derivation can no longer produce such a centre - see the test below.
-    The guard lives in dcf.py and is worth testing on its own terms.
+    It used to be reachable by building a degenerate centre and running the
+    engine. It is not any more, and that is the point of the test below:
+    with the axes adapting, a grid whose headline is valid has no
+    uncomputable cell to decline. The guard stays as defence - a caller can
+    hand the engine anything - so it is exercised directly instead of
+    through a state the engine can no longer be talked into.
     """
-    from dataclasses import replace
-    from dcf import BaseYearData, run_dcf
-
     import dcf as Dcf
+    from dcf import _cell_is_computable
 
-    d = derive_assumptions(make_fin(), overrides={"wacc": 0.06})
-    degenerate = replace(d.assumptions, wacc=0.03, terminal_growth=0.025)
-    base = BaseYearData(revenue=10_000, total_debt=1_000, cash=1_000,
-                        shares=1_000, current_price=100.0)
+    assert _cell_is_computable(0.09, 0.04)          # three points clear
+    assert _cell_is_computable(0.07, 0.04)          # exactly three points
+    assert not _cell_is_computable(0.06, 0.04)      # inside the band
+    assert not _cell_is_computable(0.04, 0.04)      # g == WACC
+    assert not _cell_is_computable(0.04, 0.05)      # g above WACC
+    # Under the margin the floor takes over: growth of nil is still fine.
+    assert _cell_is_computable(0.02, 0.0)
+    assert not _cell_is_computable(0.02, 0.005)
 
-    # The margin is stood down for this test, and only for this test.
-    #
-    # `run_dcf` now holds terminal growth three points below WACC at the
-    # point of division, so a centre this degenerate never reaches the
-    # grid: g would be clamped to 0% and every cell would be defined. That
-    # guard is the subject of its own tests. This one is about the CELL
-    # check, which has to keep working for its own reasons - it is the
-    # thing that would catch a grid built from somewhere the clamp does
-    # not run - and with the margin in force there is no longer any way to
-    # reach it through the public path.
+    # With the margin stood down, Gordon growth's own requirement is the
+    # only one left - and it must still be there, or g == WACC divides by
+    # zero instead of being declined.
     margin = Dcf.PERPETUITY_MARGIN
     Dcf.PERPETUITY_MARGIN = 0.0
     try:
-        r = run_dcf(base, degenerate)
+        assert _cell_is_computable(0.04, 0.039)
+        assert not _cell_is_computable(0.04, 0.04)
     finally:
         Dcf.PERPETUITY_MARGIN = margin
 
-    assert r.sensitivity[0][3] is None, "g at or above WACC must be undefined"
-    assert r.sensitivity[0][4] is None
+
+def test_a_valid_centre_never_leaves_a_cell_the_grid_must_decline():
+    """The property that replaced the blanks.
+
+    Whatever the company, if its own case can be valued then the axes can
+    be arranged so every cell can be - symmetrically where there is room,
+    one-sided where there is not. A blank in a real valuation would mean
+    this broke.
+    """
+    from dcf import PERPETUITY_MARGIN, _cell_is_computable, _sensitivity_axes
+
+    checked = 0
+    for wacc in (0.02, 0.035, 0.045, 0.06, 0.07, 0.09, 0.12, 0.15, 0.30):
+        # The highest growth the derivation would ever hand this WACC.
+        for growth in (0.0, max(wacc - PERPETUITY_MARGIN, 0.0)):
+            if not _cell_is_computable(wacc, growth):
+                continue
+            waccs, gs, row, col, one_sided = _sensitivity_axes(wacc, growth)
+            assert waccs[row] == wacc and gs[col] == growth, (
+                f"wacc={wacc}: the centre indices must point at the "
+                f"company's own case")
+            for w in waccs:
+                for g in gs:
+                    assert _cell_is_computable(w, g), (
+                        f"wacc={wacc} growth={growth}: cell ({w:.3%}, "
+                        f"{g:.3%}) cannot be computed, so the grid would "
+                        f"have to decline it")
+            checked += 1
+    assert checked >= 10, "the sweep should have covered more than a corner"
 
 
 def test_a_derived_centre_never_produces_a_clamped_grid():

@@ -164,6 +164,16 @@ class SensitivityTable extends StatelessWidget {
               key: const Key('sensitivity-range'),
               style: context.text.bodySmall,
             ),
+            if (grid.axesNote != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                '${grid.axesNote}.',
+                key: const Key('sensitivity-axes-note'),
+                style: context.text.labelSmall?.copyWith(
+                  color: colors.textSecondary,
+                ),
+              ),
+            ],
             if (grid.hasBlanks) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(

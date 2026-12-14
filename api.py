@@ -657,12 +657,23 @@ class SensitivityOut(BaseModel):
     waccs: list[float]
     growth_rates: list[float]
     grid: list[list[float | None]] = Field(
-        ..., description="[wacc_row][growth_col]; null where growth >= WACC"
+        ...,
+        description="[wacc_row][growth_col]; null where the combination has "
+                    "no meaning - growth at or above the discount rate, or "
+                    "inside the three-point band the perpetuity needs"
     )
     centre_wacc: float
     centre_terminal_growth: float
     centre_row: int
     centre_col: int
+    one_sided: bool = Field(
+        False,
+        description="True where the axes run one way from the company's own "
+                    "case - growth downward, discount rate upward - because "
+                    "its terminal growth already sits at the ceiling of WACC "
+                    "less three points and there is no room above it. The "
+                    "centre is then the grid's corner, not its middle."
+    )
 
 
 class ProjectionYearOut(BaseModel):
@@ -1647,7 +1658,11 @@ def _serialise(report: ValuationReport) -> ValuationResponse:
     combined = {**report.derived.provenance, **report.derived.wacc_inputs}
     levers = {name: combined[name] for name in GLOBAL_LEVERS if name in combined}
 
-    centre = len(r.sensitivity_waccs) // 2
+    # The engine decides where the centre is: the middle of a symmetric
+    # grid, the corner of a one-sided one. Assuming the middle here is how
+    # a one-sided grid would end up highlighting the wrong cell.
+    centre_row = r.sensitivity_centre_row
+    centre_col = r.sensitivity_centre_col
 
     return ValuationResponse(
         company=_company_out(report),
@@ -1699,10 +1714,11 @@ def _serialise(report: ValuationReport) -> ValuationResponse:
             # axes, so the assumption's full-precision value could differ in
             # the last bits. The exact figure used is still available as the
             # `wacc` entry in `assumptions`.
-            centre_wacc=r.sensitivity_waccs[centre],
-            centre_terminal_growth=r.sensitivity_gs[centre],
-            centre_row=centre,
-            centre_col=centre,
+            centre_wacc=r.sensitivity_waccs[centre_row],
+            centre_terminal_growth=r.sensitivity_gs[centre_col],
+            centre_row=centre_row,
+            centre_col=centre_col,
+            one_sided=r.sensitivity_one_sided,
         ),
         projection=[
             ProjectionYearOut(

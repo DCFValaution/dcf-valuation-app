@@ -8,6 +8,7 @@
 // the same formatter the headline uses. The speculative centre is exact.
 
 import 'dart:convert';
+import 'dart:math';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -178,13 +179,121 @@ void main() {
     );
   });
 
+  // A DCF grid with a valid centre has NO blank cells: the axes turn so
+  // that every one can be valued at the rate its own column names. The
+  // blank path is still reachable - the speculative estimate uses it, and
+  // the cell guard remains as defence - so it is exercised on a grid built
+  // by hand and on the speculative fixture rather than on a DCF response
+  // that can no longer contain one.
+  // A company whose terminal growth already sits at its ceiling has no
+  // room above it. Rather than offer cells the model cannot value, the
+  // backend turns the axes: growth downward, discount rate upward, with the
+  // company's own case in the corner. The reader is told why.
+  group('one-sided axes', () {
+    SensitivityGrid oneSided() =>
+        ValuationSuccess.fromJson(edgeCase('aapl_one_sided_axes')).sensitivity!;
+
+    test('the whole table is there, and the corner is the headline', () {
+      final body = edgeCase('aapl_one_sided_axes');
+      final grid = oneSided();
+
+      expect(grid.oneSided, isTrue);
+      expect(grid.hasBlanks, isFalse,
+          reason: 'turning the axes is what keeps the table whole');
+      expect(grid.centreRow, 0);
+      expect(grid.centreCol, grid.columnValues.length - 1);
+      expect(
+        grid.centreValue,
+        closeTo(body['intrinsic_value_per_share'] as double, 0.005),
+      );
+    });
+
+    test('growth runs down from the company and the rate runs up', () {
+      final grid = oneSided();
+
+      expect(grid.columnValues.last, grid.columnValues.reduce(max));
+      expect(grid.rowValues.first, grid.rowValues.reduce(min));
+      expect(grid.columnValues, orderedEquals([...grid.columnValues]..sort()));
+      expect(grid.rowValues, orderedEquals([...grid.rowValues]..sort()));
+    });
+
+    testWidgets('and the reader is told why', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildLightTheme(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SensitivityTable(
+                grid: oneSided(),
+                formatValue: dollars,
+                title: 't',
+                explanation: 'e',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byKey(const Key('sensitivity-axes-note')), findsOneWidget);
+      expect(find.textContaining('already at its ceiling'), findsOneWidget);
+      expect(find.text('—'), findsNothing);
+    });
+
+    testWidgets('a grid with room on both sides says nothing of the sort',
+        (tester) async {
+      final grid = SensitivityGrid.fromDcf(const {
+        'waccs': [0.08, 0.085, 0.09],
+        'growth_rates': [0.02, 0.025, 0.03],
+        'grid': [
+          [10.0, 11.0, 12.0],
+          [9.5, 10.5, 11.5],
+          [9.0, 10.0, 11.0],
+        ],
+        'centre_row': 1,
+        'centre_col': 1,
+      })!;
+
+      expect(grid.oneSided, isFalse);
+      expect(grid.axesNote, isNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildLightTheme(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SensitivityTable(
+                grid: grid,
+                formatValue: dollars,
+                title: 't',
+                explanation: 'e',
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('sensitivity-axes-note')), findsNothing);
+    });
+  });
+
   group('blank cells', () {
+    SensitivityGrid dcfWithABlank() => SensitivityGrid.fromDcf(const {
+          'waccs': [0.08, 0.085, 0.09],
+          'growth_rates': [0.02, 0.025, 0.03],
+          'grid': [
+            [10.0, 11.0, null],
+            [9.5, 10.5, 11.5],
+            [9.0, 10.0, 11.0],
+          ],
+          'centre_row': 1,
+          'centre_col': 1,
+        })!;
+
     test('are kept as the backend\'s nulls, never turned into numbers', () {
-      final body = edgeCase('aapl_growth_near_wacc');
+      final body = edgeCase('rivn_zero_margin_row');
       final raw = (body['sensitivity']['grid'] as List)
           .map((r) => (r as List).map((c) => c == null).toList())
           .toList();
-      final grid = ValuationSuccess.fromJson(body).sensitivity!;
+      final grid = SpeculativeEstimate.fromJson(body).sensitivity!;
 
       for (var r = 0; r < raw.length; r++) {
         for (var c = 0; c < raw[r].length; c++) {
@@ -195,8 +304,7 @@ void main() {
     });
 
     testWidgets('render as dashes, with the reason given once', (tester) async {
-      final body = edgeCase('aapl_growth_near_wacc');
-      final grid = ValuationSuccess.fromJson(body).sensitivity!;
+      final grid = dcfWithABlank();
       final blanks = grid.cells.expand((r) => r).where((c) => c == null).length;
 
       await tester.pumpWidget(
@@ -240,16 +348,14 @@ void main() {
 
     // The two grids decline cells for different reasons, so they must not
     // share one sentence. The DCF holds terminal growth three points below
-    // the discount rate and declines every cell inside that band; the
-    // dividend discount model has no such margin and only declines growth
-    // that reaches the rate outright. One shared string described the DCF
-    // wrongly, saying "at or above" of cells up to three points below.
-    test('the DCF explains its blanks as the three-point band', () {
-      final grid = ValuationSuccess.fromJson(edgeCase('aapl_growth_near_wacc'))
-          .sensitivity!;
+    // the discount rate; the dividend discount model has no such margin and
+    // only declines growth that reaches the rate outright. One shared
+    // string described the DCF wrongly, saying "at or above" of cells up to
+    // three points below.
+    test('the DCF explains a blank as the three-point band', () {
+      final grid = dcfWithABlank();
 
-      expect(grid.hasBlanks, isTrue,
-          reason: 'this fixture is recorded for its declined cells');
+      expect(grid.hasBlanks, isTrue);
       expect(
         grid.blankMeaning,
         contains('within three points of the discount rate'),
@@ -263,8 +369,6 @@ void main() {
     });
 
     test('the dividend discount model keeps its own, narrower reason', () {
-      final dcf = ValuationSuccess.fromJson(edgeCase('aapl_growth_near_wacc'))
-          .sensitivity!;
       final ddm = SensitivityGrid.fromDdm(const {
         'costs_of_equity': [0.08, 0.085, 0.09],
         'growth_rates': [0.02, 0.025, 0.03],
@@ -278,13 +382,14 @@ void main() {
       })!;
 
       expect(ddm.blankMeaning, contains('at or above the discount rate'));
-      expect(ddm.blankMeaning, isNot(equals(dcf.blankMeaning)),
+      expect(ddm.blankMeaning, isNot(equals(dcfWithABlank().blankMeaning)),
           reason: 'sharing one string is how the wrong wording spread');
     });
 
     test('the range ignores blanks', () {
-      final grid = ValuationSuccess.fromJson(edgeCase('aapl_growth_near_wacc'))
-          .sensitivity!;
+      final grid = SpeculativeEstimate.fromJson(
+        edgeCase('rivn_zero_margin_row'),
+      ).sensitivity!;
       expect(grid.values.every((v) => v.isFinite), isTrue);
       expect(
         grid.values.length,

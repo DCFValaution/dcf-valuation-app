@@ -397,11 +397,23 @@ class DCFResult:
     current_price: float | None
     upside_downside: float | None   # fraction, e.g. -0.457
     tv_pct_of_ev: float             # fraction
-    # [wacc_row][g_col] -> intrinsic value per share. A cell is None where that
-    # combination is undefined (g >= WACC makes Gordon growth meaningless).
+    # [wacc_row][g_col] -> intrinsic value per share. A cell is None where
+    # that combination has no meaning: growth at or above the discount rate,
+    # or inside the three-point band where the perpetuity stops saying
+    # anything. With the axes below that should not arise, but the cell
+    # guard stays because a caller can hand the engine any assumptions it
+    # likes and a silently wrong number is worse than a blank.
     sensitivity: List[List[Optional[float]]]
     sensitivity_waccs: List[float]
     sensitivity_gs: List[float]
+    # Where the company's own case sits in the grid. The middle of both axes
+    # when the grid is symmetric; the lowest WACC and the highest growth
+    # when it is one-sided, which is the corner where the two are closest.
+    sensitivity_centre_row: int
+    sensitivity_centre_col: int
+    # True when the axes had to run one way to stay computable, which the
+    # reader is told about rather than left to infer from the numbers.
+    sensitivity_one_sided: bool
 
 
 # The least room the perpetuity needs between the discount rate and the
@@ -448,6 +460,71 @@ def _perpetuity_growth(g: float, wacc: float) -> float:
         "%.4f. Something upstream let it through.",
         g, PERPETUITY_MARGIN * 100, wacc, held)
     return held
+
+
+def _cell_is_computable(wacc: float, g: float) -> bool:
+    """Can this cell be valued at the growth rate its own column names?
+
+    Two conditions. The band is the one that usually binds; Gordon growth's
+    own requirement is implied by it only while PERPETUITY_MARGIN is
+    positive, and a test stands that down to zero.
+    """
+    return g <= max(wacc - PERPETUITY_MARGIN, 0.0) and g < wacc
+
+
+def _sensitivity_axes(wacc: float, g: float):
+    """(waccs, growths, centre_row, centre_col, one_sided).
+
+    The symmetric grid walks WACC a point down and growth a point up from
+    the company's own case, and for a company with room on both sides that
+    is what a reader wants.
+
+    Most companies have no such room. A derived terminal growth is the
+    lowest of the risk-free rate, long-run nominal growth and WACC less
+    three points, so for any company whose cost of capital is under about
+    nine points the centre sits ON that third limit - and the symmetric
+    excursion crosses it at once, into the band where the perpetuity stops
+    meaning anything. Measured over 47 large caps, 33 were in that position
+    and 23 of those would have lost 10 to 12 of their 25 cells.
+
+    Those cells were previously computed at the rate the backstop held them
+    to rather than the rate their column named, which is how the problem
+    stayed invisible. Declining them is honest and leaves half the table
+    empty. So the AXES move instead: growth steps down from the centre and
+    WACC steps up, which keeps every cell computable by construction. The
+    centre is then the corner where the two run closest together, and the
+    derivation has already guaranteed that one combination.
+
+    What the reader loses is the optimistic quadrant - a lower discount rate
+    and a faster perpetuity. That is the right half to lose for a model
+    whose whole posture is to argue a company down and never up, but it is
+    not something to do silently, so `one_sided` is carried out to the
+    screen and said in words.
+    """
+    n = len(SENSITIVITY_OFFSETS)
+    centre = n // 2
+
+    # The centre is the model's own figure untouched, never a rounded copy:
+    # rounding tidies the OFFSETS so that 0.085 - 2*0.005 reads as 0.075
+    # rather than 0.07500000000000001, and the centre has no offset to tidy.
+    symmetric_waccs = [
+        wacc if i == 0 else round(wacc + i * SENSITIVITY_WACC_STEP, 10)
+        for i in SENSITIVITY_OFFSETS]
+    symmetric_gs = [
+        g if i == 0 else round(g + i * SENSITIVITY_GROWTH_STEP, 10)
+        for i in SENSITIVITY_OFFSETS]
+
+    if all(_cell_is_computable(w, g_s)
+           for w in symmetric_waccs for g_s in symmetric_gs):
+        return symmetric_waccs, symmetric_gs, centre, centre, False
+
+    waccs = [wacc if k == 0 else round(wacc + k * SENSITIVITY_WACC_STEP, 10)
+             for k in range(n)]
+    # Descending offsets so the column headers still read left to right in
+    # increasing growth, with the company's own rate at the right-hand end.
+    gs = [g if m == 0 else round(g - m * SENSITIVITY_GROWTH_STEP, 10)
+          for m in range(n - 1, -1, -1)]
+    return waccs, gs, 0, n - 1, True
 
 
 def run_dcf(base: BaseYearData, assumptions: Assumptions,
@@ -561,10 +638,8 @@ def run_dcf(base: BaseYearData, assumptions: Assumptions,
     # was the constant 0.025, which survives a round trip to ten places;
     # once it became a derived figure capped at WACC less a margin it no
     # longer did, and the centre cell stopped reproducing the headline.
-    sensitivity_waccs = [wacc if i == 0 else round(wacc + i * SENSITIVITY_WACC_STEP, 10)
-                         for i in SENSITIVITY_OFFSETS]
-    sensitivity_gs = [g if i == 0 else round(g + i * SENSITIVITY_GROWTH_STEP, 10)
-                      for i in SENSITIVITY_OFFSETS]
+    sensitivity_waccs, sensitivity_gs, centre_row, centre_col, one_sided = (
+        _sensitivity_axes(wacc, g))
 
     # Each cell is this model with two inputs moved, and EVERY other input
     # carried. Rebuilding the assumptions field by field is how the grid
@@ -587,15 +662,14 @@ def run_dcf(base: BaseYearData, assumptions: Assumptions,
             # and is the opposite of what the table is for. It also made the
             # backstop log "something upstream let it through" on every such
             # cell - true, and the something was this loop.
-            held = max(w - PERPETUITY_MARGIN, 0.0)
             for g_s in sensitivity_gs:
-                # Two conditions, not one. `g_s > held` is the band; the
-                # second is Gordon growth's own requirement, which the band
-                # implies only while PERPETUITY_MARGIN is positive. A test
-                # stands the margin down to zero to exercise the cell check
-                # on its own, and there `held == w`, so a cell at exactly
-                # g == WACC would be computed and divide by zero.
-                if g_s > held or g_s >= w:
+                # The axes above are chosen so this never fires, but a
+                # caller can hand the engine any assumptions it likes - a
+                # test stands PERPETUITY_MARGIN down to zero, the override
+                # path admits a growth rate the derivation would not - and a
+                # number computed at a rate its column does not name is
+                # worse than a blank.
+                if not _cell_is_computable(w, g_s):
                     row.append(None)
                     continue
                 row.append(_equity_value_per_share(
@@ -616,6 +690,9 @@ def run_dcf(base: BaseYearData, assumptions: Assumptions,
         sensitivity=sensitivity,
         sensitivity_waccs=sensitivity_waccs,
         sensitivity_gs=sensitivity_gs,
+        sensitivity_centre_row=centre_row,
+        sensitivity_centre_col=centre_col,
+        sensitivity_one_sided=one_sided,
     )
 
 

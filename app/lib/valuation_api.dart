@@ -930,6 +930,20 @@ class SensitivityGrid {
   /// What a null cell means for this model, for the footnote.
   final String blankMeaning;
 
+  /// True where the axes run one way from the company's own case rather
+  /// than straddling it. Only the DCF does this, and only for a company
+  /// whose terminal growth already sits at its ceiling.
+  final bool oneSided;
+
+  /// Why the axes run that way, for the footnote. Null where they straddle.
+  String? get axesNote => oneSided
+      ? 'This company\'s terminal growth is already at its ceiling of three '
+            'points below the discount rate, so there is nothing above it to '
+            'show. The table runs the other way instead: slower growth across, '
+            'a higher discount rate down, and this company\'s own case in the '
+            'outlined corner'
+      : null;
+
   const SensitivityGrid({
     required this.rowAxis,
     required this.columnAxis,
@@ -941,6 +955,7 @@ class SensitivityGrid {
     required this.centreRow,
     required this.centreCol,
     required this.blankMeaning,
+    this.oneSided = false,
   });
 
   double get centreValue => cells[centreRow][centreCol]!;
@@ -1053,6 +1068,10 @@ class SensitivityGrid {
         centreRow: centreRow,
         centreCol: centreCol,
         blankMeaning: blankMeaning,
+        // Absent for the DDM and the speculative estimate, whose axes
+        // always straddle, and absent from any response predating the
+        // field - false is the right reading of all three.
+        oneSided: json['one_sided'] == true,
       );
     } catch (_) {
       return null;
