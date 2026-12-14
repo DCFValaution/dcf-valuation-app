@@ -233,9 +233,9 @@ automate or delegate.** Section 4 ends with it.
 ### Claude Code
 
 Sign in through the app on machine B with the same account. Nothing in
-the repo configures it and nothing needs copying — no `CLAUDE.md` exists
-in this project, so a session on machine B starts from the repo docs
-listed in section 6.
+the repo configures it and nothing needs copying — `CLAUDE.md` at the
+repo root carries the standing rules into every session, and section 6
+lists the rest of the context.
 
 ---
 
@@ -447,7 +447,8 @@ where the context lives, in the order worth reading them:
 
 | Read | For |
 |---|---|
-| `README.md` | What the project is, how to run the API and the tests, how it deploys. 131 lines; read it all. |
+| `CLAUDE.md` | The standing rules, and short. Read first. |
+| `README.md` | What the project is, how to run the API and the tests, how it deploys. Read it all. |
 | `PARKED.md` | **The most important one.** Things found while working on something else, judged real, and left on purpose — each entry says what was observed and why it was parked. 1300 lines, so skim the headings and read what is relevant. Picking something up does not mean rediscovering it. |
 | `PLAY_RELEASE.md` | What has to be true before the first public release and what has to be redone after it. 832 lines. Several of these fail silently months later, which is why they are written down. |
 | `SOURCES.md` | Where every figure comes from and what the licence permits. Includes the open **lawyer question** markers and the record of the Damodaran permission — which is verbal, undocumented, and deliberately not relied on by the public terms. |
@@ -456,24 +457,13 @@ where the context lives, in the order worth reading them:
 | `GLOSSARY_DRAFT.md` | The wording record for the tap-to-explain glossary. The code is the source of truth; this says why each entry reads as it does. |
 | `DESIGN_PROPOSAL.md` | The account screen and free-allowance proposal. **Partly built since it was written** — treat it as history, not as a spec. |
 
-### Standing rules a new session needs to be told
+### Standing rules
 
-These are not in a `CLAUDE.md` — there isn't one — so they have to be
-said at the start of a session, or moved into one:
-
-- `flutter analyze` stays clean and all tests pass before anything is
-  committed.
-- Nothing is committed or deployed without being asked.
-- Before every push: confirm the committed default backend URL is the
-  Render URL, and that `gh` is authenticated as **DCFValaution**.
-- Tests are verified real by mutation testing — change the code the test
-  covers, confirm the test goes red, put it back. A test that passes
-  against a broken implementation is worse than no test.
-- Behaviour changes are proposed before they are built.
-- Never invent an SEC contact address; `PUBLIC_DATA_CONTACT` is set by
-  hand in the Render dashboard and is deliberately not committed.
-- The keystore and its passwords are never committed and never typed into
-  a chat.
+In `CLAUDE.md` at the repo root, so a fresh session on either machine
+picks them up without being told: the pull-before/push-after loop,
+propose-before-building, the secrets rules, the pre-push checks, what
+makes a test real, the post-push verification, and the app's honesty
+rules. Read it; it is short.
 
 ### What a session should check first
 
