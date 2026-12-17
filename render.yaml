@@ -155,68 +155,169 @@ services:
 
       # Security headers.
       #
-      # The policy below was tested against a real release build served
-      # locally with exactly these headers: the app booted, CanvasKit and
-      # Roboto loaded from gstatic, and a fetch to the API returned 200 -
-      # while a fetch to an origin outside connect-src was refused. A CSP
-      # that breaks the app would help nobody, so it was checked rather than
-      # reasoned about.
+      # NONE OF THESE ARE LIVE AS AT 17 DECEMBER 2026, and that is the
+      # first thing to know about this block. Measured against the running
+      # site: index.html comes back with `cache-control: public, max-age=0,
+      # s-maxage=300`, which is Render's default and not the `no-store`
+      # above, and none of the security headers below appear at all. The
+      # `routes:` rewrite DOES work, so the site is being served the way
+      # this file describes in every respect except this block.
       #
-      # Why each source is here:
-      #   script-src   the engine's loader is inlined into index.html, and
-      #                CanvasKit is WebAssembly, which needs wasm-unsafe-eval
-      #   font-src     Roboto comes from fonts.gstatic.com
-      #   connect-src  the app calls exactly one API and nothing else
-      #   worker-src   the service worker is created from a blob URL
-      - path: /*
-        name: Content-Security-Policy
-        value: >-
-          default-src 'self';
-          script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com;
-          style-src 'self' 'unsafe-inline';
-          font-src 'self' https://fonts.gstatic.com data:;
-          img-src 'self' data: blob:;
-          connect-src 'self' https://dcf-valuation-api.onrender.com https://www.gstatic.com https://fonts.gstatic.com;
-          worker-src 'self' blob:;
-          object-src 'none';
-          base-uri 'self';
-          frame-ancestors 'none'
+      # The syntax is right - `path`/`name`/`value` is exactly what the
+      # Blueprint reference specifies - so the explanation is that the
+      # static site is not Blueprint-managed: a rewrite rule was added by
+      # hand in the dashboard to make the single-page app work, and no
+      # header rules were ever added beside it.
+      #
+      # So until the service is linked to this Blueprint, these take effect
+      # only when they are entered at
+      #
+      #     Render dashboard > intrinsic-web > Settings > Headers
+      #
+      # and this block is a record of what should be there, not a thing
+      # that puts it there. Check with:
+      #
+      #     curl -sI https://intrinsic-web.onrender.com/
+      #
+      # DELIBERATELY NOT HERE: Strict-Transport-Security. Render already
+      # sends `max-age=315360000; includeSubdomains; preload` - ten years,
+      # where a typical hardening checklist asks for one. Anything added
+      # here could only match it or weaken it, and a second HSTS header is
+      # a way to get the weaker of the two honoured. It also asserts
+      # `preload` for onrender.com, which is Render's domain and Render's
+      # call, not ours. A custom domain later would change this: that
+      # domain would need its own HSTS, and then it belongs here.
 
-      # Nothing here is meant to be embedded in another site, and the
-      # clickjacking this prevents matters more than usual on a page whose
-      # whole output is a number someone might act on.
-      # Firebase sign-in opens a pop-up and has to keep its handle on it.
-      #
-      # The default (unsafe-none) already allows this, so the app worked
-      # without the header - but anything that later sets COOP to
-      # same-origin, including a platform default, severs the opener link
-      # and sign-in fails after the Google screens with nothing on screen
-      # to say why. Stating it here makes the requirement explicit and
-      # survives that change.
+      # The Firebase sign-in pop-up has to keep its handle on the window
+      # it opened. The default (unsafe-none) already allows this, so the
+      # app works without the header - but anything that later sets COOP
+      # to `same-origin`, including a platform default, severs the opener
+      # link and sign-in fails after the Google screens with nothing on
+      # screen to say why. Stating it here makes the requirement explicit
+      # and survives that change.
       #
       # `same-origin-allow-popups` keeps the isolation this header exists
       # for - other documents still cannot reach into this one - while
       # letting a pop-up this page opened report back.
+      #
+      # tools/serve_web.py reads this value out of this file so the
+      # difference can be reproduced locally: `--coop same-origin` shows
+      # the break.
       - path: /*
         name: Cross-Origin-Opener-Policy
         value: same-origin-allow-popups
 
+      # Nothing here is meant to be embedded in another site, and the
+      # clickjacking this prevents matters more than usual on a page whose
+      # whole output is a number someone might act on.
+      #
+      # This restricts who may embed US. It has no bearing on the iframe
+      # the Firebase SDK creates on intrinsic-e3abf.firebaseapp.com, which
+      # is this page embedding something else - a different direction and
+      # a different directive (frame-src).
+      #
+      # It is also the only thing enforcing that today: `frame-ancestors`
+      # is ignored in a Content-Security-Policy-Report-Only header, so the
+      # copy in the report-only policy below documents the intent and
+      # enforces nothing.
       - path: /*
         name: X-Frame-Options
         value: DENY
 
-      # Render already sends this, but it belongs in version control rather
-      # than depending on a platform default that can change.
+      # Render already sends this, but it belongs in version control
+      # rather than depending on a platform default that can change.
       - path: /*
         name: X-Content-Type-Options
         value: nosniff
 
-      # A ticker is not secret, but it is the user's interest and it has no
-      # business travelling to gstatic in a Referer header.
+      # `strict-origin-when-cross-origin` is what Chrome already applies
+      # when no header is sent, so this pins today's behaviour rather than
+      # changing it - which is the point, on the one header where a change
+      # could plausibly disturb a sign-in flow that works.
+      #
+      # `no-referrer` is stricter and was what this file asked for before,
+      # on the reasoning that a ticker is the user's interest and has no
+      # business travelling to gstatic in a Referer header. That reasoning
+      # still holds and it is worth revisiting - but it IS a change in
+      # what the browser does, so it wants a sign-in test behind it rather
+      # than being slipped in alongside headers that change nothing.
       - path: /*
         name: Referrer-Policy
-        value: no-referrer
+        value: strict-origin-when-cross-origin
 
+      # Features this app does not use, turned off so a future dependency
+      # cannot quietly start using them.
+      #
+      # Kept to features every current browser recognises. An unrecognised
+      # one is ignored, but Chrome logs a warning for each, and a console
+      # full of warnings is a console nobody reads. `browsing-topics` and
+      # `interest-cohort` are left out for that reason, and
+      # `publickey-credentials-get` because blocking it would also block
+      # passkeys inside the Firebase auth frame if sign-in ever offers
+      # them.
       - path: /*
         name: Permissions-Policy
-        value: geolocation=(), camera=(), microphone=()
+        value: >-
+          accelerometer=(), autoplay=(), camera=(), display-capture=(),
+          encrypted-media=(), geolocation=(), gyroscope=(), magnetometer=(),
+          microphone=(), midi=(), payment=(), usb=(), xr-spatial-tracking=()
+
+      # REPORT-ONLY, and not to be enforced without a sign-in test behind
+      # it.
+      #
+      # An enforcing version of this sat in this file from the day the
+      # static site was added. It never reached a browser, because of the
+      # Blueprint problem at the top of this block - which is the only
+      # reason it never broke anything. As written it would have:
+      #
+      #   * `default-src 'self'` with no `frame-src`, so the iframe the
+      #     Firebase SDK creates on intrinsic-e3abf.firebaseapp.com is
+      #     blocked, and
+      #   * a `connect-src` naming only the API and gstatic, so the token
+      #     exchange with identitytoolkit and securetoken is blocked, and
+      #     so is every Firestore call behind the watchlist.
+      #
+      # Its comment said it had been tested against a real build served
+      # locally. It had - in September, before accounts, sign-in or the
+      # watchlist existed. A test that was true when written and was never
+      # run again is how a policy like this goes stale without anybody
+      # noticing.
+      #
+      # Report-only means a browser reports a violation and loads the
+      # thing anyway, so this cannot break sign-in while it is being
+      # checked against the real flow. `frame-ancestors` below is inert
+      # here and is carried by X-Frame-Options above.
+      #
+      # Served to a real release build by tools/serve_web.py, which reads
+      # it out of this file. The first run reported one violation that
+      # reading the code had not predicted: the Google Identity Services
+      # loader at https://accounts.google.com/gsi/client, pulled in by
+      # the sign-in button rather than by anything in index.html. That
+      # origin is now in `script-src` and `connect-src`. It is the whole
+      # argument for report-only in one line - an enforcing policy would
+      # have shipped with the sign-in script blocked.
+      - path: /*
+        name: Content-Security-Policy-Report-Only
+        value: >-
+          default-src 'self';
+          script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'
+            https://www.gstatic.com https://apis.google.com
+            https://accounts.google.com;
+          style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+          font-src 'self' https://fonts.gstatic.com data:;
+          img-src 'self' data: blob: https://*.googleusercontent.com;
+          connect-src 'self' https://dcf-valuation-api.onrender.com
+            https://www.gstatic.com https://fonts.gstatic.com
+            https://identitytoolkit.googleapis.com
+            https://securetoken.googleapis.com
+            https://firestore.googleapis.com
+            https://firebaseinstallations.googleapis.com
+            https://content-firebaseappcheck.googleapis.com
+            https://accounts.google.com;
+          frame-src 'self' https://intrinsic-e3abf.firebaseapp.com
+            https://accounts.google.com;
+          worker-src 'self' blob:;
+          object-src 'none';
+          base-uri 'self';
+          form-action 'self';
+          frame-ancestors 'none'
