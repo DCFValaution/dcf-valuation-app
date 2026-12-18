@@ -3,10 +3,17 @@
 WHY THIS EXISTS
 ---------------
 `flutter run -d chrome` serves through its own development server, which
-sends neither the headers production sends nor, in particular, a
-Cross-Origin-Opener-Policy. So a sign-in problem that only appears under
-a particular COOP cannot be reproduced there, and a fix cannot be
-confirmed there either.
+sends none of the headers production sends. So a problem that only
+appears under one of them cannot be reproduced there, and a fix cannot
+be confirmed there either.
+
+Cross-Origin-Opener-Policy is the one that has actually bitten, twice
+and in opposite directions: `same-origin` severs the sign-in pop-up's
+opener link, and `same-origin-allow-popups` keeps it but still blocks
+Chrome's `window.closed` read, which costs a sixty-second timeout on
+every sign-in. render.yaml now sends no COOP at all - see the long
+comment where it used to be - so `--coop` below is how you put one back
+for a test without putting it on the live site.
 
 This serves `app/build/web` with the headers from `render.yaml`, read out
 of that file rather than copied into this one, so what you test locally
@@ -15,14 +22,15 @@ rig, not a server: single-threaded, no caching, no TLS.
 
     python tools/serve_web.py            # http://localhost:8090
     python tools/serve_web.py --port 9000
-    python tools/serve_web.py --coop same-origin    # reproduce the break
+    python tools/serve_web.py --coop same-origin             # opener severed
+    python tools/serve_web.py --coop same-origin-allow-popups  # 60s timeout
     python tools/serve_web.py --print-headers       # show them and exit
 
-NOTE: as at 17 December 2026 the headers in render.yaml are NOT live on
-the static site - see the long comment above them in that file. So this
-rig serves what render.yaml ASKS FOR, which is the point of it, and not
-what production currently sends. `curl -sI https://intrinsic-web.onrender.com/`
-is the only way to see the latter.
+NOTE: this rig serves what render.yaml ASKS FOR, which is the point of
+it, and not necessarily what production sends - the static site is not
+Blueprint-managed, so its headers are entered by hand in the dashboard
+and the two can drift. `curl -sI https://intrinsic-web.onrender.com/` is
+the only way to see what a browser actually receives.
 
 Build first:
 
@@ -115,10 +123,31 @@ def main() -> None:
         "--print-headers", action="store_true",
         help="Print the headers read from render.yaml and exit.")
     parser.add_argument(
-        "--coop", default="same-origin-allow-popups",
-        help="Cross-Origin-Opener-Policy to send. Pass `same-origin` to "
-             "reproduce a pop-up sign-in failing, or `none` to omit it.")
+        "--coop", default=None,
+        help="Cross-Origin-Opener-Policy to send, on top of whatever "
+             "render.yaml asks for. render.yaml deliberately sends none, "
+             "so by default neither does this. Pass `same-origin` to "
+             "reproduce the pop-up losing its opener, or "
+             "`same-origin-allow-popups` to reproduce the sixty-second "
+             "sign-in timeout that took it out of render.yaml.")
     args = parser.parse_args()
+
+    # --coop ADDS the header rather than overriding one, since
+    # render.yaml no longer carries it.
+    #
+    # The `none` branch is unreachable as things stand, and deliberately
+    # kept: with no COOP in render.yaml there is nothing for it to
+    # remove, so replacing it with `pass` changes nothing observable and
+    # no test can tell the two apart. It earns its place by stopping
+    # `--coop none` from sending the literal string "none" as a header
+    # value if COOP ever returns to render.yaml, which is the only state
+    # in which the branch does anything.
+    if args.coop is not None:
+        if args.coop.lower() == "none":
+            HEADERS.pop(COOP, None)
+        else:
+            HEADERS[COOP] = args.coop
+            Handler.coop = args.coop
 
     if args.print_headers:
         for name, value in HEADERS.items():
@@ -131,11 +160,6 @@ def main() -> None:
                  "  cd app\n"
                  "  flutter build web --release "
                  "--dart-define=BACKEND_BASE_URL=http://localhost:8000")
-
-    if args.coop.lower() == "none":
-        HEADERS.pop(COOP, None)
-    else:
-        Handler.coop = args.coop
 
     socketserver.TCPServer.allow_reuse_address = True
     handler = functools.partial(Handler, directory=root)

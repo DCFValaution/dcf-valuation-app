@@ -54,23 +54,50 @@ def _csp_directives() -> dict[str, list[str]]:
     return directives
 
 
-class TestThePopupSignInKeepsItsOpener:
-    """The one header value that must not be "tidied".
+class TestNoCrossOriginOpenerPolicyIsSent:
+    """Measured on production, not reasoned about. Do not add it back.
 
-    `same-origin` is the obvious-looking value and the tempting one: it
-    is what every hardening guide names. It also severs the link between
-    this page and the pop-up it opened, and Firebase's sign-in needs that
-    link to report the result back. The failure is silent - the Google
-    screens complete and the app sits there unchanged - so this is worth
-    a test that names the wrong value explicitly.
+    This header was live on 18 December 2026 for about an hour, set to
+    `same-origin-allow-popups` - the value every guide recommends when a
+    site needs pop-up sign-in to work. A real Google sign-in under it
+    logged, in Chrome:
+
+        Cross-Origin-Opener-Policy policy would block the
+        window.closed call.                                   (x14)
+        ... would block the window.close call.                 (x2)
+        [account sign-in] TimeoutException after 0:01:00.000000
+
+    Firebase polls `popup.closed` to notice the pop-up going away.
+    `same-origin-allow-popups` keeps the opener link - the sign-in did
+    complete - but Chrome still refuses the cross-origin `window.closed`
+    read, so the SDK waits out the app's own sixty-second timeout on
+    every sign-in.
+
+    The header was never fixing anything: the default, unsafe-none,
+    already allows the pop-up. It was insurance against a platform
+    default changing one day, and it charged a minute per sign-in for
+    it.
+
+    So the test is that NO COOP is sent, and both values that have been
+    tried are named, because the next person to reach for this will
+    reach for one of them.
     """
 
-    def test_it_allows_popups(self):
-        value = _headers()["Cross-Origin-Opener-Policy"]
-        assert value == "same-origin-allow-popups"
+    def test_no_coop_is_sent(self):
+        assert "Cross-Origin-Opener-Policy" not in _headers(), (
+            "Sending any COOP costs a sixty-second timeout on every "
+            "Google sign-in. See the comment where it used to be in "
+            "render.yaml. If a platform default forces the issue, "
+            "`unsafe-none` is the value to set - not "
+            "`same-origin-allow-popups`.")
 
-    def test_the_value_that_breaks_sign_in_is_not_the_one_set(self):
-        assert _headers()["Cross-Origin-Opener-Policy"] != "same-origin"
+    def test_the_clickjacking_cover_does_not_depend_on_it(self):
+        """COOP is sometimes credited with what X-Frame-Options does.
+
+        Removing COOP must not quietly remove the embedding protection
+        along with it, so this pins the thing that actually carries it.
+        """
+        assert _headers()["X-Frame-Options"] == "DENY"
 
 
 class TestTheContentSecurityPolicyIsStillReportOnly:
@@ -200,3 +227,58 @@ class TestTheLocalRigServesWhatThisFileAsks:
         served = rig.headers_from_render_yaml(RENDER_YAML)
         for name, value in served.items():
             assert "\n" not in value, name
+
+
+class TestTheCoopFlagCanStillReproduceBothFailures:
+    """The rig is now the only place a COOP exists.
+
+    render.yaml sends none, so `--coop` is the only way left to put one
+    in front of a real build and watch what it does. If the flag stops
+    working, the evidence behind removing the header stops being
+    reproducible, and the next person has only a comment to go on.
+
+    Driven through the real command line rather than by calling main(),
+    because the bug this guards against was an ordering one: --coop was
+    applied after --print-headers had already returned, so the two
+    together printed a list the rig would not actually serve.
+    """
+
+    def _print_headers(self, *extra: str) -> dict[str, str]:
+        import subprocess
+        import sys
+        here = os.path.dirname(os.path.abspath(__file__))
+        out = subprocess.run(
+            [sys.executable, "-I", os.path.join("tools", "serve_web.py"),
+             "--print-headers", *extra],
+            cwd=here, capture_output=True, text=True, timeout=120,
+            errors="replace")
+        assert out.returncode == 0, out.stderr
+        found = {}
+        for line in out.stdout.splitlines():
+            if ": " in line:
+                name, value = line.split(": ", 1)
+                found[name] = value
+        return found
+
+    def test_by_default_it_sends_no_coop(self):
+        assert "Cross-Origin-Opener-Policy" not in self._print_headers()
+
+    def test_it_can_reproduce_the_severed_opener(self):
+        served = self._print_headers("--coop", "same-origin")
+        assert served["Cross-Origin-Opener-Policy"] == "same-origin"
+
+    def test_it_can_reproduce_the_sixty_second_timeout(self):
+        served = self._print_headers(
+            "--coop", "same-origin-allow-popups")
+        assert (served["Cross-Origin-Opener-Policy"]
+                == "same-origin-allow-popups")
+
+    def test_none_sends_nothing(self):
+        served = self._print_headers("--coop", "none")
+        assert "Cross-Origin-Opener-Policy" not in served
+
+    def test_the_flag_does_not_disturb_the_other_headers(self):
+        plain = self._print_headers()
+        with_coop = self._print_headers("--coop", "same-origin")
+        del with_coop["Cross-Origin-Opener-Policy"]
+        assert with_coop == plain

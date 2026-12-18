@@ -188,24 +188,47 @@ services:
       # call, not ours. A custom domain later would change this: that
       # domain would need its own HSTS, and then it belongs here.
 
-      # The Firebase sign-in pop-up has to keep its handle on the window
-      # it opened. The default (unsafe-none) already allows this, so the
-      # app works without the header - but anything that later sets COOP
-      # to `same-origin`, including a platform default, severs the opener
-      # link and sign-in fails after the Google screens with nothing on
-      # screen to say why. Stating it here makes the requirement explicit
-      # and survives that change.
+      # DELIBERATELY NOT HERE EITHER, AND THIS ONE WAS MEASURED:
+      # Cross-Origin-Opener-Policy. Do not add it back without reading
+      # this.
       #
-      # `same-origin-allow-popups` keeps the isolation this header exists
-      # for - other documents still cannot reach into this one - while
-      # letting a pop-up this page opened report back.
+      # It was here, set to `same-origin-allow-popups`, and it was live
+      # on 18 December 2026 for about an hour. A real Google sign-in
+      # under it produced, in Chrome's console:
       #
-      # tools/serve_web.py reads this value out of this file so the
-      # difference can be reproduced locally: `--coop same-origin` shows
-      # the break.
-      - path: /*
-        name: Cross-Origin-Opener-Policy
-        value: same-origin-allow-popups
+      #     Cross-Origin-Opener-Policy policy would block the
+      #     window.closed call.                                  (x14)
+      #     ... would block the window.close call.                (x2)
+      #     [account sign-in] TimeoutException after 0:01:00.000000
+      #     [sign-in] that Google account already exists; discarding
+      #     the anonymous one
+      #
+      # Firebase's pop-up flow polls `popup.closed` to notice when the
+      # pop-up goes away. `same-origin-allow-popups` keeps the opener
+      # link alive - which is why the sign-in completed at all - but
+      # Chrome still refuses the cross-origin `window.closed` read, so
+      # the SDK cannot see the pop-up close and falls through to the
+      # app's own sixty-second timeout. Sign-in was not broken; it was
+      # slow and noisy in a way it had never been before.
+      #
+      # WHAT MADE IT WORTH REMOVING rather than working around: this
+      # header was never fixing anything. The comment that stood here
+      # said so itself - the default, unsafe-none, already allows the
+      # pop-up, and the header was insurance against a platform default
+      # changing under us one day. Insurance with a running cost, paid
+      # on every sign-in, against a hypothetical. The other five headers
+      # carry the actual protection, and the clickjacking this one is
+      # often credited with is X-Frame-Options' job below.
+      #
+      # If a future platform default really does set COOP to
+      # `same-origin`, the symptom is sign-in hanging after the Google
+      # screens with nothing on screen to say why, and the fix is to set
+      # it back to `unsafe-none` here - not to the value this block used
+      # to hold, which has the cost above.
+      #
+      # tools/serve_web.py --coop <value> still sends one, so the break
+      # and this timeout can both be reproduced locally against a real
+      # build without putting anything on the live site.
 
       # Nothing here is meant to be embedded in another site, and the
       # clickjacking this prevents matters more than usual on a page whose
