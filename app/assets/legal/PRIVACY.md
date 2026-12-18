@@ -233,11 +233,20 @@ true when written and was not re-checked when the code moved.
   If the expiry is wanted, those three steps are what it takes.
 - **"Gone from our systems, including backups, within 30 days."** There
   are no backups to be gone from. Nothing in this repository configures
-  Firestore scheduled backups or point-in-time recovery, and both are off
-  until explicitly enabled. The sentence now says the deletion is
-  immediate and that we keep no backups of our own. **Check the Firebase
-  console before publishing any stronger claim**, since a backup schedule
-  enabled there would not appear in this repository.
+  Firestore scheduled backups or point-in-time recovery. The sentence now
+  says the deletion is immediate and that we keep no backups of our own.
+
+  This note used to end by asking whoever read it next to check the
+  Firebase console, since a backup schedule enabled there would not
+  appear in this repository. **That check was done on 18 December 2026.
+  The project is on the free Spark plan, where scheduled backups and
+  point-in-time recovery cannot be enabled at all**, so the sentence is
+  true by the plan and not merely by nobody having switched them on.
+
+  This is what would make it false again: moving the project to the
+  Blaze plan, and then enabling either feature. Neither shows up in this
+  repository, so moving to Blaze is the moment to re-read this
+  paragraph.
 - **App Check "on the web uses reCAPTCHA Enterprise ... neither sets a
   cookie".** `tools/render_build_web.sh` passes no `RECAPTCHA_SITE_KEY`,
   so `kAppCheckConfigured` is false and App Check is not active on the
