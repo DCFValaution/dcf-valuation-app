@@ -59,19 +59,27 @@ class TestNoCrossOriginOpenerPolicyIsSent:
 
     This header was live on 18 December 2026 for about an hour, set to
     `same-origin-allow-popups` - the value every guide recommends when a
-    site needs pop-up sign-in to work. A real Google sign-in under it
-    logged, in Chrome:
+    site needs pop-up sign-in to work. One real Google sign-in, measured
+    with it and then without it, same person and same flow:
 
-        Cross-Origin-Opener-Policy policy would block the
-        window.closed call.                                   (x14)
-        ... would block the window.close call.                 (x2)
-        [account sign-in] TimeoutException after 0:01:00.000000
+                                         with it    without it
+        "would block the window.closed"      14             2
+        "would block the window.close"        2             2
+        TimeoutException 0:01:00            yes            no
 
-    Firebase polls `popup.closed` to notice the pop-up going away.
-    `same-origin-allow-popups` keeps the opener link - the sign-in did
-    complete - but Chrome still refuses the cross-origin `window.closed`
-    read, so the SDK waits out the app's own sixty-second timeout on
-    every sign-in.
+    The timeout is the finding. The console messages are not ours:
+    accounts.google.com serves its own
+    `Cross-Origin-Opener-Policy-Report-Only: same-origin`, and Chrome's
+    "would block" is report-only phrasing, so those lines are Google's
+    policy reporting on itself. Four survive the removal and always
+    would have.
+
+    What this header did was make `window.closed` genuinely unreadable.
+    Firebase polls it to notice the pop-up going away; unable to read
+    it, the SDK polled for the full minute and fell through to the app's
+    own sixty-second timeout. The count of 14 is a symptom of that
+    polling, not its cause - which is why removing the header removed
+    the delay and left the messages.
 
     The header was never fixing anything: the default, unsafe-none,
     already allows the pop-up. It was insurance against a platform
