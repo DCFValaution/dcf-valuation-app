@@ -1,6 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Round variant, kept byte-for-byte in step with ic_launcher.xml.
+
+  It pointed at @mipmap/ic_launcher_foreground until 18 December 2026 -
+  the old indigo mark - because flutter_launcher_icons rewrites
+  ic_launcher.xml and leaves this one alone. Nothing referenced it, so
+  nothing broke; it would have broken the day android:roundIcon was added
+  to the manifest.
+-->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
-    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
-    <monochrome android:drawable="@mipmap/ic_launcher_foreground" />
+  <background android:drawable="@color/ic_launcher_background"/>
+  <foreground>
+      <inset
+          android:drawable="@drawable/ic_launcher_foreground"
+          android:inset="0%" />
+  </foreground>
+  <monochrome>
+      <inset
+          android:drawable="@drawable/ic_launcher_monochrome"
+          android:inset="0%" />
+  </monochrome>
 </adaptive-icon>

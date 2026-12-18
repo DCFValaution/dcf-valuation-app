@@ -63,6 +63,15 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
+  # Generates the Android launcher icons from the artwork in
+  # assets/branding. Dev-only: it runs at the command line and ships
+  # nothing into the app.
+  #
+  # It REPLACED tools/generate_app_icon.py, which drew the old mark with
+  # PIL on #3A5BD9 and would overwrite every icon below if it were ever
+  # run again. That script is deleted rather than left lying around.
+  flutter_launcher_icons: ^0.14.0
+
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
   # activated in the `analysis_options.yaml` file located at the root of your
@@ -130,3 +139,39 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# ---------------------------------------------------------------------------
+# Launcher icon generation.  Run after changing anything in assets/branding:
+#
+#     cd app && dart run flutter_launcher_icons
+#
+# ANDROID ONLY. The web icons are NOT generated from here: this package
+# builds the maskable web icons from the same image as the normal ones,
+# and a maskable icon needs the smaller foreground mark so a launcher's
+# crop cannot cut it. tools/generate_web_icons.py does the web set, and
+# uses the right source for each.
+#
+# `adaptive_icon_monochrome` is set deliberately. Android 13 themed icons
+# use that layer, the icon this replaced had one, and leaving the key out
+# generates an adaptive-icon XML without it - losing themed icons with
+# nothing to show that it happened.
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/branding/intrinsic-icon-1024.png"
+  adaptive_icon_background: "#0A0F1F"
+  adaptive_icon_foreground: "assets/branding/intrinsic-icon-foreground-1024.png"
+  adaptive_icon_monochrome: "assets/branding/intrinsic-icon-foreground-1024.png"
+
+  # The package insets the foreground by 16% unless told otherwise, on the
+  # assumption that the artwork fills its canvas. This artwork does not:
+  # the mark already sits in the middle 50.4% with 25% margins drawn in.
+  # Accepting the default inset on top of that put the mark at 35.6% of
+  # the finished icon - measured, not guessed - which reads as a small
+  # mark adrift on a navy field next to the legacy icon.
+  #
+  # Zero is safe here precisely because the margins are already in the
+  # file: Android guarantees the middle 66.6% survives any mask, and
+  # 50.4% is comfortably inside it. Raise this only if the artwork is
+  # ever redrawn to fill its canvas.
+  adaptive_icon_foreground_inset: 0
