@@ -32,6 +32,13 @@ import json
 import sys
 import urllib.error
 import urllib.request
+from datetime import date
+
+import os
+sys.path.insert(0, os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__))))
+
+import assumptions as A
 
 DEFAULT_BASE = "https://dcf-valuation-api.onrender.com"
 
@@ -515,6 +522,41 @@ def check_universal_degradation(bodies: dict) -> list[str]:
     return problems
 
 
+def check_sep_is_current() -> list[str]:
+    """Whether the Fed projections behind the growth ceiling are the latest.
+
+    A CHECK RATHER THAN A TEST, deliberately. The alternative was a test
+    asserting the date has not passed, which would turn a calendar event
+    into a red build on a morning when nobody changed any code. This runs
+    when someone asks it to, after a push, next to the other things that
+    are true of production today.
+
+    It passes with a countdown while the figure is the current one, and
+    fails once the grace after the next SEP has run out - at which point
+    the app is already telling readers the figure is behind, so a canary
+    that stayed quiet would be the one disagreeing with production.
+
+    Read from this checkout, not from the server: the constants are
+    compiled into whatever was last deployed, and the thing worth knowing
+    is whether the source they came from has moved on.
+    """
+    today = date.today()
+    source = A.long_run_growth_source(today)
+    print(f"  long-run growth ceiling: {A.LONG_RUN_NOMINAL_GROWTH:.1%} "
+          f"from the {A.LONG_RUN_GROWTH_AS_OF:%b %Y} SEP")
+    if not A.sep_is_stale(today):
+        days = (A.SEP_NEXT_DUE - today).days
+        when = (f"in {days} days" if days > 0
+                else f"{-days} days ago, inside the "
+                     f"{A.SEP_GRACE_DAYS}-day grace")
+        print(f"  next SEP due {A.SEP_NEXT_DUE} ({when}) -> ok")
+        return []
+    print(f"  next SEP was due {A.SEP_NEXT_DUE} -> FAILED")
+    return [f"the growth ceiling is behind the Fed: {source}. "
+            f"Update LONG_RUN_NOMINAL_GROWTH, LONG_RUN_GROWTH_AS_OF and "
+            f"SEP_NEXT_DUE in assumptions.py from the new projections."]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default=DEFAULT_BASE)
@@ -571,6 +613,8 @@ def main() -> int:
               f"{figures.get('reporting_currency')!r} "
               f"-> {'ok' if not currency else 'FAILED'}")
         problems.extend(currency)
+
+    problems.extend(check_sep_is_current())
 
     universal = check_universal_degradation(bodies)
     for label, _ in UNIVERSAL_SIGNALS:

@@ -23,11 +23,14 @@ Run with:  python -m pytest test_terminal_growth_ceiling.py -v
 
 from datetime import date, timedelta
 
+import re
+
 import pytest
 
 import assumptions as A
 from assumptions import (LONG_RUN_GROWTH_AS_OF, LONG_RUN_NOMINAL_GROWTH,
-                         SEP_STALE_AFTER_DAYS, TERMINAL_GROWTH_SAFETY_MARGIN,
+                         SEP_GRACE_DAYS, SEP_NEXT_DUE,
+                         TERMINAL_GROWTH_SAFETY_MARGIN,
                          derive_assumptions, terminal_growth_ceiling)
 from market_data import CompanyFinancials
 
@@ -139,8 +142,14 @@ class TestItSaysWhichLimitBound:
         assert "rather than a published standard" in prov.detail
 
     def test_the_observed_figures_carry_their_source(self):
+        """The decomposition reaches the reader through the provenance.
+
+        That the two halves add up to the constant is checked in
+        TestTheProjectionsGoStale; this only checks they survive the
+        journey into the text a reader actually sees.
+        """
         prov, _ = self._prov(2.5)
-        assert "2.0% real GDP" in prov.detail
+        assert "2.2% real GDP" in prov.detail
         assert "2.0% PCE inflation" in prov.detail
 
     def test_the_rate_path_names_the_treasury(self, monkeypatch):
@@ -178,25 +187,75 @@ class TestTheSlider:
 # --- The figure has a date on it -------------------------------------
 
 class TestTheProjectionsGoStale:
-    def test_it_is_the_fed_september_2026_figure(self):
-        assert LONG_RUN_NOMINAL_GROWTH == pytest.approx(0.040)
-        assert LONG_RUN_GROWTH_AS_OF == date(2026, 9, 16)
+    def test_it_is_the_fed_december_2026_figure(self):
+        assert LONG_RUN_NOMINAL_GROWTH == pytest.approx(0.042)
+        assert LONG_RUN_GROWTH_AS_OF == date(2026, 12, 9)
 
-    def test_a_fresh_set_says_nothing_about_its_age(self):
-        fresh = LONG_RUN_GROWTH_AS_OF + timedelta(days=30)
+    def test_the_stated_halves_add_up_to_the_constant(self):
+        """The sentence tells the reader 2.2% real GDP + 2.0% PCE inflation.
+
+        Changing the constant without changing the sentence - or the
+        other way round - puts a false sum in front of someone who can
+        check it in their head, and leaves them no way to tell which of
+        the three numbers to believe. So the halves are read back out of
+        the sentence the app actually produces.
+        """
+        text = A.long_run_growth_source(LONG_RUN_GROWTH_AS_OF)
+        halves = [float(m) / 100 for m in
+                  re.findall(r"(\d+\.\d+)% (?:real GDP|PCE inflation)", text)]
+        assert len(halves) == 2, f"expected two percentages in: {text}"
+        assert sum(halves) == pytest.approx(LONG_RUN_NOMINAL_GROWTH)
+
+    def test_a_current_set_says_nothing_about_its_age(self):
+        """Three months old is still the current one for most of a quarter.
+
+        The old rule called a figure stale after a hundred days, which was
+        a proxy for "a newer set exists" and disagreed with the calendar
+        whenever the gap between meetings ran longer than that.
+        """
+        fresh = LONG_RUN_GROWTH_AS_OF + timedelta(days=90)
         assert not A.sep_is_stale(fresh)
-        assert "due" not in A.long_run_growth_source(fresh)
+        assert "newer set" not in A.long_run_growth_source(fresh)
 
-    def test_an_old_set_says_a_newer_one_is_due(self):
-        """The SEP is quarterly, so past a hundred days one was missed."""
-        old = LONG_RUN_GROWTH_AS_OF + timedelta(days=SEP_STALE_AFTER_DAYS + 1)
-        assert A.sep_is_stale(old)
-        assert "newer set is due" in A.long_run_growth_source(old)
+    def test_it_is_not_stale_on_the_day_the_next_one_lands(self):
+        """The SEP is released at 2pm; nobody is warned that afternoon."""
+        assert not A.sep_is_stale(SEP_NEXT_DUE)
 
-    def test_the_boundary_is_not_stale_until_passed(self):
-        on_the_day = LONG_RUN_GROWTH_AS_OF + timedelta(days=SEP_STALE_AFTER_DAYS)
-        assert not A.sep_is_stale(on_the_day)
-        assert A.sep_is_stale(on_the_day + timedelta(days=1))
+    def test_the_grace_runs_out_and_then_it_is_stale(self):
+        assert not A.sep_is_stale(SEP_NEXT_DUE + timedelta(days=SEP_GRACE_DAYS))
+        late = SEP_NEXT_DUE + timedelta(days=SEP_GRACE_DAYS + 1)
+        assert A.sep_is_stale(late)
+        assert "a newer set was published" in A.long_run_growth_source(late)
+
+    def test_the_grace_is_a_few_days_and_not_a_quarter(self):
+        """It exists so nobody is warned on the release afternoon.
+
+        Expressed as a constant, every other test here moves with it, so
+        a grace widened to ninety days would pass everything while
+        quietly meaning the warning can never fire: the next SEP arrives
+        first and resets the clock. The shortest gap between projection
+        meetings on the FOMC's own calendar is 63 days (September to
+        November 2027), so the grace has to stay well inside that.
+        """
+        assert 0 < SEP_GRACE_DAYS <= 30
+
+    def test_the_next_one_comes_after_the_one_in_hand(self):
+        """The two move together or the staleness check is nonsense.
+
+        Updating the figure and leaving SEP_NEXT_DUE in the past would
+        warn about a figure published after the set it is waiting for.
+        """
+        assert SEP_NEXT_DUE > LONG_RUN_GROWTH_AS_OF
+
+    def test_the_stale_sentence_survives_a_windows_strftime(self):
+        """%-d raises ValueError on Windows and the suite runs there.
+
+        The message is built only on the stale branch, so a platform
+        difference inside it is invisible until the day it fires.
+        """
+        text = A.long_run_growth_source(
+            SEP_NEXT_DUE + timedelta(days=SEP_GRACE_DAYS + 1))
+        assert f"{SEP_NEXT_DUE.day} March 2027" in text
 
 
 # --- What it did not touch -------------------------------------------

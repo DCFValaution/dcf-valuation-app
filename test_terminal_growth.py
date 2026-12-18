@@ -273,3 +273,19 @@ def test_the_sensitivity_centre_cell_still_matches_the_headline(
         result.intrinsic_value_per_share, rel=1e-12)
     assert result.sensitivity_gs[centre] == pytest.approx(
         report.derived.assumptions.terminal_growth)
+
+
+def test_the_dividend_model_docstring_does_not_claim_the_dcf_ceiling():
+    """It said "shared with the DCF" and that was false.
+
+    The dividend model holds DEFAULT_TERMINAL_GROWTH, a flat 2.5%, and
+    the SEP ceiling never reaches it - which is why no dividend-model
+    company moved when the ceiling went from 4.0% to 4.2%. The behaviour
+    is covered elsewhere; what this catches is the prose, because a
+    comment that contradicts the code is read as if it were the code.
+    That docstring is what sent an impact analysis looking for a change
+    in the banks that could not happen.
+    """
+    import ddm_assumptions as D
+    assert "shared with the DCF" not in (D.__doc__ or "")
+    assert "DEFAULT_TERMINAL_GROWTH" in (D.__doc__ or "")

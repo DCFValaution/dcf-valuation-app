@@ -36,6 +36,55 @@ the assumption.
 
 ---
 
+## 1b. Long-run growth ceiling — Federal Reserve (FOMC)
+
+**Source.** Summary of Economic Projections, table 1, longer-run medians,
+published with the statement at 2pm on the second day of four FOMC
+meetings a year.
+
+- Current release, 9 December 2026:
+  <https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261209.htm>
+- Meeting calendar, including which meetings carry an SEP:
+  <https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm>
+
+**Terms.** Works of the US federal government carry no copyright
+(17 U.S.C. § 105). No key, no registration, no attribution required.
+
+**What we rely on.** Two longer-run medians, added together to give
+nominal growth:
+
+| | December 2026 | September 2026 |
+| --- | --- | --- |
+| Change in real GDP, longer run | **2.2%** | 2.0% |
+| PCE inflation, longer run | **2.0%** | 2.0% |
+| Sum, held as `LONG_RUN_NOMINAL_GROWTH` | **4.2%** | 4.0% |
+
+Nothing else from the table is used. The longer-run federal funds rate
+(3.4%, from 3.2%) is quoted in a comment in `assumptions.py` for context
+and is not an input.
+
+**Where it is used.** The middle of the three limits on terminal growth:
+`min(risk-free rate, long-run nominal growth, WACC − 3pp)`. It binds for
+companies whose WACC is above 7.0%; below that the three-point spread
+binds first and this figure does not enter the answer. It does **not**
+reach the dividend model, which holds a flat 2.5% of its own.
+
+**Attribution.** Not required. The figure, its date and its two halves
+are given in the provenance line beside the assumption, and a test reads
+the two percentages back out of that sentence and checks they sum to the
+constant.
+
+**Configured, not fetched.** For the same reason as the equity risk
+premium: a valuation that changes because someone else's page changed is
+not reproducible. The cost is that it has to be refreshed by hand, which
+is what `SEP_NEXT_DUE` and the canary's check are for.
+
+**Status.** Recorded here from December 2026. The figure itself has been
+in use since the September 2026 projections; this entry is the first time
+the source was written down.
+
+---
+
 ## 2. Exchange rates — European Central Bank
 
 **Source.** Euro foreign exchange reference rates.

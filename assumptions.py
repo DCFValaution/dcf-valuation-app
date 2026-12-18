@@ -64,7 +64,7 @@ provenance, so a clamped value is never silently passed off as observed.
 """
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from statistics import median
 
 from dcf import FADE_EXPONENTIAL, FADE_LINEAR, Assumptions
@@ -136,28 +136,59 @@ _COUNTED_IN_YEARS = frozenset({"projection_years", "years_to_profitability",
 # Long-run US nominal growth: real GDP plus inflation, both taken from the
 # FOMC's own longer-run medians rather than estimated here.
 #
-#   Change in real GDP, longer run   2.0%   (central tendency 2.0-2.2%)
+#   Change in real GDP, longer run   2.2%   (central tendency 2.0-2.2%)
 #   PCE inflation, longer run        2.0%   (central tendency 2.0%)
 #
-# Summary of Economic Projections, 16 September 2026, table 1:
-# federalreserve.gov/monetarypolicy/fomcprojtabl20260916.htm
+# Summary of Economic Projections, 9 December 2026, table 1:
+# federalreserve.gov/monetarypolicy/fomcprojtabl20261209.htm
+#
+# Real GDP rose from 2.0% in the September projections; PCE inflation is
+# unchanged. The decomposition is repeated to the reader in
+# long_run_growth_source() below, and a test parses the two percentages
+# back out of that sentence and checks they sum to this constant - change
+# one without the other and the app states a false arithmetic.
 #
 # It matters because a company cannot outgrow its economy forever - at a
 # growth rate above this one it eventually becomes the economy - and with
 # the ten-year Treasury at 5.07%, the old ceiling of "the risk-free rate"
 # was above it for every company. The same projections put the longer-run
-# federal funds rate at 3.2%, so today's ten-year is above where the Fed
+# federal funds rate at 3.4%, so today's ten-year is above where the Fed
 # expects even the policy rate to settle.
 #
 # Configured, not fetched, for the reason the equity risk premium is: a
 # valuation that changes because someone else's page changed is not
 # reproducible.
-LONG_RUN_NOMINAL_GROWTH = 0.040
-LONG_RUN_GROWTH_AS_OF = date(2026, 9, 16)
+LONG_RUN_NOMINAL_GROWTH = 0.042
+LONG_RUN_GROWTH_AS_OF = date(2026, 12, 9)
 
-# The SEP is published quarterly, so a figure older than this means one was
-# missed rather than merely not yet due.
-SEP_STALE_AFTER_DAYS = 100
+# When the next SEP is published, and therefore when this figure stops
+# being the most current one available.
+#
+# THIS REPLACED A HUNDRED-DAY THRESHOLD, which was a proxy for "a newer
+# set exists" and was wrong wherever the calendar disagreed with it. The
+# FOMC publishes its meeting dates, so the proxy was never needed:
+#
+#   Sep 2026 -> Dec 2026:   84 days
+#   Dec 2026 -> Mar 2027:   98 days
+#   Jun 2027 -> Sep 2027:   98 days
+#   Sep 2027 -> Nov 2027:   63 days
+#   Nov 2027 -> ~Mar 2028: 119-126 days
+#
+# The Committee moved the fourth 2027 projection meeting to November and
+# scheduled no December meeting, so under the old rule the November 2027
+# figure would have been called stale in late February 2028 - about three
+# weeks before any newer one existed, telling readers to distrust the most
+# current figure there was. Naming the date is both simpler and correct.
+#
+# Released at 2pm on the second day of the 16-17 March 2027 meeting.
+# FOMC dates are tentative until the Committee confirms them, so this is
+# re-checked after the January 2027 meeting (see PARKED.md).
+SEP_NEXT_DUE = date(2027, 3, 17)
+
+# How long after the next SEP appears before readers are told this figure
+# is behind. Time enough to notice and update without warning anyone on
+# the afternoon of the release.
+SEP_GRACE_DAYS = 7
 
 # How far terminal growth is held below the discount rate.
 #
@@ -190,8 +221,8 @@ def terminal_growth_ceiling(risk_free_rate: float, wacc: float) -> float:
       long-run nominal growth  no company outgrows its economy forever
       WACC less the margin     the perpetuity has to mean something
 
-    The second is new and binds most often today, because a 5.07% ten-year
-    is above the 4.0% the Fed projects for long-run nominal growth. The
+    The second binds most often today, because a 5.07% ten-year is above
+    the 4.2% the Fed projects for long-run nominal growth. The
     third binds for companies whose cost of capital is close to that growth
     rate - a low-beta staple, a utility - where the first two would leave a
     denominator too thin to carry nine tenths of the valuation.
@@ -215,17 +246,35 @@ def sep_age_days(today: date | None = None) -> int:
 
 
 def sep_is_stale(today: date | None = None) -> bool:
-    return sep_age_days(today) > SEP_STALE_AFTER_DAYS
+    """Whether a newer SEP has been published and not yet picked up.
+
+    Asked against the FOMC's published calendar rather than an elapsed
+    number of days. The question is not "is this old" - a figure three
+    months old is the current one for most of a quarter - but "has the
+    Committee published a newer one". Only the calendar answers that.
+    """
+    return (today or _today()) > SEP_NEXT_DUE + timedelta(days=SEP_GRACE_DAYS)
 
 
 def long_run_growth_source(today: date | None = None) -> str:
-    """Where the figure came from, and whether it is due a refresh."""
+    """Where the figure came from, and whether it is due a refresh.
+
+    The two percentages here are the halves of LONG_RUN_NOMINAL_GROWTH
+    and a test checks that they still sum to it. Stating a decomposition
+    that does not add up is worse than stating none: a reader who checks
+    the arithmetic and finds it wrong has no way to tell which of the
+    three numbers to believe.
+    """
     text = (f"long-run US nominal growth (Fed SEP, "
-            f"{LONG_RUN_GROWTH_AS_OF:%b %Y}: 2.0% real GDP + 2.0% PCE "
+            f"{LONG_RUN_GROWTH_AS_OF:%b %Y}: 2.2% real GDP + 2.0% PCE "
             f"inflation)")
     if sep_is_stale(today):
-        text += (f" — those projections are {sep_age_days(today)} days old "
-                 "and a newer set is due")
+        # The day is interpolated rather than formatted: %-d strips the
+        # leading zero on Linux, where this runs in production, and
+        # raises ValueError on Windows, where the suite runs.
+        text += (f" — a newer set was published on {SEP_NEXT_DUE.day} "
+                 f"{SEP_NEXT_DUE:%B %Y} and this figure is "
+                 f"{sep_age_days(today)} days old")
     return text
 
 # The growth fade is opt-in and off by default, so a valuation nobody has

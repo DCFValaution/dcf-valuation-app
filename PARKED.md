@@ -133,16 +133,31 @@ critical path for any public release, rather than one option among several.
 Small wording and punctuation errors across the app, noticed in passing and
 not collected. Worth one pass with fresh eyes before the store listing.
 
-## Refresh the long-run growth ceiling quarterly
+## Refresh the long-run growth ceiling each time the Fed publishes
 
-`LONG_RUN_NOMINAL_GROWTH` and `LONG_RUN_GROWTH_AS_OF` in `assumptions.py`
-hold 4.0% as of 16 September 2026 - the FOMC's longer-run medians for real
-GDP (2.0%) and PCE inflation (2.0%), from the Summary of Economic
-Projections. The SEP is published quarterly and the figure is flagged stale
-after a hundred days, so the current one starts warning around **25
-December 2026**. The **next SEP is December 2026**. Updating it is two lines
-and a before/after; it is the ceiling on terminal growth for most
-companies, so it moves every valuation.
+`LONG_RUN_NOMINAL_GROWTH`, `LONG_RUN_GROWTH_AS_OF` and `SEP_NEXT_DUE` in
+`assumptions.py` hold **4.2% as of 9 December 2026** - the FOMC's
+longer-run medians for real GDP (2.2%) and PCE inflation (2.0%), from the
+Summary of Economic Projections. The **next SEP is 17 March 2027**, and
+the figure is flagged stale seven days after that.
+
+**The dates are tentative.** The FOMC publishes its calendar a year ahead
+but does not confirm a meeting until the one before it, so `SEP_NEXT_DUE`
+should be **re-checked after the January 2027 meeting (26-27 January)**
+and corrected if March moves.
+
+Run `python -I tools/sep_impact.py` for the before/after: it values a
+spread of companies at the old and new ceilings with everything else held
+identical. Last time, 11 of 24 moved, all upward by 0.3-2.7%, and only
+companies with a WACC above 7.0% were touched at all - below that the
+three-point spread binds first. Dividend-model companies never move: they
+hold a flat 2.5% of their own.
+
+**Watch November 2027.** The Committee moved the fourth 2027 projection
+meeting to 16-17 November and scheduled no December meeting, so the gap
+to the first 2028 SEP is about four months rather than three. That is
+what retired the old hundred-day staleness rule, which would have called
+the November figure stale about three weeks before a newer one existed.
 
 ## Refresh the equity risk premium monthly
 

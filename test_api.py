@@ -255,10 +255,35 @@ def test_a_one_sided_grid_is_served_as_one(client):
         pytest.approx(body["intrinsic_value_per_share"]))
 
 
-def test_a_grid_with_room_on_both_sides_is_not_marked_one_sided(client):
+def test_a_grid_with_room_on_both_sides_is_not_marked_one_sided(
+        client, monkeypatch):
+    """The turn is for grids that need it, not for every grid.
+
+    It used to run on the suite's pinned 4.5% rate and passed by five
+    basis points. This fixture's WACC was 9.15% there, so a symmetric
+    grid's worst cell is 8.15% against the centre growth plus a point:
+    at the 4.0% ceiling that is 8.15 - 5.00 = 3.15 points of spread and
+    fits, and at 4.2% it is 8.15 - 5.20 = 2.95 and does not. Raising the
+    ceiling by two tenths of a point turned this grid one-sided - the
+    axis logic working as built - but it meant the "both sides" case was
+    one Fed revision away from testing the opposite of its own name.
+
+    The rate is pinned HIGHER here rather than lower, which is the part
+    worth remembering. Lowering it narrows the spread instead of
+    widening it: the rate feeds the discount rate through CAPM, so it
+    moves both sides of the gap at once. Only once it is above the
+    growth ceiling does the ceiling hold the growth axis still while the
+    discount rate keeps climbing. At 3.0% this fixture is still
+    one-sided, at 5.5% it has 3.94 points of spread - nearly a point of
+    room against a future ceiling rise.
+    """
+    monkeypatch.setattr(A, "fetch_risk_free_rate",
+                        lambda tenor="year10": (0.055, "pinned for test"))
     sens = client.get(f"/valuation/{PROFITABLE}").json()["sensitivity"]
     assert sens["one_sided"] is False
     assert (sens["centre_row"], sens["centre_col"]) == (2, 2)
+    # Room to spare, not room by a hair.
+    assert sens["waccs"][0] - sens["growth_rates"][-1] >= 0.035
 
 
 def test_projection_and_valuation_blocks_present(client):

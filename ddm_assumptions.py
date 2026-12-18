@@ -17,7 +17,15 @@ Derived from the company's own data:
                        from exactly the inputs the DCF uses
 
 Global defaults:
-    terminal_growth    long-run nominal growth, shared with the DCF
+    terminal_growth    DEFAULT_TERMINAL_GROWTH, a flat 2.5% - NOT the
+                       DCF's long-run nominal growth ceiling, whatever
+                       this line used to say. The Fed's longer-run
+                       medians put nominal growth at 4.2%; this model
+                       holds 2.5% and the SEP never touches it, so a
+                       change to that ceiling moves no dividend-model
+                       company. See DEFAULT_TERMINAL_GROWTH in
+                       assumptions.py, which serves five unrelated
+                       purposes and shares a number only by history.
     high_growth_years  modelling convention, matching the DCF horizon
 
 REGULAR vs SPECIAL DIVIDENDS
