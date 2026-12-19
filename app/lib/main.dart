@@ -641,6 +641,16 @@ class _ValuationScreenState extends State<ValuationScreen>
   Map<String, double> _derived = {};
   Map<String, String> _sources = {};
 
+  /// What each row was derived at on the first response for this company,
+  /// before anything was dragged.
+  ///
+  /// [_derived] cannot answer that any more. It is the baseline the
+  /// backend most recently computed, and `_syncDerivedRows` moves it:
+  /// hold the WACC higher and the long-run return on capital is derived
+  /// higher with it. This map is left alone for the life of the result,
+  /// so a row the reader never touched can still say what it used to be.
+  Map<String, double> _firstDerived = {};
+
   /// Current slider positions.
   Map<String, double> _slider = {};
 
@@ -1070,6 +1080,7 @@ class _ValuationScreenState extends State<ValuationScreen>
       _derived = {};
       _sources = {};
       _slider = {};
+      _firstDerived = {};
       // The fade is an override of the previous company's model, and this
       // request does not carry it. Clearing it here keeps the panel honest:
       // the next figure is the backend's own default, and the panel says so.
@@ -1127,6 +1138,10 @@ class _ValuationScreenState extends State<ValuationScreen>
               spec.name: result.assumption(spec.name)!.sourceLabel,
         };
         _slider = Map.of(_derived);
+        // Taken once, here, and not touched again until the next company
+        // or the next search. A copy, not the same map: `_derived` is
+        // written to on every confirmed response.
+        _firstDerived = Map.of(_derived);
         _baselineValue = result.intrinsicValuePerShare;
         // A save being reopened: its assumptions go on now, because the
         // sliders they belong to have only just come into existence.
@@ -1166,6 +1181,7 @@ class _ValuationScreenState extends State<ValuationScreen>
       _derived = {};
       _sources = {};
       _slider = {};
+      _firstDerived = {};
       _clearFade();
       _baselineValue = null;
       _preview = null;
@@ -1470,6 +1486,76 @@ class _ValuationScreenState extends State<ValuationScreen>
     }
   }
 
+  /// Bring the assumption rows back into step with the response that
+  /// produced the figure on screen.
+  ///
+  /// Without this a row can state a number the valuation did not use.
+  /// Dragging MSFT's WACC from 9.52% to 11.50% moves the long-run return
+  /// on capital from 18.37% to 19.36%, because the backend derives it as
+  /// halfway from the return the company earns now to its cost of
+  /// capital. Take the same lever down to 6% instead and perpetual growth
+  /// comes with it, from 4.20% to 3.00%, because its ceiling is the WACC
+  /// less three points. The figure above the rows was built with the new
+  /// values; the rows went on showing the old ones, and said `derived`
+  /// while doing it. The
+  /// glossary sheet and the WACC build-up read the response directly, so
+  /// they had the new figure all along - the row disagreed with the sheet
+  /// that explains it.
+  ///
+  /// **Only the rows the backend derived.** A row the reader overrode
+  /// keeps the baseline it already had, because that baseline does two
+  /// jobs at once: it is what `was 9.52%` compares against, and it is what
+  /// `_activeOverrides` diffs against to decide what to send. The response
+  /// carries the override's own value under that name, so copying it in
+  /// would make baseline and slider equal - the mark would vanish, the
+  /// next confirm would send nothing, and the figure would quietly revert
+  /// to the underived one.
+  ///
+  /// Which rows those are is answered twice over, and deliberately. The
+  /// backend labels an override `override`, and [sent] is what this app
+  /// asked for. Either is enough to leave a row alone, because the cost of
+  /// being wrong is one-sided: skipping a row that could have been
+  /// refreshed leaves it as it was, while refreshing one the reader is
+  /// holding throws their figure away and puts the derived one back under
+  /// it, with nothing on screen to say so. A backend that stopped labelling
+  /// overrides would do exactly that - and did, against a stub that answers
+  /// every request with the same body.
+  ///
+  /// Of the two, [sent] is the one that does the work: the backend can
+  /// only label what it was given, so [sent] is always the larger set and
+  /// `isOverridden` can never be the only thing standing between a row and
+  /// being overwritten. Deleting it passes every test and always will -
+  /// recorded here rather than covered by a test that could only assert
+  /// that two agreeing checks agree. It stays because the cost above is
+  /// one-sided, and because the day the two disagree is the day something
+  /// has gone wrong with what this app thinks it sent.
+  ///
+  /// A re-derived row is written to the baseline **and** the slider, and
+  /// equal on purpose: equal is what keeps it out of `_activeOverrides`,
+  /// so the backend keeps deriving it on the next drag. Writing only the
+  /// slider would pin a value the reader never chose, and the lever would
+  /// stop following the one it is derived from.
+  void _syncDerivedRows(
+    ValuationSuccess result,
+    Map<String, double> sent,
+  ) {
+    // Every assumption, sliders or not: this is what the response used.
+    _fullAssumptions = {for (final a in result.assumptions) a.name: a.value};
+    _equityRiskPremium = result.assumption('equity_risk_premium')?.value;
+    _equityRiskPremiumAsOf = result.assumption('equity_risk_premium')?.asOf;
+    for (final spec in _specs) {
+      final a = result.assumption(spec.name);
+      if (a == null || a.isOverridden || sent.containsKey(spec.name)) {
+        continue;
+      }
+      _derived[spec.name] = a.value;
+      // The label travels with the value, or a row can carry last
+      // response's bound beside this response's number.
+      _sources[spec.name] = a.sourceLabel;
+      _slider[spec.name] = a.value;
+    }
+  }
+
   /// Check the backend's figure and show it. One request, no gate.
   Future<void> _confirmRequest() async {
     final success = _success;
@@ -1498,6 +1584,10 @@ class _ValuationScreenState extends State<ValuationScreen>
 
         _result = result;
         _preview = null; // the backend's figure is now the displayed one
+        // Set before the sync below, which reads `_specs` off it.
+        // `overrides` is what this very response was asked for, rather
+        // than what the sliders say now, which can already have moved on.
+        _syncDerivedRows(result, overrides);
         _status = diverged ? ValueStatus.corrected : ValueStatus.confirmed;
         _correctionNote = diverged
             ? 'The quick preview showed \$${localValue.toStringAsFixed(2)}, but '
@@ -1594,6 +1684,22 @@ class _ValuationScreenState extends State<ValuationScreen>
     setState(() {
       _revaluing = false;
       _result = result;
+      // Reset needs this more than a release does, not less. `_slider` was
+      // just set from the baseline map, and that map holds whatever the
+      // last response re-derived - 19.36% for a long-run return on capital
+      // that this underived run puts back at 18.37%. Without the sync the
+      // rows would come back from Reset carrying the overridden run's
+      // derivations beside the underived run's figure, which is the thing
+      // Reset exists to undo.
+      //
+      // No overrides: that is what Reset means, and it is why the request
+      // above is a plain valuation. Passing `_activeOverrides` here would
+      // behave identically - the sliders were set back to the baseline at
+      // the top of this method, so nothing in `_specs` differs from it any
+      // more - and that mutant cannot be killed. The empty map is written
+      // out because it says what Reset means rather than relying on the
+      // earlier assignment to have made it true.
+      if (result is ValuationSuccess) _syncDerivedRows(result, const {});
       _status = ValueStatus.confirmed;
     });
   }
@@ -2108,6 +2214,7 @@ class _ValuationScreenState extends State<ValuationScreen>
                                 derived: _derived,
                                 current: _slider,
                                 sources: _sources,
+                                firstDerived: _firstDerived,
                                 busy: _revaluing,
                                 onChanged: _onSliderChanged,
                                 onChangeEnd: _onSliderChangeEnd,

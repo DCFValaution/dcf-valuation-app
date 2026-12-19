@@ -5,16 +5,19 @@
 // eight further assumptions the backend had taken on. Every recorded parity
 // case for AAPL diverged, by as much as 72%. A preview wrong by that much,
 // visibly corrected a second later, is worse than waiting for the real
-// figure, so the preview was switched off for a day. The engine has since
-// been brought back into step and it is on again.
+// figure, so the preview was switched off. The engine was brought back
+// into step and it went on again - for twenty minutes, until a live drag
+// showed it still being corrected, because the backend re-derives
+// assumptions the device cannot. It is off, and stays off until after the
+// Play Store launch. See `override_parity_test.dart` and PARKED.md.
 //
-// This file was written for the off state and had to be rewritten for the
-// on one, which is how a test file ends up asserting what an app used to
-// do. So the figure tests now branch on `kLocalEngineMatchesBackend`, the
-// same constant the app reads, and assert whichever is true. The rest holds
-// either way: at most one request is in flight, a release queued behind one
-// is dropped when the company changes, and a reader working the sliders
-// hard cannot outrun the backend's thirty-per-minute limit.
+// This file has now been rewritten for each of those turns, which is how a
+// test file ends up asserting what an app used to do. So the figure tests
+// branch on `kLocalEngineMatchesBackend`, the same constant the app reads,
+// and assert whichever is true - the next turn costs no rewrite. The rest
+// holds either way: at most one request is in flight, a release queued
+// behind one is dropped when the company changes, and a reader working the
+// sliders hard cannot outrun the backend's thirty-per-minute limit.
 
 import 'dart:async';
 import 'dart:convert';
