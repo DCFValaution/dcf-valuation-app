@@ -2,13 +2,16 @@
 
 Written for working on this project from two laptops **at the same time in
 life, one at a time in practice** — not for migrating off the first one.
-The first machine stays the one that builds releases and holds the upload
-key.
+Machine A stays the one that *builds* releases. Both machines hold a copy
+of the upload key, because a key that exists in one place only is one disk
+failure from ending the app — see §b.
 
 Throughout, **machine A** is the existing laptop (the one this file was
-written on) and **machine B** is the new one.
+written on) and **machine B** is the new one. Section 3 is the handover
+for when that swaps, planned for January 2027.
 
-Everything here was read off machine A on 14 December 2026. Where a
+Everything here was read off machine A, the tool versions on 14 December
+2026 and the untracked-file inventory on 19 December 2026. Where a
 version is a "match this" rather than a "roughly this", it says so and
 says why.
 
@@ -112,84 +115,211 @@ same one. Firebase authorises sign-in by the signing certificate's SHA-1,
 so a different debug key means Google sign-in fails on machine B with a
 developer error while everything else works.
 
-Two ways out, and **the second is better**:
+**Copy the file across.** Both machines then share one debug certificate,
+which means one SHA-1 in Firebase and nothing to register when machine B
+is set up. Copy it before the first build on machine B, or Android will
+have generated its own and you will be overwriting it.
 
-1. **Copy the file across.** Both machines then share one debug
-   certificate. Simple, and it means one SHA-1 in Firebase forever.
+```powershell
+Copy-Item "\\machine-a\Users\User\.android\debug.keystore" "$env:USERPROFILE\.android\debug.keystore"
+```
 
-2. **Add machine B's own SHA-1 to Firebase.** Leave each machine with its
-   own debug key and register both. Better because copying a keystore
-   around is a habit worth not forming, and because a Firebase project
-   can hold as many debug SHA-1s as you like.
+Any transfer does — a USB stick, OneDrive, anything you would move an
+ordinary file with. It is not a secret.
 
-   Read machine B's fingerprint:
+Then confirm both machines agree, which is the only thing that actually
+matters:
 
-   ```powershell
-   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool" -list -v -keystore "$env:USERPROFILE\.android\debug.keystore" -alias androiddebugkey -storepass android -keypass android
-   ```
+```powershell
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool" -list -v -keystore "$env:USERPROFILE\.android\debug.keystore" -alias androiddebugkey -storepass android -keypass android
+```
 
-   Take the `SHA1:` line, then in the Firebase console → Project settings
-   → Your apps → the Android app → **Add fingerprint**.
+The `SHA1:` line must read
+`FD:C8:3F:4E:DF:38:76:E8:8D:64:83:8A:0B:74:D4:85:41:DB:EC:B3`, which is
+machine A's and is already registered in Firebase. If it reads anything
+else, machine B generated its own keystore and the copy did not take.
 
-   For reference, machine A's debug SHA-1 is already registered:
-   `FD:C8:3F:4E:DF:38:76:E8:8D:64:83:8A:0B:74:D4:85:41:DB:EC:B3`. If
-   sign-in works on machine A and not on B, a missing fingerprint is the
-   first thing to check.
+**The alternative, if you ever want it.** Leave each machine with its own
+debug key and add machine B's SHA-1 to Firebase as well — console →
+Project settings → Your apps → the Android app → **Add fingerprint**. A
+project can hold as many debug fingerprints as you like. It avoids moving
+a keystore around, at the cost of a step that has to be remembered on
+every new machine and a sign-in failure that looks like a code bug when
+it is forgotten. Machine B's own fingerprint comes from the same `keytool`
+command above, run on machine B.
+
+**If sign-in works on machine A and not on B**, a certificate mismatch is
+the first thing to check, whichever of the two routes you took.
 
 **After adding a fingerprint**, re-download `google-services.json` from
 the Firebase console only if the console tells you to — the file *is* in
 git (`app/android/app/google-services.json`), so replacing it is a commit
 and should be a deliberate one.
 
-### b. Release signing — **not** needed on machine B
+### b. Release signing — copied to machine B, but not used there
 
 | | |
 |---|---|
-| `app/android/key.properties` | Holds the store password, key password, alias and the path to the `.jks`. **Secret.** |
+| `app/android/key.properties` | Store password, key password, alias, and the path to the `.jks`. **Secret.** |
 | `C:\Users\User\keys\intrinsic-upload.jks` | The upload key itself. **Secret, and irreplaceable.** |
 
-**The plan is that release builds happen on machine A only**, so neither
-of these should be copied to machine B. That is a deliberate choice, not
-an inconvenience: the upload key cannot be regenerated, and a Play
-listing signed with a different key cannot be updated. One machine, one
-copy, fewer places to lose it from.
+Two separate decisions here, and keeping them apart is the point.
 
-`app/android/key.properties` is git-ignored.
-`app/android/key.properties.example` is committed beside it and holds the
-same four keys with no values — machine B does not need to fill it in
-unless the plan changes.
+**Where release builds happen: machine A, for now.** One machine builds
+the thing that goes to Play. Not because machine B could not, but because
+two machines producing release builds is two places to get the version
+code wrong from, and `tools/check_release_ready.sh` only checks the
+machine it runs on.
 
-If the plan ever does change, the key is backed up the way you chose to
-back it up; this file deliberately does not say where, and you should not
-write it here either.
+**Where the key lives: both machines.** The upload key cannot be
+regenerated, and a Play listing signed with a different key cannot be
+updated — so the failure that matters is not a key leaking, it is a key
+lost. One copy on one laptop is one disk failure away from a listing that
+can never be updated again. So machine B keeps a copy, offline, as a
+backup.
 
-**Release builds on machine B will fail without these**, which is the
-intended behaviour. A debug build and the whole test suite do not touch
-them.
+Copy both to machine B at the same paths relative to its own user folder:
+
+| From machine A | To machine B |
+|---|---|
+| `C:\Users\User\keys\intrinsic-upload.jks` | `C:\Users\<you>\keys\intrinsic-upload.jks` |
+| `C:\Users\User\dcf-valuation-app\app\android\key.properties` | the same path under machine B's clone |
+
+Then **edit `storeFile=` in machine B's copy** to its own absolute path,
+forward slashes and all. It is the one line that cannot be copied as-is.
+
+Being honest about the cost: this is now two copies of an irreplaceable
+secret rather than one, and each machine is a place it can be taken
+from. That is the trade — a lost key ends the app, a stolen key is
+recoverable by [resetting the upload key with
+Google](https://support.google.com/googleplay/android-developer/answer/9842756).
+That asymmetry is why the backup wins.
+
+Two things that follow:
+
+- **Keep the backup out of anything that syncs.** Not OneDrive, not a
+  repository folder, not a shared drive. A backup you can reach from a
+  browser is not a backup, it is a second attack surface.
+- **Do not build releases on machine B while machine A is the release
+  machine**, even though it now can. See *Switching the release machine*
+  below for the handover when that changes.
+
+`app/android/key.properties` is git-ignored, matched at any path in the
+tree, so a copy dropped elsewhere is still never committed.
+`app/android/key.properties.example` is committed beside it with the same
+four keys and no values.
 
 ### c. `app/android/local.properties` — generated, not copied
 
-Git-ignored, and rebuilt automatically by the first Flutter build on
-machine B. It holds `sdk.dir` and `flutter.sdk` as absolute paths, so
-copying it from machine A would point machine B at folders that do not
-exist. **Let it generate.**
+Git-ignored, and rebuilt by the first Flutter build on machine B. It
+holds `sdk.dir` and `flutter.sdk` as absolute paths, so copying it from
+machine A would point machine B at folders that do not exist. **Let it
+generate.**
 
-### d. Nothing else
+### d. The whole inventory
 
-There is no `.env`, no API key file, and no local config beyond the
-above. The backend needs no credentials — market data comes from Yahoo
-via `yfinance`, which is unauthenticated, and `PUBLIC_DATA_CONTACT` is
-set in the Render dashboard rather than locally. Local test runs do not
-need it: EDGAR is simply not asked without one, which every affected test
-accounts for.
+Everything in the working tree that git does not carry, as of 19 December
+2026. Taken from `git status --ignored`, not from memory.
 
-`.claude/`, `__pycache__/`, `app/build/`, `app/.dart_tool/`,
-`firebase/node_modules/` and the Gradle wrapper jar are all git-ignored
-build or tool output. None of it transfers.
+| Path | Secret | What machine B does |
+|---|---|---|
+| `C:\Users\User\keys\intrinsic-upload.jks` | **Yes** | Copy, as an offline backup — §b |
+| `app/android/key.properties` | **Yes** | Copy and edit `storeFile=` — §b |
+| `C:\Users\User\.android\debug.keystore` | No | Copy, before the first build — §a |
+| `app/android/local.properties` | No | Nothing — generated — §c |
+| `app/android/gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar` | No | Nothing. Ignored by Flutter's own template and regenerated by the Flutter tool. |
+| `app/android/app/src/main/java/` | No | Nothing. Holds only Flutter's generated plugin registrant. The real Android source is Kotlin, and it **is** in git. |
+| `.claude/settings.local.json`, `.claude/launch.json` | No, but machine-specific | Nothing. Claude Code writes its own, with machine B's paths and permissions. |
+| `firebase/node_modules/` | No | `npm install` in `firebase/`, and only if you need the emulators. |
+| `app/.idea/`, `app/*.iml`, `app/android/*.iml` | No | Nothing. Android Studio writes its own. |
+| `app/build/`, `app/.dart_tool/`, `__pycache__/`, `.pytest_cache/` | No | Nothing. Build output, and over a gigabyte of it. |
+| `firebase/firestore-debug.log`, `web-build-log.txt`, `strip-evidence/` | No | Nothing. Local run logs from machine A. |
+
+**Nothing else exists.** No `.env`, no API key file, no service-account
+JSON. The backend needs no credentials — market data comes from Yahoo via
+`yfinance`, which is unauthenticated — and `PUBLIC_DATA_CONTACT` is set
+in the Render dashboard, not locally. Local test runs do not need it:
+EDGAR is simply not asked without one, which every affected test accounts
+for.
+
+What **is** in git, and so needs no transfer, is worth knowing too,
+because all four look like the sort of thing that would be ignored:
+`app/android/app/google-services.json`, `app/lib/firebase_options.dart`,
+`firebase/.firebaserc` and `firebase/firestore.rules`. None holds a
+secret — a Firebase config identifies the project, it does not authorise
+anything — so they are committed deliberately. Replacing one is a commit,
+and should be a deliberate one.
 
 ---
 
-## 3. Logins
+## 3. Switching the release machine
+
+For January, when machine B becomes the machine that builds releases.
+Nothing in the repository decides this; it is a habit plus one file, so
+the handover is mostly about making the old habit impossible.
+
+**Before anything, on machine A:** push. A release built from machine B
+against an unpushed commit on machine A is a release of something no
+record exists of.
+
+1. **Confirm machine B can sign — by building, because nothing else
+   checks it.** `tools/check_release_ready.sh` does *not* look at the
+   keystore; it checks the version and the feedback address. The release
+   build is the only check there is, so do it on a quiet day rather than
+   on release day.
+
+   `app/android/app/build.gradle.kts` fails a release build loudly when
+   `key.properties` is missing, naming the file and what to do. What it
+   does **not** catch as neatly is a `key.properties` that exists with a
+   `storeFile=` pointing nowhere — that reaches Gradle as a file-not-found
+   on the keystore, which is a less obvious message. So check the path
+   resolves before you build:
+
+   ```powershell
+   Test-Path (Select-String -Path app\android\key.properties -Pattern '^storeFile=' | ForEach-Object { $_.Line -replace '^storeFile=','' })
+   ```
+
+   `True` means the path in the file points at a keystore that is really
+   there. `False` is the line you forgot to edit.
+
+2. **Build one release APK on machine B and check its signer**, before
+   trusting it with a Play upload:
+
+   ```powershell
+   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool" -printcert -jarfile app\build\app\outputs\flutter-apk\app-release.apk
+   ```
+
+   The owner must read
+   `CN=Gautham Srinivasan, OU=Intrinsic, ..., C=SG` — the same identity
+   machine A signs with. **Anything else and you must not upload it**: a
+   Play listing signed with a different key cannot be updated, and the
+   mistake is not reversible from the Play console.
+
+3. **Check the version code**, which is the thing two release machines
+   get wrong. Play rejects a build whose `versionCode` is not higher than
+   the last one uploaded. It lives in `app/pubspec.yaml` as the number
+   after the `+`, it **is** in git, so a pulled machine B has the right
+   one — as long as you pulled.
+
+4. **Then make machine A stop.** Move
+   `C:\Users\User\keys\intrinsic-upload.jks` to wherever machine A's
+   backup lives, out of the path `key.properties` names, so a release
+   build on machine A fails loudly rather than quietly succeeding and
+   producing a second APK for the same version. Keep the backup; move
+   the working copy.
+
+5. **Update this file** — swap "machine A" and "machine B" in the intro,
+   §a, §b, §d and here. `PLAY_RELEASE.md` names no machine as of 19
+   December 2026, so it needs nothing; check that it still does not.
+
+The APK from step 2 is a test build. Delete it rather than leaving it
+next to a real one.
+
+---
+
+---
+
+## 4. Logins
 
 ### GitHub — must be `DCFValaution`
 
@@ -228,18 +358,18 @@ work does not touch it. Sign in with the account that owns the
 
 The app's own sign-in is a Google account signed in on the emulator or
 device. **That is a password step and it is yours, not something to
-automate or delegate.** Section 4 ends with it.
+automate or delegate.** Section 5 ends with it.
 
 ### Claude Code
 
 Sign in through the app on machine B with the same account. Nothing in
 the repo configures it and nothing needs copying — `CLAUDE.md` at the
-repo root carries the standing rules into every session, and section 6
+repo root carries the standing rules into every session, and section 7
 lists the rest of the context.
 
 ---
 
-## 4. Fresh setup, start to finish
+## 5. Fresh setup, start to finish
 
 Run these in order. The last two steps are the ones that prove it worked.
 
@@ -339,7 +469,7 @@ you sort it out.
 
 ---
 
-## 5. The two-machine routine
+## 6. The two-machine routine
 
 The whole risk is divergence: two laptops with different commits, or the
 same file edited in two places. These five habits remove it.
@@ -440,7 +570,7 @@ because the commit messages carry most of the reasoning.
 
 ---
 
-## 6. For a fresh Claude Code session on machine B
+## 7. For a fresh Claude Code session on machine B
 
 A new session starts with none of this conversation. These documents are
 where the context lives, in the order worth reading them:

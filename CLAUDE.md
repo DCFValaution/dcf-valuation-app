@@ -94,7 +94,7 @@ python -I tools/canary.py
 | `PARKED.md` | Real problems found and deliberately left, with why. Read before "discovering" one. |
 | `PLAY_RELEASE.md` | What must be true before release and redone after. Several fail silently months later. |
 | `SOURCES.md` | Where every figure comes from, what the licence allows, open **lawyer question** markers. |
-| `SETUP_SECOND_MACHINE.md` | Tool versions, untracked files, logins, the two-laptop routine. |
+| `SETUP_SECOND_MACHINE.md` | Tool versions, untracked files, logins, the two-laptop routine, and the January handover of the release machine. |
 | `TERMS.md`, `PRIVACY.md` | Published at `/terms` and `/privacy`. Maintainer notes sit **below** `<!-- public-end -->` and are never served — read them before changing a word. |
 
 `git log --oneline -15` is usually faster than the diff: the commit
