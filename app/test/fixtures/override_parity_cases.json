@@ -38,7 +38,7 @@
         "capex_terminal_pct": 0.2533291124031594,
         "capex_pct": 0.39233067297839486,
         "nwc_pct": -0.1266729972442408,
-        "wacc": 0.0952136568513678,
+        "wacc": 0.0952136565925458,
         "terminal_growth": 0.042,
         "projection_years": 10.0,
         "years_two_to_five_growth": 0.1612397915820203,
@@ -46,7 +46,7 @@
         "fade_enabled": 0.0,
         "fade_start_year": 3.0,
         "marginal_tax_rate": 0.25,
-        "terminal_roic": 0.18366036214576273,
+        "terminal_roic": 0.18366036201635172,
         "terminal_reinvestment": 1.0,
         "da_terminal_pct": 0.1266645562015797,
         "risk_free_rate": 0.049800000000000004,
@@ -76,7 +76,7 @@
       },
       "derived_that_moved": {
         "terminal_roic": [
-          0.18366036214576273,
+          0.18366036201635172,
           0.19355353372007883
         ]
       },
@@ -120,7 +120,7 @@
         "capex_terminal_pct": 0.2533291124031594,
         "capex_pct": 0.39233067297839486,
         "nwc_pct": -0.1266729972442408,
-        "wacc": 0.0952136568513678,
+        "wacc": 0.0952136565925458,
         "terminal_growth": 0.042,
         "projection_years": 10.0,
         "years_two_to_five_growth": 0.1612397915820203,
@@ -128,7 +128,7 @@
         "fade_enabled": 0.0,
         "fade_start_year": 3.0,
         "marginal_tax_rate": 0.25,
-        "terminal_roic": 0.18366036214576273,
+        "terminal_roic": 0.18366036201635172,
         "terminal_reinvestment": 1.0,
         "da_terminal_pct": 0.1266645562015797,
         "risk_free_rate": 0.049800000000000004,
@@ -158,11 +158,97 @@
       },
       "derived_that_moved": {
         "terminal_roic": [
-          0.18366036214576273,
+          0.18366036201635172,
           0.17605353372007884
         ]
       },
       "backend_value": 645.9509763598375
+    },
+    {
+      "label": "MSFT: wacc down to the growth ceiling",
+      "ticker": "MSFT",
+      "overrides": {
+        "wacc": 0.06
+      },
+      "base_year": {
+        "revenue": 346445.0,
+        "total_debt": 35481.0,
+        "cash": 102102.0,
+        "shares": 7427.0,
+        "current_price": 452.15,
+        "fiscal_year": "2026",
+        "base_label": "TTM as of 2026-09-30",
+        "base_period": "ttm",
+        "period_end": "2026-09-30",
+        "base_capex": 135921.0,
+        "shares_crosscheck": null,
+        "operating_income_crosscheck": {
+          "used": 155237000000.0,
+          "period_end": "2026-06-30",
+          "fiscal_year": "2026",
+          "edgar": null,
+          "why": "no SEC contact address is configured, so EDGAR was not asked"
+        },
+        "base_notes": [
+          "the trailing revenue figure was rebuilt from the income statement (gross profit plus cost of revenue), because the data source no longer reports a trailing total revenue"
+        ],
+        "minority_interest": 0.0
+      },
+      "assumptions_before": {
+        "revenue_growth": 0.1612397915820203,
+        "operating_margin": 0.4678081840892722,
+        "tax_rate": 0.18231326597827197,
+        "da_pct": 0.10447459215402309,
+        "capex_terminal_pct": 0.2533291124031594,
+        "capex_pct": 0.39233067297839486,
+        "nwc_pct": -0.1266729972442408,
+        "wacc": 0.0952136565925458,
+        "terminal_growth": 0.042,
+        "projection_years": 10.0,
+        "years_two_to_five_growth": 0.1612397915820203,
+        "year_one_growth": 0.17788686799846665,
+        "fade_enabled": 0.0,
+        "fade_start_year": 3.0,
+        "marginal_tax_rate": 0.25,
+        "terminal_roic": 0.18366036201635172,
+        "terminal_reinvestment": 1.0,
+        "da_terminal_pct": 0.1266645562015797,
+        "risk_free_rate": 0.049800000000000004,
+        "equity_risk_premium": 0.0441
+      },
+      "assumptions_after": {
+        "revenue_growth": 0.1612397915820203,
+        "operating_margin": 0.4678081840892722,
+        "tax_rate": 0.18231326597827197,
+        "da_pct": 0.10447459215402309,
+        "capex_terminal_pct": 0.2533291124031594,
+        "capex_pct": 0.39233067297839486,
+        "nwc_pct": -0.1266729972442408,
+        "wacc": 0.06,
+        "terminal_growth": 0.03,
+        "projection_years": 10.0,
+        "years_two_to_five_growth": 0.1612397915820203,
+        "year_one_growth": 0.17788686799846665,
+        "fade_enabled": 0.0,
+        "fade_start_year": 3.0,
+        "marginal_tax_rate": 0.25,
+        "terminal_roic": 0.16605353372007883,
+        "terminal_reinvestment": 1.0,
+        "da_terminal_pct": 0.1266645562015797,
+        "risk_free_rate": 0.049800000000000004,
+        "equity_risk_premium": 0.0441
+      },
+      "derived_that_moved": {
+        "terminal_growth": [
+          0.042,
+          0.03
+        ],
+        "terminal_roic": [
+          0.18366036201635172,
+          0.16605353372007883
+        ]
+      },
+      "backend_value": 955.6260506267266
     },
     {
       "label": "MSFT: tax rate up",
@@ -202,7 +288,7 @@
         "capex_terminal_pct": 0.2533291124031594,
         "capex_pct": 0.39233067297839486,
         "nwc_pct": -0.1266729972442408,
-        "wacc": 0.0952136568513678,
+        "wacc": 0.0952136565925458,
         "terminal_growth": 0.042,
         "projection_years": 10.0,
         "years_two_to_five_growth": 0.1612397915820203,
@@ -210,7 +296,7 @@
         "fade_enabled": 0.0,
         "fade_start_year": 3.0,
         "marginal_tax_rate": 0.25,
-        "terminal_roic": 0.18366036214576273,
+        "terminal_roic": 0.18366036201635172,
         "terminal_reinvestment": 1.0,
         "da_terminal_pct": 0.1266645562015797,
         "risk_free_rate": 0.049800000000000004,
@@ -224,7 +310,7 @@
         "capex_terminal_pct": 0.2533291124031594,
         "capex_pct": 0.39233067297839486,
         "nwc_pct": -0.1266729972442408,
-        "wacc": 0.0952136568513678,
+        "wacc": 0.0952136565925458,
         "terminal_growth": 0.042,
         "projection_years": 10.0,
         "years_two_to_five_growth": 0.1612397915820203,
@@ -232,7 +318,7 @@
         "fade_enabled": 0.0,
         "fade_start_year": 3.0,
         "marginal_tax_rate": 0.25,
-        "terminal_roic": 0.16407866249303774,
+        "terminal_roic": 0.16407866236362673,
         "terminal_reinvestment": 1.0,
         "da_terminal_pct": 0.1266645562015797,
         "risk_free_rate": 0.049800000000000004,
@@ -240,11 +326,11 @@
       },
       "derived_that_moved": {
         "terminal_roic": [
-          0.18366036214576273,
-          0.16407866249303774
+          0.18366036201635172,
+          0.16407866236362673
         ]
       },
-      "backend_value": 415.65018397218637
+      "backend_value": 415.65018630987356
     },
     {
       "label": "MSFT: operating margin down",
@@ -284,7 +370,7 @@
         "capex_terminal_pct": 0.2533291124031594,
         "capex_pct": 0.39233067297839486,
         "nwc_pct": -0.1266729972442408,
-        "wacc": 0.0952136568513678,
+        "wacc": 0.0952136565925458,
         "terminal_growth": 0.042,
         "projection_years": 10.0,
         "years_two_to_five_growth": 0.1612397915820203,
@@ -292,7 +378,7 @@
         "fade_enabled": 0.0,
         "fade_start_year": 3.0,
         "marginal_tax_rate": 0.25,
-        "terminal_roic": 0.18366036214576273,
+        "terminal_roic": 0.18366036201635172,
         "terminal_reinvestment": 1.0,
         "da_terminal_pct": 0.1266645562015797,
         "risk_free_rate": 0.049800000000000004,
@@ -306,7 +392,7 @@
         "capex_terminal_pct": 0.2533291124031594,
         "capex_pct": 0.39233067297839486,
         "nwc_pct": -0.1266729972442408,
-        "wacc": 0.0952136568513678,
+        "wacc": 0.0952136565925458,
         "terminal_growth": 0.042,
         "projection_years": 10.0,
         "years_two_to_five_growth": 0.1612397915820203,
@@ -314,14 +400,14 @@
         "fade_enabled": 0.0,
         "fade_start_year": 3.0,
         "marginal_tax_rate": 0.25,
-        "terminal_roic": 0.18366036214576273,
+        "terminal_roic": 0.18366036201635172,
         "terminal_reinvestment": 1.0,
         "da_terminal_pct": 0.1266645562015797,
         "risk_free_rate": 0.049800000000000004,
         "equity_risk_premium": 0.0441
       },
       "derived_that_moved": {},
-      "backend_value": 246.02030541046148
+      "backend_value": 246.0203069343863
     },
     {
       "label": "MSFT: terminal growth down",
@@ -361,7 +447,7 @@
         "capex_terminal_pct": 0.2533291124031594,
         "capex_pct": 0.39233067297839486,
         "nwc_pct": -0.1266729972442408,
-        "wacc": 0.0952136568513678,
+        "wacc": 0.0952136565925458,
         "terminal_growth": 0.042,
         "projection_years": 10.0,
         "years_two_to_five_growth": 0.1612397915820203,
@@ -369,7 +455,7 @@
         "fade_enabled": 0.0,
         "fade_start_year": 3.0,
         "marginal_tax_rate": 0.25,
-        "terminal_roic": 0.18366036214576273,
+        "terminal_roic": 0.18366036201635172,
         "terminal_reinvestment": 1.0,
         "da_terminal_pct": 0.1266645562015797,
         "risk_free_rate": 0.049800000000000004,
@@ -383,7 +469,7 @@
         "capex_terminal_pct": 0.2533291124031594,
         "capex_pct": 0.39233067297839486,
         "nwc_pct": -0.1266729972442408,
-        "wacc": 0.0952136568513678,
+        "wacc": 0.0952136565925458,
         "terminal_growth": 0.02,
         "projection_years": 10.0,
         "years_two_to_five_growth": 0.1612397915820203,
@@ -391,14 +477,14 @@
         "fade_enabled": 0.0,
         "fade_start_year": 3.0,
         "marginal_tax_rate": 0.25,
-        "terminal_roic": 0.18366036214576273,
+        "terminal_roic": 0.18366036201635172,
         "terminal_reinvestment": 1.0,
         "da_terminal_pct": 0.1266645562015797,
         "risk_free_rate": 0.049800000000000004,
         "equity_risk_premium": 0.0441
       },
       "derived_that_moved": {},
-      "backend_value": 359.74280058113817
+      "backend_value": 359.7428021409965
     },
     {
       "label": "AAPL: wacc up",
@@ -438,7 +524,7 @@
         "capex_terminal_pct": 0.024531108139415735,
         "capex_pct": 0.01888128244861476,
         "nwc_pct": -0.12447757140612517,
-        "wacc": 0.09545295389160093,
+        "wacc": 0.09545294989011184,
         "terminal_growth": 0.042,
         "projection_years": 10.0,
         "years_two_to_five_growth": 0.07701326503022221,
@@ -515,7 +601,7 @@
         "capex_terminal_pct": 0.024531108139415735,
         "capex_pct": 0.01888128244861476,
         "nwc_pct": -0.12447757140612517,
-        "wacc": 0.09545295389160093,
+        "wacc": 0.09545294989011184,
         "terminal_growth": 0.042,
         "projection_years": 10.0,
         "years_two_to_five_growth": 0.07701326503022221,
@@ -537,7 +623,7 @@
         "capex_terminal_pct": 0.024531108139415735,
         "capex_pct": 0.02,
         "nwc_pct": -0.12447757140612517,
-        "wacc": 0.09545295389160093,
+        "wacc": 0.09545294989011184,
         "terminal_growth": 0.042,
         "projection_years": 10.0,
         "years_two_to_five_growth": 0.07701326503022221,
@@ -552,7 +638,7 @@
         "equity_risk_premium": 0.0441
       },
       "derived_that_moved": {},
-      "backend_value": 197.5920575711783
+      "backend_value": 197.59207121260786
     }
   ]
 }

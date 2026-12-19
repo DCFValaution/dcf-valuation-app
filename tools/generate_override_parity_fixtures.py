@@ -37,6 +37,10 @@ OUT = pathlib.Path(__file__).resolve().parents[1] / "app" / "test" / "fixtures" 
 CASES = [
     ("MSFT", "wacc up", {"wacc": 0.115}),
     ("MSFT", "wacc down", {"wacc": 0.080}),
+    # Far enough down that the terminal growth ceiling - the WACC less
+    # three points - bites before the Fed's long-run figure does. Two
+    # rows move, not one, and 6% is well inside the slider's own range.
+    ("MSFT", "wacc down to the growth ceiling", {"wacc": 0.060}),
     ("MSFT", "tax rate up", {"tax_rate": 0.30}),
     ("MSFT", "operating margin down", {"operating_margin": 0.30}),
     ("MSFT", "terminal growth down", {"terminal_growth": 0.02}),

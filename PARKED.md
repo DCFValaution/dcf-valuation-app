@@ -66,6 +66,52 @@ no figure on screen that the backend has not confirmed. This note exists
 so the next person does not re-port the engine and conclude it is fixed,
 which is exactly what happened on 19 December.
 
+## Let the backend say which lever moved a derived row
+
+Decided 20 December 2026, after the row mark shipped. The mark reads:
+
+> was 18.37% · moved with your changes
+
+It does not name the lever, and the app is not able to. It knows which
+levers the reader is holding; it does not know which of them moved this
+row, because that is the backend's derivation and the response says
+nothing about it. A reader holding the WACC *and* the operating margin
+has moved the long-run return on capital with one of them, and naming
+either would be right by luck.
+
+**The fix is one field, on the backend.** Each assumption gains the names
+it was derived from, as `record()` already knows them:
+
+```json
+{"name": "terminal_roic", "value": 0.1936, "source": "derived",
+ "moved_by": ["wacc"]}
+```
+
+Then the mark names the lever, which is what was asked for:
+
+> was 18.37% · moved with your WACC
+
+**What not to do, and it is tempting.** The app could hard-code that the
+long-run return on capital depends on the WACC and the tax rate. It is
+two lines and it would be right today. It is also a copy of the backend's
+model living in the client, which is exactly what put a wrong figure
+under a reader's finger on 19 December - see the note above. A copy is
+right until the backend changes and silent when it does.
+
+**Scale.** Two rows are re-derived today, both by the WACC and one of
+them also by the tax rate: the long-run return on capital, which sits
+halfway from the return the company earns now to its cost of capital,
+and perpetual growth, whose ceiling is the WACC less three points. Take
+MSFT's WACC down to 6% and both move at once. For a company whose
+long-run return is already at its 25% ceiling - Apple is - the first
+does not move, and for most companies the second only bites below about
+7.2%, where the WACC's own ceiling falls under the Fed's long-run
+figure.
+
+So the field would name the lever on two rows, and `wacc` would be the
+answer nearly every time. Worth doing when a third derivation appears,
+or when the vaguer wording starts to annoy.
+
 ## Per-slider previews, after the Play Store launch
 
 Decided 20 December 2026. The local preview stays off until the app has

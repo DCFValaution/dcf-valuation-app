@@ -626,6 +626,7 @@ class AssumptionSliders extends StatelessWidget {
     required this.derived,
     required this.current,
     required this.sources,
+    this.firstDerived = const {},
     required this.busy,
     required this.onChanged,
     required this.onChangeEnd,
@@ -711,6 +712,18 @@ class AssumptionSliders extends StatelessWidget {
   /// preview or has been confirmed by the backend.
   final Widget statusLine;
 
+  /// What each row was derived at before anything was dragged.
+  ///
+  /// Not the same map as [derived], and the difference is the point.
+  /// [derived] is the baseline the backend most recently computed, which
+  /// moves: hold the WACC higher and the long-run return on capital is
+  /// derived higher with it, because it sits halfway from the return the
+  /// company earns now to its cost of capital. This one is the first
+  /// response's, kept still, so a row can say what it used to be.
+  ///
+  /// Empty on the screens that do not track it, where no row is marked.
+  final Map<String, double> firstDerived;
+
   bool _isModified(String name) {
     final a = derived[name];
     final b = current[name];
@@ -787,6 +800,7 @@ class AssumptionSliders extends StatelessWidget {
               spec: spec,
               value: current[spec.name] ?? derived[spec.name] ?? spec.min,
               derivedValue: derived[spec.name],
+              firstDerivedValue: firstDerived[spec.name],
               source: sources[spec.name] ?? '',
               modified: _isModified(spec.name),
               // Sliders stay live during a background confirmation: blocking
@@ -1100,6 +1114,7 @@ class _SliderRow extends StatelessWidget {
     required this.spec,
     required this.value,
     required this.derivedValue,
+    this.firstDerivedValue,
     required this.source,
     required this.modified,
     required this.enabled,
@@ -1113,6 +1128,41 @@ class _SliderRow extends StatelessWidget {
   final AdjustableAssumption spec;
   final double value;
   final double? derivedValue;
+
+  /// What this row was derived at on the first response, or null where
+  /// the screen does not track it. Compared with [value] to decide
+  /// whether the backend moved this row while the reader was moving a
+  /// different one.
+  final double? firstDerivedValue;
+
+  /// Whether the backend re-derived this row because another lever moved.
+  ///
+  /// Only ever true for a row the reader is NOT holding: one they are
+  /// holding shows what they set it to, and says so in its own words.
+  /// `0.00005` is the same threshold the panel uses to call a row
+  /// modified, so a row cannot be below one and above the other.
+  ///
+  /// The `modified` line cannot be made to fail: the branch above this
+  /// one catches every modified row first, and it always catches them,
+  /// because a row with no derived value is never called modified.
+  /// Recorded rather than covered by a test that could not fail. It stays
+  /// so that this getter is true on its own terms and not only in the
+  /// order the branches happen to be written in.
+  bool get _movedWithAnotherLever {
+    if (modified) return false;
+    final was = firstDerivedValue;
+    return was != null && (was - value).abs() > 0.00005;
+  }
+
+  /// The source label, but only when it names a bound the value was held
+  /// to - `derived (capped at 25%)` and its kind.
+  ///
+  /// A marked row gives up its usual `derived · what it is` line, which is
+  /// no loss while the label is the bare word. It is a real loss when the
+  /// label is the only thing saying the figure is not free to be what it
+  /// is: a row that moved *and* landed on its ceiling is the one most in
+  /// need of explaining, and it would have been the one explained least.
+  String get _boundIfAny => source.contains('(') ? ' · $source' : '';
   final String source;
   final bool modified;
   final bool enabled;
@@ -1246,6 +1296,28 @@ class _SliderRow extends StatelessWidget {
                   ),
                 ),
               ],
+            )
+          // The backend moved this one because the reader moved a
+          // different one. Deliberately quieter than the line above it:
+          // no pencil, and the ordinary secondary colour rather than the
+          // accent, because the accent means *you changed this* and they
+          // did not. It still says what it was, which is the useful half.
+          //
+          // "your changes", not "your WACC". The app knows which levers
+          // are held; it does not know which of them moved this row -
+          // that is the backend's derivation and the response does not
+          // say. Naming one would be right by luck, and writing the
+          // dependency into the app instead would be a copy of the
+          // backend's model living in the client, which is the mistake
+          // that put a wrong figure under a reader's finger in December.
+          // See PARKED.md for the field that would earn the lever's name.
+          else if (_movedWithAnotherLever)
+            Text(
+              'was ${spec.format(firstDerivedValue!)} · moved with your '
+              'changes$_boundIfAny',
+              style: context.text.labelSmall?.copyWith(
+                color: colors.textSecondary,
+              ),
             )
           else
             Text(
