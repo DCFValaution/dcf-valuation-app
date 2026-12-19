@@ -111,8 +111,13 @@ const resultGuidePoints = <(IconData, String, String)>[
   (
     Icons.tune_rounded,
     'Change anything you disagree with',
-    'Drag a slider and the valuation moves with it. Nothing is hidden '
-        'behind a recalculation, and what you changed is shown against '
+    // This used to say the valuation moved with the slider and that
+    // nothing was hidden behind a recalculation. Both were true while the
+    // device computed a preview as you dragged; neither is true now that
+    // it does not, and a first screen that promises the wrong thing is
+    // worse than one that promises less.
+    'Drag a slider, and when you let it go the valuation is worked out '
+        'again from your figures. What you changed stays shown against '
         'what it was.',
   ),
   (

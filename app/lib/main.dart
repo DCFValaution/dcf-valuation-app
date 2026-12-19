@@ -721,6 +721,12 @@ class _ValuationScreenState extends State<ValuationScreen>
   Timer? _confirmTimer;
   int _confirmSeq = 0;
 
+  /// True while a confirmation request is on the wire.
+  bool _confirming = false;
+
+  /// A release that arrived while one was in flight, waiting its turn.
+  bool _confirmQueued = false;
+
   /// How far the local engine may differ from the backend before the figure
   /// is treated as wrong rather than as floating-point noise. A tenth of a
   /// cent per share is far below anything displayed.
@@ -1082,6 +1088,7 @@ class _ValuationScreenState extends State<ValuationScreen>
     });
     _confirmTimer?.cancel();
     _confirmSeq++;
+    _confirmQueued = false;
     // A request already running is not cancellable, but its answer can be
     // discarded: the company the user asked for last is the one they get.
     final seq = ++_valueSeq;
@@ -1147,6 +1154,7 @@ class _ValuationScreenState extends State<ValuationScreen>
     FocusManager.instance.primaryFocus?.unfocus();
     _confirmTimer?.cancel();
     _confirmSeq++;
+    _confirmQueued = false;
     _valueSeq++;
     _endWaitingFeedback();
     _search.dismiss(currentText: '');
@@ -1428,9 +1436,37 @@ class _ValuationScreenState extends State<ValuationScreen>
     _confirmTimer = Timer(const Duration(milliseconds: 350), _confirm);
   }
 
-  /// Check the local preview against the backend, and defer to it if they
-  /// differ. The local engine is a convenience; the backend decides.
+  /// Ask the backend for the figure under the assumptions now on screen.
+  ///
+  /// At most one request is on the wire at a time. A release that lands
+  /// while one is in flight waits for it and is then served, so a reader
+  /// working the sliders hard sends one request per round trip rather than
+  /// one per release. Without that cap, the only thing between a fast drag
+  /// and the backend's thirty-per-minute limit is the 350ms debounce, and a
+  /// 429 halfway through reads as the app breaking rather than as a limit.
+  ///
+  /// Only the last queued release is served: the ones behind it describe
+  /// slider positions the reader has already left.
   Future<void> _confirm() async {
+    if (_confirming) {
+      _confirmQueued = true;
+      if (mounted) setState(() => _status = ValueStatus.confirming);
+      return;
+    }
+    _confirming = true;
+    try {
+      await _confirmRequest();
+    } finally {
+      _confirming = false;
+    }
+    if (_confirmQueued && mounted) {
+      _confirmQueued = false;
+      await _confirm();
+    }
+  }
+
+  /// Check the backend's figure and show it. One request, no gate.
+  Future<void> _confirmRequest() async {
     final success = _success;
     if (success == null || _resultTicker.isEmpty) return;
 
@@ -2455,7 +2491,10 @@ class _StatusLine extends StatelessWidget {
       ),
       ValueStatus.confirming => (
         Icons.sync_rounded,
-        'Confirming…',
+        // Not "Confirming": with no local preview there is nothing to
+        // confirm against. The figure on screen belongs to the previous
+        // slider positions until this request answers.
+        'Updating…',
         colors.textSecondary,
         context.scheme.surfaceContainerHighest,
       ),

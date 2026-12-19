@@ -185,6 +185,51 @@ void main() {
     expect(valuations, 0, reason: 're-opening it must value nothing either');
   });
 
+  group('what it promises about the sliders', () {
+    /// The card that tells a new reader what a slider does.
+    String sliderCard() => resultGuidePoints
+        .firstWhere((p) => p.$2.contains('Change anything'))
+        .$3;
+
+    test('matches what the app actually does when one moves', () {
+      // The guide used to say "the valuation moves with it. Nothing is
+      // hidden behind a recalculation". That was true while the device
+      // previewed the change as you dragged. It stopped being true the
+      // moment the local engine was switched off, and nothing failed -
+      // the first screen a new reader sees simply began promising
+      // something the app no longer did.
+      //
+      // So the two are held together here. Turning the preview back on
+      // without revisiting these words fails, and so does changing the
+      // words without the engine behind them.
+      final card = sliderCard();
+      if (kLocalEngineMatchesBackend) {
+        expect(
+          card,
+          anyOf(contains('moves with it'), contains('as you drag')),
+          reason: 'the device computes it live again; say so',
+        );
+      } else {
+        expect(
+          card,
+          isNot(contains('moves with it')),
+          reason: 'nothing is computed on the device, so it does not',
+        );
+        expect(
+          card,
+          isNot(contains('Nothing is hidden behind a recalculation')),
+          reason: 'a recalculation is exactly what it now waits for',
+        );
+        expect(
+          card,
+          contains('let it go'),
+          reason: 'the release is the moment the figure changes, and a '
+              'reader who is not told that will think it is stuck',
+        );
+      }
+    });
+  });
+
   group('the stored flag', () {
     // Storage can be unavailable: a private window, blocked site data, a
     // platform channel that is not ready yet.

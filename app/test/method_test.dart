@@ -145,8 +145,25 @@ void main() {
 
       expect(aapl.method, ValuationMethod.dcf);
       expect(aapl.baseYear, isNotNull);
-      expect(aapl.supportsLocalPreview, isTrue);
       expect(aapl.dividendBasis, isNull);
+      // The base year is still parsed and still carried, which is what this
+      // test is about. Whether the local engine is allowed to use it is a
+      // separate question, asked in the group below.
+    });
+  });
+
+  group('the local preview', () {
+    test('is off, because the engine no longer matches the backend', () {
+      // Not a preference. dcf_engine.dart grows revenue at one flat rate
+      // where the backend runs a three-phase path, and reads none of the
+      // eight further assumptions the backend now takes; every recorded
+      // parity case for AAPL diverges, by as much as 72%. A preview that
+      // the release then corrects by that much is worse than no preview.
+      expect(parseSuccess('AAPL').supportsLocalPreview, isFalse);
+    });
+
+    test('is off for a dividend company too, as it always was', () {
+      expect(parseSuccess('JPM').supportsLocalPreview, isFalse);
     });
 
     test('keeps its own levers', () {

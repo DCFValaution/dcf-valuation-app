@@ -417,6 +417,21 @@ class CapitalReturns {
   }
 }
 
+/// Whether `dcf_engine.dart` still computes what the backend computes.
+///
+/// Not a feature flag: a statement of fact. It is false because the backend
+/// grew a three-phase growth path and eight further assumptions that the
+/// Dart engine has no field for, and every recorded parity case for AAPL
+/// diverges - by as much as 72%.
+///
+/// Public because more than one thing depends on it. The preview itself is
+/// the obvious one; the first-run guide is the other, since it describes to
+/// a new reader what happens when a slider moves, and that description is
+/// only true while this is true. `result_guide_test.dart` holds the two
+/// together, so turning the preview back on without revisiting the words is
+/// a failing test rather than a false promise on the first screen.
+const bool kLocalEngineMatchesBackend = false;
+
 class ValuationSuccess extends ValuationResult {
   final String ticker;
   final String companyName;
@@ -600,14 +615,26 @@ class ValuationSuccess extends ValuationResult {
 
   /// Whether the local engine can preview slider changes for this result.
   ///
-  /// Only the DCF has a Dart implementation to preview with; a DDM change is
-  /// confirmed by the backend instead. Showing a locally computed figure would
-  /// mean reimplementing a second model here and keeping the two in step, and
-  /// a figure this app computed by a different route than the backend's is
-  /// exactly the kind of quiet divergence the confirmation step exists to
-  /// prevent.
+  /// **Currently false for everything, including the DCF.** The sentence
+  /// below was written as a reason for the DDM alone, and then came true of
+  /// the DCF: the backend's model moved on and the Dart one did not. It now
+  /// runs a three-phase growth path - a first year of its own, four years at
+  /// the steady rate, then a linear decline to the terminal rate - where
+  /// `dcf_engine.dart` grows at one flat rate, and it reads eight further
+  /// assumptions this engine has no field for. Measured on AAPL, every one of
+  /// the nineteen recorded parity cases diverges, from +0.7% to -72.1%.
+  ///
+  /// So the preview was showing a figure the backend then corrected, which is
+  /// precisely what it existed to avoid. Until the engine reproduces the
+  /// backend again, the release round trip is the only figure anyone sees.
+  /// Re-enable by restoring [_localEngineMatchesBackend] below - the whole
+  /// change is that one constant - and only once the parity suite is green.
   bool get supportsLocalPreview =>
-      method == ValuationMethod.dcf && baseYear != null;
+      kLocalEngineMatchesBackend &&
+      method == ValuationMethod.dcf &&
+      baseYear != null;
+
+
 
   Map<String, double> get valuesByName => {
     for (final a in assumptions) a.name: a.value,
