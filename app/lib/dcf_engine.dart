@@ -88,6 +88,62 @@ class DcfAssumptions {
   /// 'linear' or 'exponential'.
   final String fadePattern;
 
+  /// The shape of the three-phase decline, 'linear' or 'exponential'.
+  ///
+  /// Linear for every company measured, and the API does not send it, so
+  /// this is the backend's own default rather than a choice made here. It
+  /// is a field and not a constant because dcf.py has it as one, and a
+  /// difference that exists there should be visible here.
+  final String growthDeclinePattern;
+
+  // --- The staged shapes the backend adds on top of the flat ones -------
+  //
+  // Each is null when the backend did not send it, and null means "the flat
+  // behaviour this engine always had". That is not a fallback chosen here:
+  // it is what dcf.py does with the same field unset, so a response from an
+  // older deployment still reproduces.
+
+  /// Year one's own growth rate. Set means the three-phase path replaces
+  /// [revenueGrowth] and the fade entirely, as `growth_path` does.
+  final double? yearOneGrowth;
+
+  /// The rate held through years two to five. Null with [yearOneGrowth] set
+  /// means year one's rate is held instead.
+  final double? yearsTwoToFiveGrowth;
+
+  /// The rate tax converges to by the final year. An effective rate is below
+  /// the statutory one for reasons that expire, so holding it forever says
+  /// none of them do.
+  final double? marginalTaxRate;
+
+  /// Depreciation as a share of revenue in the final year. Assets bought in
+  /// year three depreciate in year four onward, so a company whose capital
+  /// spending is falling still has depreciation rising, and holding it flat
+  /// is what made a heavy spender's forecast never turn cash positive.
+  final double? daTerminalPct;
+
+  /// The margin the company is assumed to converge to, and the year it gets
+  /// there. The API sends neither today; both are here so that the day it
+  /// does, this engine is already reading them.
+  final double? targetOperatingMargin;
+  final int? marginConvergenceYear;
+
+  /// The return on new capital assumed in perpetuity. Growth has to be paid
+  /// for: a company growing at g at a return of ROIC reinvests g / ROIC of
+  /// its profit, so the terminal cash flow is NOPAT x (1 - g / ROIC) rather
+  /// than the last forecast year's free cash flow, which carries whatever
+  /// investment that year happened to need.
+  ///
+  /// Null falls back to the discount rate, which says a mature company earns
+  /// exactly its cost of capital and creates no value by growing - the same
+  /// default dcf.py takes, and the conservative one.
+  final double? terminalRoic;
+
+  /// Whether the perpetuity is built from reinvestment-adjusted profit
+  /// rather than the last forecast year's cash flow. See the note where it
+  /// is used. On for every DCF the backend builds today.
+  final bool terminalReinvestment;
+
   const DcfAssumptions({
     required this.revenueGrowth,
     required this.operatingMargin,
@@ -102,6 +158,15 @@ class DcfAssumptions {
     this.fadeEnabled = false,
     this.fadeStartYear = 1,
     this.fadePattern = fadeLinear,
+    this.growthDeclinePattern = fadeLinear,
+    this.yearOneGrowth,
+    this.yearsTwoToFiveGrowth,
+    this.marginalTaxRate,
+    this.daTerminalPct,
+    this.targetOperatingMargin,
+    this.marginConvergenceYear,
+    this.terminalRoic,
+    this.terminalReinvestment = false,
   });
 
   /// Build from the backend's flat name/value map, which is how the app holds
@@ -114,6 +179,25 @@ class DcfAssumptions {
     capexPct: m['capex_pct'] ?? 0,
     // Absent means no fade, which is not the same as an anchor of zero.
     capexTerminalPct: m['capex_terminal_pct'],
+    // Absent means the backend sent no staged path, so the flat rate
+    // stands. Zero would be a company assumed not to grow at all, which
+    // is a different claim.
+    yearOneGrowth: m['year_one_growth'],
+    yearsTwoToFiveGrowth: m['years_two_to_five_growth'],
+    marginalTaxRate: m['marginal_tax_rate'],
+    daTerminalPct: m['da_terminal_pct'],
+    terminalRoic: m['terminal_roic'],
+    // The backend does not send this as a lever, because it is not one:
+    // every DCF it builds has it on. What it does send, alongside it, is
+    // `terminal_roic`, so the key's presence is the signal that this is a
+    // deployment that reinvests. An older one sends neither and gets the
+    // old formula, which is what it computed.
+    //
+    // Inferred rather than told, which is worth fixing at the source: a
+    // response that carried the flag outright would not need reading
+    // between the lines. `parity_keys_test.dart` fails if the key stops
+    // arriving, so the inference cannot rot silently.
+    terminalReinvestment: m.containsKey('terminal_roic'),
     nwcPct: m['nwc_pct'] ?? 0,
     wacc: m['wacc'] ?? 0,
     terminalGrowth: m['terminal_growth'] ?? 0,
@@ -135,6 +219,11 @@ class DcfAssumptions {
     // Omitted rather than zeroed when there is no fade, so a round trip
     // through the map cannot turn "hold it flat" into "fade to nothing".
     'capex_terminal_pct': ?capexTerminalPct,
+    'year_one_growth': ?yearOneGrowth,
+    'years_two_to_five_growth': ?yearsTwoToFiveGrowth,
+    'marginal_tax_rate': ?marginalTaxRate,
+    'da_terminal_pct': ?daTerminalPct,
+    'terminal_roic': ?terminalRoic,
     'nwc_pct': nwcPct,
     'wacc': wacc,
     'terminal_growth': terminalGrowth,
@@ -166,6 +255,11 @@ const String fadeExponential = 'exponential';
 /// to the perpetuity is seamless.
 List<double> growthPath(DcfAssumptions a) {
   final n = a.projectionYears;
+  // A staged path replaces the flat rate and the fade both, exactly as it
+  // does in dcf.py: the fade is the older shape, and the two are not
+  // combined.
+  if (a.yearOneGrowth != null) return threePhaseGrowth(a);
+
   final start = a.revenueGrowth;
   if (!a.fadeEnabled) return List<double>.filled(n, start);
 
@@ -197,6 +291,50 @@ List<double> growthPath(DcfAssumptions a) {
   // this rate, and a float's width between them is a seam.
   path[path.length - 1] = terminal;
   return path;
+}
+
+/// Years two to five run at the second rate; year six begins the decline.
+const int holdUntilYear = 5;
+
+/// Year one, then years two to five, then a decline to the terminal rate.
+///
+/// Mirrors `three_phase_growth` in dcf.py. The decline ends exactly at the
+/// final projected year, so the handoff to the perpetuity has no seam.
+///
+/// A forecast shorter than six years has no decline phase and simply runs
+/// out; one shorter than two is year one alone. Neither is the intended
+/// shape - the horizon is ten - but a caller may ask for either and gets
+/// the sensible truncation rather than an exception.
+List<double> threePhaseGrowth(DcfAssumptions a) {
+  final n = a.projectionYears;
+  final first = a.yearOneGrowth!;
+  final held = a.yearsTwoToFiveGrowth ?? first;
+  final terminal = a.terminalGrowth;
+
+  final path = <double>[first];
+  final holdTo = holdUntilYear < n ? holdUntilYear : n;
+  for (var t = 2; t <= holdTo; t++) {
+    path.add(held);
+  }
+  final steps = n - holdUntilYear;
+  if (steps > 0) {
+    // Exponential is a ratio, so it needs both ends positive to mean
+    // anything. Where they are not - a company assumed to shrink, or a
+    // terminal rate of nil - there is no constant factor to apply and the
+    // straight line is used instead of inventing one.
+    final exponential =
+        a.growthDeclinePattern == fadeExponential && held > 0 && terminal > 0;
+    for (var i = 1; i <= steps; i++) {
+      final progress = i / steps;
+      path.add(
+        exponential
+            ? held * math.pow(terminal / held, progress).toDouble()
+            : held + (terminal - held) * progress,
+      );
+    }
+    path[path.length - 1] = terminal;
+  }
+  return path.length > n ? path.sublist(0, n) : path;
 }
 
 /// Capital expenditure as a share of revenue, per projected year.
@@ -305,6 +443,62 @@ class DcfInputError implements Exception {
   String toString() => message;
 }
 
+/// The tax rate each projected year. Mirrors `tax_path` in dcf.py.
+///
+/// An effective rate is what a company paid, and it is usually below the
+/// statutory one for reasons that expire: carry-forwards run out, structures
+/// get challenged, profits come home. Carrying it to the terminal year says
+/// none of that ever happens.
+///
+/// Flat where no marginal rate was given, which is what this engine did
+/// before the glide existed.
+List<double> taxPath(DcfAssumptions a) {
+  final n = a.projectionYears;
+  final end = a.marginalTaxRate;
+  if (end == null) return List<double>.filled(n, a.taxRate);
+  if (n <= 1) return [end];
+  final start = a.taxRate;
+  return [
+    for (var t = 0; t < n; t++) start + (end - start) * (t / (n - 1)),
+  ];
+}
+
+/// The operating margin each projected year. Mirrors `margin_path`.
+///
+/// Flat unless a target and a year to reach it were both given. Holding the
+/// margin from the filings is the right default: it is the one figure in the
+/// model that came from the company rather than from a judgement about it.
+///
+/// The API sends neither field today, so this is flat for every company -
+/// but it is here rather than assumed, because the day it is sent is the day
+/// a preview would silently stop matching again.
+List<double> marginPath(DcfAssumptions a) {
+  final n = a.projectionYears;
+  final target = a.targetOperatingMargin;
+  final byYear = a.marginConvergenceYear;
+  if (target == null || byYear == null || byYear == 0) {
+    return List<double>.filled(n, a.operatingMargin);
+  }
+  final start = a.operatingMargin;
+  return [
+    for (var t = 1; t <= n; t++)
+      start + (target - start) * math.min(t / byYear, 1.0),
+  ];
+}
+
+/// Depreciation as a share of revenue, each projected year. Mirrors
+/// `da_path`.
+List<double> daPath(DcfAssumptions a) {
+  final n = a.projectionYears;
+  final end = a.daTerminalPct;
+  if (end == null) return List<double>.filled(n, a.daPct);
+  if (n <= 1) return [end];
+  final start = a.daPct;
+  return [
+    for (var t = 0; t < n; t++) start + (end - start) * (t / (n - 1)),
+  ];
+}
+
 /// Run the model. Mirrors `run_dcf` in dcf.py line for line.
 DcfResult runDcf(BaseYearData base, DcfAssumptions a) {
   if (a.terminalGrowth >= a.wacc) {
@@ -324,16 +518,21 @@ DcfResult runDcf(BaseYearData base, DcfAssumptions a) {
   // One capex intensity per projected year; all the same where there is no
   // anchor to fade to.
   final capexByYear = capexPath(a);
+  // And one tax rate, one margin and one depreciation share per year, each
+  // flat unless the backend sent an end point for it.
+  final taxByYear = taxPath(a);
+  final marginByYear = marginPath(a);
+  final daByYear = daPath(a);
 
   final years = <ProjectionYear>[];
   var prevRevenue = base.revenue;
 
   for (var t = 1; t <= a.projectionYears; t++) {
     final revenue = prevRevenue * (1 + growthByYear[t - 1]);
-    final ebit = revenue * a.operatingMargin;
-    final tax = ebit * a.taxRate;
+    final ebit = revenue * marginByYear[t - 1];
+    final tax = ebit * taxByYear[t - 1];
     final nopat = ebit - tax;
-    final da = revenue * a.daPct;
+    final da = revenue * daByYear[t - 1];
     final capexPct = capexByYear[t - 1];
     final capex = revenue * capexPct;
     final deltaNwc = (revenue - prevRevenue) * a.nwcPct;
@@ -363,9 +562,31 @@ DcfResult runDcf(BaseYearData base, DcfAssumptions a) {
 
   final pvUfcfSum = years.fold<double>(0, (sum, y) => sum + y.pvUfcf);
 
-  final lastUfcf = years.last.ufcf;
-  final terminalValue =
-      lastUfcf * (1 + a.terminalGrowth) / (a.wacc - a.terminalGrowth);
+  // Growth has to be paid for. A company growing at g with a return of ROIC
+  // on new capital reinvests g / ROIC of its profit to do it, so the cash
+  // left over is NOPAT x (1 - g / ROIC) - not the last forecast year's free
+  // cash flow, which carries whatever investment that year happened to
+  // need. ROIC defaults to the discount rate, which says a mature company
+  // earns exactly its cost of capital and so creates no value by growing:
+  // Damodaran's default, and the conservative one, since any higher ROIC is
+  // a claim about a competitive advantage lasting forever.
+  //
+  // Every DCF the backend builds has this on. It is a field rather than a
+  // constant because dcf.py has it as one, and because a response from a
+  // deployment that predates it still has to reproduce.
+  final double terminalValue;
+  if (a.terminalReinvestment) {
+    final roic = a.terminalRoic ?? a.wacc;
+    final reinvestmentRate = roic == 0 ? 0.0 : a.terminalGrowth / roic;
+    terminalValue =
+        years.last.nopat *
+        (1 + a.terminalGrowth) *
+        (1 - reinvestmentRate) /
+        (a.wacc - a.terminalGrowth);
+  } else {
+    terminalValue =
+        years.last.ufcf * (1 + a.terminalGrowth) / (a.wacc - a.terminalGrowth);
+  }
   final pvTerminalValue = terminalValue * years.last.discountFactor;
 
   final enterpriseValue = pvUfcfSum + pvTerminalValue;

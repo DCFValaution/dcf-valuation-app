@@ -531,4 +531,73 @@ void minorityInterestTests() {
           runDcf(withMinority, assumptions).equityValue);
     });
   });
+
+  group('the terminal perpetuity', () {
+    DcfAssumptions base({double? roic, bool reinvest = true}) =>
+        DcfAssumptions(
+          revenueGrowth: 0.05,
+          operatingMargin: 0.20,
+          taxRate: 0.21,
+          daPct: 0.03,
+          capexPct: 0.03,
+          nwcPct: 0.01,
+          wacc: 0.09,
+          terminalGrowth: 0.02,
+          projectionYears: 10,
+          terminalReinvestment: reinvest,
+          terminalRoic: roic,
+        );
+
+    final year = BaseYearData.fromJson(const {
+      'revenue': 100000.0,
+      'operating_income': 20000.0,
+      'da': 3000.0,
+      'capex': 3000.0,
+      'nwc': 1000.0,
+      'cash': 5000.0,
+      'total_debt': 10000.0,
+      'minority_interest': 0.0,
+      'shares': 1000.0,
+      'current_price': 100.0,
+    });
+
+    test('with no ROIC given, a company earns exactly its cost of capital',
+        () {
+      // dcf.py: `roic = assumptions.terminal_roic or wacc`. The default is
+      // the conservative one - a mature company creates no value by
+      // growing - and it is load-bearing: at a ROIC of 1.0 the same
+      // company reinvests almost nothing and is worth far more.
+      //
+      // None of the recorded parity cases reach it, because the backend
+      // sends a ROIC for every one of them. So it is exercised here
+      // directly rather than left to a fixture that cannot reach it.
+      final withoutRoic = runDcf(year, base());
+      final withWacc = runDcf(year, base(roic: 0.09));
+      expectClose(withoutRoic.terminalValue, withWacc.terminalValue);
+      expect(withoutRoic.terminalValue,
+          lessThan(runDcf(year, base(roic: 1.0)).terminalValue),
+          reason: 'a higher return on new capital needs less reinvestment, '
+              'so it leaves more cash and a larger perpetuity');
+    });
+
+    test('a ROIC of nil reinvests nothing rather than dividing by zero', () {
+      // `g / roic` with roic at zero is infinity. dcf.py reaches the same
+      // guard through `or wacc`, which treats 0.0 as absent; this engine
+      // guards the division. Either way the figure stays finite.
+      final r = runDcf(year, base(roic: 0.0));
+      expect(r.terminalValue.isFinite, isTrue);
+    });
+
+    test('and without reinvestment it is the old cash-flow perpetuity', () {
+      // The shape a response from a deployment predating the change still
+      // gets, which is what keeps the frozen NVO cases reproducing.
+      final r = runDcf(year, base(reinvest: false));
+      final a = base(reinvest: false);
+      final last = r.years.last;
+      expectClose(
+        r.terminalValue,
+        last.ufcf * (1 + a.terminalGrowth) / (a.wacc - a.terminalGrowth),
+      );
+    });
+  });
 }

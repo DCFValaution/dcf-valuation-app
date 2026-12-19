@@ -9,8 +9,8 @@
         "company_name": "Rivian Automotive, Inc.",
         "sector": "Consumer Cyclical",
         "exchange": "NasdaqGS",
-        "price_as_of": "2026-11-20",
-        "price_as_of_text": "close as of 20 November 2026"
+        "price_as_of": "2026-12-18",
+        "price_as_of_text": "close as of 18 December 2026"
       },
       "suitable": false,
       "intrinsic_value_per_share": null,
@@ -29,8 +29,8 @@
           "max_value": null,
           "as_of": null,
           "is_stale": false,
-          "raw": 0.481,
-          "limit": 0.25
+          "limit": 0.25,
+          "raw": 0.48111057614478514
         },
         {
           "name": "operating_margin",
@@ -41,7 +41,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "tax_rate",
@@ -52,7 +54,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "da_pct",
@@ -63,7 +67,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "capex_terminal_pct",
@@ -74,7 +80,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "capex_pct",
@@ -85,7 +93,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "nwc_pct",
@@ -96,62 +106,139 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "wacc",
-          "value": 0.09303828886980865,
+          "value": 0.09789790939338679,
           "source": "derived",
-          "detail": "CAPM: 4.18% + 1.45x4.41% = 10.58% equity; debt 6.84% (5.09% after tax); weights 76.8%E / 23.2%D",
+          "detail": "CAPM: 4.98% + 1.35x4.41% = 10.93% equity; debt 6.84% (5.13% after tax); weights 80.3%E / 19.7%D",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "terminal_growth",
-          "value": 0.04,
+          "value": 0.042,
           "source": "derived",
-          "detail": "held at long-run US nominal growth (Fed SEP, Sep 2026: 2.0% real GDP + 2.0% PCE inflation) rather than at the 4.18% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
+          "detail": "held at long-run US nominal growth (Fed SEP, Dec 2026: 2.2% real GDP + 2.0% PCE inflation) rather than at the 4.98% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
           "is_percent": true,
           "min_value": 0.0,
-          "max_value": 0.04,
+          "max_value": 0.042,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "projection_years",
           "value": 10.0,
+          "source": "default",
+          "detail": "10 years by default: a shorter forecast only moves value into the perpetuity, so it can be lengthened to 20 but not shortened",
+          "is_percent": false,
+          "min_value": 10.0,
+          "max_value": 20.0,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "years_two_to_five_growth",
+          "value": 0.25,
           "source": "derived",
-          "detail": "ten years rather than five, because 25.0% growth needs room to slow to the 4.0% it ends at",
+          "detail": "the 3-year rate, held for years two to five",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "year_one_growth",
+          "value": 0.08390342052313882,
+          "source": "derived",
+          "detail": "the latest financial year's own growth",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "fade_enabled",
-          "value": 1.0,
-          "source": "derived",
-          "detail": "on; growth glides from 25.0% down to 4.0% across the forecast rather than dropping to it in one step at the end",
+          "value": 0.0,
+          "source": "default",
+          "detail": "replaced by the three-phase growth path",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "fade_start_year",
-          "value": 1.0,
-          "source": "derived",
-          "detail": "the glide starts immediately, so 25.0% is this year's rate rather than the next three years' rate",
+          "value": 3.0,
+          "source": "default",
+          "detail": "unused while the fade is off",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "marginal_tax_rate",
+          "value": 0.25,
+          "source": "default",
+          "detail": "the US marginal rate, reached by year 10; the effective 25.6% is what was paid, and the reasons it sits below the statutory rate expire",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "terminal_roic",
+          "value": 0.09789790939338679,
+          "source": "derived",
+          "detail": "halfway from the -62.8% it earns now to its 9.8% cost of capital, on the view that competition takes about half the excess",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "da_terminal_pct",
+          "value": 0.1746390601760725,
+          "source": "derived",
+          "detail": "67% of the 25.9% invested, which is what Total Market companies cover out of depreciation (Damodaran); the 8.5% gap is net investment, and it does not go away",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         }
       ],
       "speculative_estimate_available": true,
@@ -166,18 +253,18 @@
       "method": "speculative",
       "is_valuation": false,
       "disclaimer_headline": "SPECULATIVE ESTIMATE - NOT A VALUATION",
-      "disclaimer": "Rivian Automotive, Inc. loses money, so a standard valuation was refused: it has no profits to project. This figure is not a valuation and must not be treated as one. It was produced only because it was explicitly requested, and it rests entirely on assumptions about a future that has not happened: that revenue grows 8.4% a year, that the operating margin climbs from -67% to 10% within 6 years, that the company can fund about $12.9bn of losses along the way, and that it then performs like an established, profitable business indefinitely. Loss-making companies often never reach sustained profitability; many raise money on terms that dilute existing shareholders, and some fail outright, in which case shareholders can lose everything. Modest changes to these assumptions move this figure by multiples, not percentages - the sensitivity table shows how far. It is not investment advice, a price target, or a reason to buy or sell.",
+      "disclaimer": "Rivian Automotive, Inc. loses money, so a standard valuation was refused: it has no profits to project. This figure is not a valuation and must not be treated as one. It was produced only because it was explicitly requested, and it rests entirely on assumptions about a future that has not happened: that revenue grows 8.4% a year, that the operating margin climbs from -67% to 10% within 6 years, that the company can fund about $12.9bn of losses along the way, and that it then performs like an established, profitable business indefinitely. Loss-making companies often never reach sustained profitability; many raise money on terms that dilute existing shareholders, and some fail outright, in which case shareholders can lose everything. Modest changes to these assumptions move this figure by multiples, not percentages \u2014 the sensitivity table shows how far. It is not investment advice, a price target, or a reason to buy or sell.",
       "company": {
         "ticker": "RIVN",
         "company_name": "Rivian Automotive, Inc.",
         "sector": "Consumer Cyclical",
         "exchange": "NasdaqGS",
-        "price_as_of": "2026-11-20",
-        "price_as_of_text": "close as of 20 November 2026"
+        "price_as_of": "2026-12-18",
+        "price_as_of_text": "close as of 18 December 2026"
       },
-      "speculative_value_per_share": -5.6179982597540565,
-      "current_price": 10.33,
-      "estimate_vs_price": -1.5438526872946812,
+      "speculative_value_per_share": -5.011383884819451,
+      "current_price": 12.57,
+      "estimate_vs_price": -1.3986781133507917,
       "why_standard_valuation_refused": [
         "The company is loss-making: its day-to-day business lost $3.6bn in its 2025 financial year, and it made a loss in 4 of the last 4 years.\n    This kind of valuation assumes a business that already makes a profit and grows steadily. Applying it to a loss-making company would mean inventing the profits it then puts a value on."
       ],
@@ -190,7 +277,7 @@
         "revenue_cagr": 0.48111057614478514,
         "cash": 6184.0,
         "total_debt": 4446.0,
-        "shares": 1313.5,
+        "shares": 1460.0,
         "history": [
           {
             "fiscal_year": "2025",
@@ -278,10 +365,10 @@
         "pv_path_sum": -10302.916805898753,
         "cumulative_cash_burn": 12944.286528249519,
         "revenue_at_profitability": 10507.96280258696,
-        "value_at_profitability": 2100.4975227090463,
-        "pv_value_at_profitability": 1185.6760917117983,
-        "enterprise_value": -9117.240714186953,
-        "equity_value": -7379.2407141869535,
+        "value_at_profitability": 2211.4331018678395,
+        "pv_value_at_profitability": 1248.2963340623544,
+        "enterprise_value": -9054.620471836399,
+        "equity_value": -7316.620471836399,
         "share_from_after_profitability": null
       },
       "assumptions": [
@@ -294,7 +381,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "target_operating_margin",
@@ -305,18 +394,22 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "years_to_profitability",
           "value": 6.0,
           "source": "derived",
-          "detail": "the distance from today's -67% operating margin to the 10% target, closed at 15 percentage points a year - a fast pace to sustain",
+          "detail": "the distance from today's -67% operating margin to the 10% target, closed at 15 percentage points a year \u2014 a fast pace to sustain",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "post_profitability_growth",
@@ -327,7 +420,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "mature_capex_pct",
@@ -338,7 +433,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "mature_da_pct",
@@ -349,7 +446,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "mature_nwc_pct",
@@ -360,7 +459,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": 0.0,
+          "raw": -0.02615096556693046
         },
         {
           "name": "tax_rate",
@@ -371,18 +472,22 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "wacc",
           "value": 0.1,
           "source": "derived (clamped)",
-          "detail": "CAPM: 4.18% + 1.45x4.41% = 10.58% equity; debt 6.84% (5.09% after tax); weights 76.8%E / 23.2%D; that gave 9.30%, raised to a 10% floor for a company that has never been profitable",
+          "detail": "CAPM: 4.98% + 1.35x4.41% = 10.93% equity; debt 6.84% (5.13% after tax); weights 80.3%E / 19.7%D; that gave 9.79%, raised to a 10% floor for a company that has never been profitable",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": 0.1,
+          "raw": 0.09789790939338679
         },
         {
           "name": "terminal_growth",
@@ -393,53 +498,63 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "projection_years",
-          "value": 5.0,
+          "value": 10.0,
           "source": "default",
-          "detail": "years of mature-company forecast after profitability, before the terminal value",
+          "detail": "10 years of mature-company forecast after profitability, before the terminal value; can be lengthened to 20 but not shortened",
           "is_percent": false,
-          "min_value": null,
-          "max_value": null,
+          "min_value": 10.0,
+          "max_value": 20.0,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         }
       ],
       "wacc_inputs": [
         {
           "name": "risk_free_rate",
-          "value": 0.0418,
+          "value": 0.049800000000000004,
           "source": "derived",
-          "detail": "US Treasury 10-year par yield as of 2025-12-31 (Daily Treasury Par Yield Curve Rates)",
+          "detail": "US Treasury 10-year par yield as of 18 December 2026 (Daily Treasury Par Yield Curve Rates)",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "equity_risk_premium",
           "value": 0.0441,
           "source": "published",
-          "detail": "Damodaran implied ERP, November 2026",
+          "detail": "Damodaran's implied equity risk premium, November 2026",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": "November 2026",
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "beta",
-          "value": 1.4504167632030462,
+          "value": 1.349143929704828,
           "source": "derived",
-          "detail": "Blume-adjusted from raw 1.67; computed from 59 monthly returns vs ^GSPC (5y), the convention market data providers use",
+          "detail": "Blume-adjusted from raw 1.52; computed from 59 monthly returns against the S&P 500 over five years, the convention market data providers use",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "cost_of_debt",
@@ -450,7 +565,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         }
       ],
       "sensitivity": {
@@ -477,43 +594,43 @@
             null
           ],
           [
-            -5.70967968263988,
-            -7.362913070779057,
-            -8.999862169411543,
-            -10.620707667432796,
-            -12.22562811393106
+            -5.220754402593168,
+            -6.706869111176899,
+            -8.1783515226987,
+            -9.635363932081036,
+            -11.078066713004205
           ],
           [
-            -2.4709184516367593,
-            -4.051781043133975,
-            -5.6179982597540565,
-            -7.169722583630349,
-            -8.711135613435626
+            -2.1788064668100886,
+            -3.601687816269057,
+            -5.011383884819451,
+            -6.408031992578177,
+            -7.795394282687715
           ],
           [
-            0.7678427793663597,
-            -0.7406490154888952,
-            -2.2496895354436797,
-            -3.7505071998401442,
-            -5.233493878822422
+            0.8631414689729908,
+            -0.4965065213612184,
+            -1.856611271565837,
+            -3.20928190305209,
+            -4.5458749215399274
           ],
           [
-            4.006604010369482,
-            2.5442083476158097,
-            1.0920745480386944,
-            -0.3401640951319614,
-            -1.7558521442092165
+            3.905089404756074,
+            2.5850365736330736,
+            1.2742802555729973,
+            -0.018513826248078024,
+            -1.2963555603921408
           ]
         ],
         "centre_row": 2,
         "centre_col": 2
       },
       "warnings": [
-        "On this path Rivian Automotive, Inc. burns $12.9bn of cash before turning profitable, against $6.2bn of cash and investments today. It would have to raise the difference, most likely by issuing shares that dilute existing holders - if it can raise it at all. The estimate subtracts the cost of those losses but assumes the money is found.",
+        "On this path Rivian Automotive, Inc. burns $12.9bn of cash before turning profitable, against $6.2bn of cash and investments today. It would have to raise the difference, most likely by issuing shares that dilute existing holders \u2014 if it can raise it at all. The estimate subtracts the cost of those losses but assumes the money is found.",
         "Rivian Automotive, Inc.'s gross margin was 3% in its 2025 financial year, below the 10% operating margin assumed. Reaching it needs gross margin to rise well above today's level before operating costs are even covered.",
         "Even on these assumptions, the losses on the way and the debt outweigh the value of the profitable business at the end, so the estimate is negative.",
         "Rivian Automotive, Inc. currently frees up cash from stock, customer payments and supplier bills as it grows, which a maturing business rarely keeps doing. The estimate assumes this stops once the business matures.",
-        "Rivian Automotive, Inc.'s calculated discount rate was 9.3%. For a company that has never made a profit, the estimate uses at least 10%, to reflect the extra risk of it never getting there."
+        "Rivian Automotive, Inc.'s calculated discount rate was 9.8%. For a company that has never made a profit, the estimate uses at least 10%, to reflect the extra risk of it never getting there."
       ]
     }
   },
@@ -523,18 +640,18 @@
       "method": "speculative",
       "is_valuation": false,
       "disclaimer_headline": "SPECULATIVE ESTIMATE - NOT A VALUATION",
-      "disclaimer": "Rivian Automotive, Inc. loses money, so a standard valuation was refused: it has no profits to project. This figure is not a valuation and must not be treated as one. It was produced only because it was explicitly requested, and it rests entirely on assumptions about a future that has not happened: that revenue grows 8.4% a year, that the operating margin climbs from -67% to 25% within 4 years, that the company can fund about $5.6bn of losses along the way, and that it then performs like an established, profitable business indefinitely. Loss-making companies often never reach sustained profitability; many raise money on terms that dilute existing shareholders, and some fail outright, in which case shareholders can lose everything. Modest changes to these assumptions move this figure by multiples, not percentages - the sensitivity table shows how far. It is not investment advice, a price target, or a reason to buy or sell.",
+      "disclaimer": "Rivian Automotive, Inc. loses money, so a standard valuation was refused: it has no profits to project. This figure is not a valuation and must not be treated as one. It was produced only because it was explicitly requested, and it rests entirely on assumptions about a future that has not happened: that revenue grows 8.4% a year, that the operating margin climbs from -67% to 25% within 4 years, that the company can fund about $5.6bn of losses along the way, and that it then performs like an established, profitable business indefinitely. Loss-making companies often never reach sustained profitability; many raise money on terms that dilute existing shareholders, and some fail outright, in which case shareholders can lose everything. Modest changes to these assumptions move this figure by multiples, not percentages \u2014 the sensitivity table shows how far. It is not investment advice, a price target, or a reason to buy or sell.",
       "company": {
         "ticker": "RIVN",
         "company_name": "Rivian Automotive, Inc.",
         "sector": "Consumer Cyclical",
         "exchange": "NasdaqGS",
-        "price_as_of": "2026-11-20",
-        "price_as_of_text": "close as of 20 November 2026"
+        "price_as_of": "2026-12-18",
+        "price_as_of_text": "close as of 18 December 2026"
       },
-      "speculative_value_per_share": 7.2244240726438305,
-      "current_price": 10.33,
-      "estimate_vs_price": -0.30063658541686056,
+      "speculative_value_per_share": 6.9281974603163885,
+      "current_price": 12.57,
+      "estimate_vs_price": -0.44883075096926106,
       "why_standard_valuation_refused": [
         "The company is loss-making: its day-to-day business lost $3.6bn in its 2025 financial year, and it made a loss in 4 of the last 4 years.\n    This kind of valuation assumes a business that already makes a profit and grows steadily. Applying it to a loss-making company would mean inventing the profits it then puts a value on."
       ],
@@ -547,7 +664,7 @@
         "revenue_cagr": 0.48111057614478514,
         "cash": 6184.0,
         "total_debt": 4446.0,
-        "shares": 1313.5,
+        "shares": 1460.0,
         "history": [
           {
             "fiscal_year": "2025",
@@ -617,11 +734,11 @@
         "pv_path_sum": -4099.512708377938,
         "cumulative_cash_burn": 5632.323922332757,
         "revenue_at_profitability": 8944.114558266134,
-        "value_at_profitability": 17350.747096865554,
-        "pv_value_at_profitability": 11850.793727795608,
-        "enterprise_value": 7751.28101941767,
-        "equity_value": 9489.28101941767,
-        "share_from_after_profitability": 1.5288819613310731
+        "value_at_profitability": 18267.108652744013,
+        "pv_value_at_profitability": 12476.681000439867,
+        "enterprise_value": 8377.168292061928,
+        "equity_value": 10115.168292061928,
+        "share_from_after_profitability": 1.4893673572563384
       },
       "assumptions": [
         {
@@ -633,7 +750,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "target_operating_margin",
@@ -644,7 +763,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "years_to_profitability",
@@ -655,7 +776,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "post_profitability_growth",
@@ -666,7 +789,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "mature_capex_pct",
@@ -677,7 +802,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "mature_da_pct",
@@ -688,7 +815,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "mature_nwc_pct",
@@ -699,7 +828,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": 0.0,
+          "raw": -0.02615096556693046
         },
         {
           "name": "tax_rate",
@@ -710,18 +841,22 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "wacc",
           "value": 0.1,
           "source": "derived (clamped)",
-          "detail": "CAPM: 4.18% + 1.45x4.41% = 10.58% equity; debt 6.84% (5.09% after tax); weights 76.8%E / 23.2%D; that gave 9.30%, raised to a 10% floor for a company that has never been profitable",
+          "detail": "CAPM: 4.98% + 1.35x4.41% = 10.93% equity; debt 6.84% (5.13% after tax); weights 80.3%E / 19.7%D; that gave 9.79%, raised to a 10% floor for a company that has never been profitable",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": 0.1,
+          "raw": 0.09789790939338679
         },
         {
           "name": "terminal_growth",
@@ -732,53 +867,63 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "projection_years",
-          "value": 5.0,
+          "value": 10.0,
           "source": "default",
-          "detail": "years of mature-company forecast after profitability, before the terminal value",
+          "detail": "10 years of mature-company forecast after profitability, before the terminal value; can be lengthened to 20 but not shortened",
           "is_percent": false,
-          "min_value": null,
-          "max_value": null,
+          "min_value": 10.0,
+          "max_value": 20.0,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         }
       ],
       "wacc_inputs": [
         {
           "name": "risk_free_rate",
-          "value": 0.0418,
+          "value": 0.049800000000000004,
           "source": "derived",
-          "detail": "US Treasury 10-year par yield as of 2025-12-31 (Daily Treasury Par Yield Curve Rates)",
+          "detail": "US Treasury 10-year par yield as of 18 December 2026 (Daily Treasury Par Yield Curve Rates)",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "equity_risk_premium",
           "value": 0.0441,
           "source": "published",
-          "detail": "Damodaran implied ERP, November 2026",
+          "detail": "Damodaran's implied equity risk premium, November 2026",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": "November 2026",
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "beta",
-          "value": 1.4504167632030462,
+          "value": 1.349143929704828,
           "source": "derived",
-          "detail": "Blume-adjusted from raw 1.67; computed from 59 monthly returns vs ^GSPC (5y), the convention market data providers use",
+          "detail": "Blume-adjusted from raw 1.52; computed from 59 monthly returns against the S&P 500 over five years, the convention market data providers use",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "cost_of_debt",
@@ -789,7 +934,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         }
       ],
       "sensitivity": {
@@ -809,39 +956,39 @@
         ],
         "grid": [
           [
-            3.824349129003662,
-            2.2894665628254773,
-            0.7678427793663597,
-            -0.7406490154888952,
-            -2.2496895354436797
+            3.6181073131502433,
+            2.2346412046510884,
+            0.8631414689729908,
+            -0.4965065213612184,
+            -1.856611271565837
           ],
           [
-            6.9133369047162745,
-            5.454189419012383,
-            4.006604010369482,
-            2.5442083476158097,
-            1.0920745480386944
+            6.529145551733688,
+            5.211883385366909,
+            3.905089404756074,
+            2.5850365736330736,
+            1.2742802555729973
           ],
           [
-            10.002324680428885,
-            8.618912275199287,
-            7.2244240726438305,
-            5.816272857215344,
-            4.433838631521066
+            9.44018379031713,
+            8.189125566082726,
+            6.9281974603163885,
+            5.655070481586918,
+            4.405171782711826
           ],
           [
-            13.091312456141504,
-            11.78363513138619,
-            10.426015591639741,
-            9.088337366814873,
-            7.77560271500344
+            12.351222028900578,
+            11.166367746798548,
+            9.936705384646407,
+            8.725104389540768,
+            7.536063309850656
           ],
           [
-            16.18030023185411,
-            14.936786979774304,
-            13.627607110635658,
-            12.360401876414413,
-            11.10613195595647
+            15.262260267484017,
+            14.133199983169362,
+            12.94521330897643,
+            11.795138297494619,
+            10.65684732626189
           ]
         ],
         "centre_row": 2,
@@ -849,10 +996,10 @@
       },
       "warnings": [
         "On this path Rivian Automotive, Inc. burns $5.6bn of cash before turning profitable, covered by today's $6.2bn of cash and investments only if nothing goes worse than assumed.",
-        "All of this estimate comes from after the assumed turn to profit - the years before it subtract value rather than add it - so the figure is entirely a statement about a future that has not happened.",
+        "All of this estimate comes from after the assumed turn to profit \u2014 the years before it subtract value rather than add it \u2014 so the figure is entirely a statement about a future that has not happened.",
         "Rivian Automotive, Inc.'s gross margin was 3% in its 2025 financial year, below the 25% operating margin assumed. Reaching it needs gross margin to rise well above today's level before operating costs are even covered.",
         "Rivian Automotive, Inc. currently frees up cash from stock, customer payments and supplier bills as it grows, which a maturing business rarely keeps doing. The estimate assumes this stops once the business matures.",
-        "Rivian Automotive, Inc.'s calculated discount rate was 9.3%. For a company that has never made a profit, the estimate uses at least 10%, to reflect the extra risk of it never getting there."
+        "Rivian Automotive, Inc.'s calculated discount rate was 9.8%. For a company that has never made a profit, the estimate uses at least 10%, to reflect the extra risk of it never getting there."
       ]
     }
   },
@@ -865,7 +1012,9 @@
         "ticker": "QS",
         "company_name": "QuantumScape Corporation",
         "sector": "Consumer Cyclical",
-        "exchange": "NasdaqGS"
+        "exchange": "NasdaqGS",
+        "price_as_of": "2026-12-18",
+        "price_as_of_text": "close as of 18 December 2026"
       },
       "suitable": false,
       "intrinsic_value_per_share": null,
@@ -880,68 +1029,227 @@
           "value": 0.025,
           "source": "default",
           "detail": "insufficient revenue history; fell back to terminal growth",
-          "is_percent": true
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "operating_margin",
           "value": 0.0,
           "source": "default",
-          "detail": "no usable revenue history",
-          "is_percent": true
+          "detail": "our data source has no operating income for any year; assumed nil",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "tax_rate",
-          "value": 0.21,
-          "source": "default",
-          "detail": "no profitable year in window; used US statutory rate",
-          "is_percent": true
+          "value": 0.0,
+          "source": "derived",
+          "detail": "normalized effective rate as published, median over 3 year(s), because no profitable year in the window",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "da_pct",
           "value": 0.0,
           "source": "default",
           "detail": "no cash flow history",
-          "is_percent": true
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "capex_terminal_pct",
+          "value": 0.0,
+          "source": "default",
+          "detail": "our data source has neither capital spending nor depreciation; assumed nil, which flatters the valuation",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "capex_pct",
           "value": 0.0,
           "source": "default",
-          "detail": "no cash flow history",
-          "is_percent": true
+          "detail": "our data source has neither capital spending nor depreciation; assumed nil, which flatters the valuation",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "nwc_pct",
           "value": 0.0,
           "source": "default",
-          "detail": "revenue did not grow over the window; assumed no NWC investment",
-          "is_percent": true
+          "detail": "no year had revenue to measure working capital against",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "wacc",
-          "value": 0.085,
-          "source": "default",
-          "detail": "derivation failed (computed WACC of 20.1% is outside the plausible range); fell back to global default",
-          "is_percent": true
+          "value": 0.14657912821905827,
+          "source": "derived",
+          "detail": "CAPM: 4.98% + 2.31x4.41% = 15.18% equity; debt 2.30% (1.72% after tax); weights 96.1%E / 3.9%D",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "terminal_growth",
-          "value": 0.025,
-          "source": "default",
-          "detail": "global default (~long-run nominal GDP growth)",
-          "is_percent": true
+          "value": 0.042,
+          "source": "derived",
+          "detail": "held at long-run US nominal growth (Fed SEP, Dec 2026: 2.2% real GDP + 2.0% PCE inflation) rather than at the 4.98% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
+          "is_percent": true,
+          "min_value": 0.0,
+          "max_value": 0.042,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "projection_years",
-          "value": 5.0,
+          "value": 10.0,
           "source": "default",
-          "detail": "modelling convention",
-          "is_percent": false
+          "detail": "10 years by default: a shorter forecast only moves value into the perpetuity, so it can be lengthened to 20 but not shortened",
+          "is_percent": false,
+          "min_value": 10.0,
+          "max_value": 20.0,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "years_two_to_five_growth",
+          "value": 0.025,
+          "source": "derived",
+          "detail": "the 3-year rate, held for years two to five",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "year_one_growth",
+          "value": 0.025,
+          "source": "derived",
+          "detail": "the 3-year rate, because the latest year on its own could not be measured",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "fade_enabled",
+          "value": 0.0,
+          "source": "default",
+          "detail": "replaced by the three-phase growth path",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "fade_start_year",
+          "value": 3.0,
+          "source": "default",
+          "detail": "unused while the fade is off",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "marginal_tax_rate",
+          "value": 0.25,
+          "source": "default",
+          "detail": "the US marginal rate, reached by year 10; the effective 0.0% is what was paid, and the reasons it sits below the statutory rate expire",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "terminal_roic",
+          "value": 0.14657912821905827,
+          "source": "derived",
+          "detail": "halfway from the -147.7% it earns now to its 14.7% cost of capital, on the view that competition takes about half the excess",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "da_terminal_pct",
+          "value": 0.0,
+          "source": "derived",
+          "detail": "67% of the 0.0% invested, which is what Total Market companies cover out of depreciation (Damodaran); the 0.0% gap is net investment, and it does not go away",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         }
       ],
       "speculative_estimate_available": false,
       "hypothetical_available": false,
-      "hypothetical_placeholders": null
+      "hypothetical_placeholders": null,
+      "hypothetical_framing": null
     }
   },
   "axp_refusal": {
@@ -954,14 +1262,14 @@
         "company_name": "American Express Company",
         "sector": "Financial Services",
         "exchange": "NYSE",
-        "price_as_of": "2026-11-20",
-        "price_as_of_text": "close as of 20 November 2026"
+        "price_as_of": "2026-12-18",
+        "price_as_of_text": "close as of 18 December 2026"
       },
       "suitable": false,
       "intrinsic_value_per_share": null,
       "message": "A standard discounted cash flow valuation isn't suitable for American Express Company. No intrinsic value is reported, deliberately: the model would produce a figure with no economic meaning.",
       "reasons": [
-        "American Express Company is a Credit Services company with a loan book 3.1 times its annual revenue. Lending is part of how it earns that revenue rather than how it is financed, so - as for a bank - unlevered free cash flow and an enterprise-to-equity bridge are not meaningful, and a DCF would produce a figure with no economic meaning. A dividend discount model is not substituted either: it counts only dividends, and American Express Company returned $5.8bn through buybacks against $2.3bn in dividends in its 2025 financial year, so it would understate what shareholders receive. The appropriate tool is an excess-return model, which values a lender from its return on equity against its cost of equity. That model is not available yet, so no value is reported."
+        "American Express Company is a Credit Services company with a loan book 3.1 times its annual revenue. Lending is part of how it earns that revenue rather than how it is financed, so \u2014 as for a bank \u2014 unlevered free cash flow and an enterprise-to-equity bridge are not meaningful, and a DCF would produce a figure with no economic meaning. A dividend discount model is not substituted either: it counts only dividends, and American Express Company returned $5.8bn through buybacks against $2.3bn in dividends in its 2025 financial year, so it would understate what shareholders receive. The appropriate tool is an excess-return model, which values a lender from its return on equity against its cost of equity. That model is not available yet, so no value is reported."
       ],
       "assumptions": [
         {
@@ -973,7 +1281,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "operating_margin",
@@ -984,7 +1294,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "tax_rate",
@@ -995,7 +1307,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "da_pct",
@@ -1006,7 +1320,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "capex_terminal_pct",
@@ -1017,186 +1333,171 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "capex_pct",
           "value": 0.02897693672383205,
           "source": "derived",
-          "detail": "median capex / revenue over 3 years (no trailing figure reported)",
+          "detail": "median capex / revenue over 3 years (our data source has no trailing figure)",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "nwc_pct",
           "value": 0.0,
           "source": "default",
-          "detail": "no balance sheet reported current assets and liabilities; working capital assumed to stay flat",
+          "detail": "our data source has no current assets and liabilities on any balance sheet; working capital assumed to stay flat",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "wacc",
-          "value": 0.09386162171277122,
+          "value": 0.10140202472091539,
           "source": "derived",
-          "detail": "CAPM: 4.18% + 1.03x4.41% = 8.72% equity; debt 14.92% (11.72% after tax); weights 77.8%E / 22.2%D",
+          "detail": "CAPM: 4.98% + 1.1x4.41% = 9.84% equity; debt 14.92% (11.19% after tax); weights 77.8%E / 22.2%D",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "terminal_growth",
-          "value": 0.04,
+          "value": 0.042,
           "source": "derived",
-          "detail": "held at long-run US nominal growth (Fed SEP, Sep 2026: 2.0% real GDP + 2.0% PCE inflation) rather than at the 4.18% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
+          "detail": "held at long-run US nominal growth (Fed SEP, Dec 2026: 2.2% real GDP + 2.0% PCE inflation) rather than at the 4.98% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
           "is_percent": true,
           "min_value": 0.0,
-          "max_value": 0.04,
+          "max_value": 0.042,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "projection_years",
-          "value": 5.0,
+          "value": 10.0,
           "source": "default",
-          "detail": "modelling convention",
+          "detail": "10 years by default: a shorter forecast only moves value into the perpetuity, so it can be lengthened to 20 but not shortened",
+          "is_percent": false,
+          "min_value": 10.0,
+          "max_value": 20.0,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "years_two_to_five_growth",
+          "value": 0.10966360326420155,
+          "source": "derived",
+          "detail": "the 3-year rate, held for years two to five",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "year_one_growth",
+          "value": 0.095240261414123,
+          "source": "derived",
+          "detail": "the latest financial year's own growth",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "fade_enabled",
           "value": 0.0,
           "source": "default",
-          "detail": "off; growth is held flat across the forecast",
+          "detail": "replaced by the three-phase growth path",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "fade_start_year",
           "value": 3.0,
           "source": "default",
-          "detail": "last year at the full starting rate before the glide",
+          "detail": "unused while the fade is off",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "marginal_tax_rate",
+          "value": 0.25,
+          "source": "default",
+          "detail": "the US marginal rate, reached by year 10; the effective 21.5% is what was paid, and the reasons it sits below the statutory rate expire",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "terminal_roic",
+          "value": 0.10140202472091539,
+          "source": "derived",
+          "detail": "halfway from the 6.9% it earns now to its 10.1% cost of capital, on the view that competition takes about half the excess",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "da_terminal_pct",
+          "value": 0.02798654122761792,
+          "source": "derived",
+          "detail": "95% of the 2.9% invested, which is what Financial Svcs. (Non-bank & Insurance) companies cover out of depreciation (Damodaran); the 0.1% gap is net investment, and it does not go away",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         }
       ],
       "speculative_estimate_available": false,
       "hypothetical_available": false,
       "hypothetical_placeholders": null,
       "hypothetical_framing": null
-    }
-  },
-  "qs_speculative_refused": {
-    "status_code": 422,
-    "body": {
-      "code": "not_suitable",
-      "method": "speculative",
-      "company": {
-        "ticker": "QS",
-        "company_name": "QuantumScape Corporation",
-        "sector": "Consumer Cyclical",
-        "exchange": "NasdaqGS"
-      },
-      "suitable": false,
-      "intrinsic_value_per_share": null,
-      "message": "No speculative estimate is produced for QuantumScape Corporation. It was refused a standard valuation because it loses money, and even a projected path to profitability does not apply to it. No figure is reported, deliberately.",
-      "reasons": [
-        "The company reported no revenue in its 2025 financial year. The valuation projects future revenue, so without any to start from there is nothing to project.",
-        "The company is loss-making: its day-to-day business lost $473m in its 2025 financial year, and it made a loss in 4 of the last 4 years.\n    This kind of valuation assumes a business that already makes a profit and grows steadily. Applying it to a loss-making company would mean inventing the profits it then puts a value on.",
-        "QuantumScape Corporation reported no revenue in its 2025 financial year. A path to profitability grows revenue until it covers costs; with no revenue, both the revenue and the margins would have to be invented, which makes any figure fiction rather than speculation."
-      ],
-      "assumptions": [
-        {
-          "name": "speculative_revenue_growth",
-          "value": 0.025,
-          "source": "default",
-          "detail": "no usable revenue history; fell back to terminal growth",
-          "is_percent": true
-        },
-        {
-          "name": "target_operating_margin",
-          "value": 0.1,
-          "source": "default",
-          "detail": "a generic mature-company operating margin. It is not specific to this company or its industry, and the company has never earned it",
-          "is_percent": true
-        },
-        {
-          "name": "years_to_profitability",
-          "value": 5.0,
-          "source": "default",
-          "detail": "no operating margin to measure the distance from",
-          "is_percent": false
-        },
-        {
-          "name": "post_profitability_growth",
-          "value": 0.025,
-          "source": "default",
-          "detail": "half the 2.5% assumed until profitability, as growth slows with scale; floored at terminal growth",
-          "is_percent": true
-        },
-        {
-          "name": "mature_capex_pct",
-          "value": 0.0,
-          "source": "derived",
-          "detail": "the company's current capex of 0.0% of revenue, already at a mature level; depreciation is assumed to equal it",
-          "is_percent": true
-        },
-        {
-          "name": "mature_nwc_pct",
-          "value": 0.0,
-          "source": "derived",
-          "detail": "the company's working-capital investment of 0.0% of revenue growth",
-          "is_percent": true
-        },
-        {
-          "name": "tax_rate",
-          "value": 0.21,
-          "source": "default",
-          "detail": "US statutory rate. A loss-maker's tax history says nothing about a profitable future, and accumulated tax losses that would shelter early profits are not credited, which errs low",
-          "is_percent": true
-        },
-        {
-          "name": "wacc",
-          "value": 0.1,
-          "source": "derived (clamped)",
-          "detail": "derivation failed (computed WACC of 20.1% is outside the plausible range); fell back to global default; that gave 8.50%, raised to a 10% floor for a company that has never been profitable",
-          "is_percent": true
-        },
-        {
-          "name": "terminal_growth",
-          "value": 0.025,
-          "source": "default",
-          "detail": "global default (~long-run nominal GDP growth), shared with the DCF",
-          "is_percent": true
-        },
-        {
-          "name": "projection_years",
-          "value": 5.0,
-          "source": "default",
-          "detail": "years of mature-company forecast after profitability, before the terminal value",
-          "is_percent": false
-        }
-      ],
-      "speculative_estimate_available": false,
-      "hypothetical_available": false,
-      "hypothetical_placeholders": null
     }
   },
   "tsla_refusal": {
@@ -1209,14 +1510,14 @@
         "company_name": "Tesla, Inc.",
         "sector": "Consumer Cyclical",
         "exchange": "NasdaqGS",
-        "price_as_of": "2026-11-20",
-        "price_as_of_text": "close as of 20 November 2026"
+        "price_as_of": "2026-12-18",
+        "price_as_of_text": "close as of 18 December 2026"
       },
       "suitable": false,
       "intrinsic_value_per_share": null,
       "message": "A standard discounted cash flow valuation isn't suitable for Tesla, Inc. No intrinsic value is reported, deliberately: the model would produce a figure with no economic meaning.",
       "reasons": [
-        "Even by the last year of the forecast, the company would still be spending more cash than it brings in (-$87m that year). Its investment needs outweigh its profits, so there is no positive cash flow to put a long-term value on."
+        "Everything beyond the 10-year forecast comes to about 25 times what the whole company is worth. That is possible only because the forecast years themselves add up to less than nothing (-$17.6bn): the investment it is assumed to make outweighs the cash it brings in. There is no figure here worth reporting: it would describe one growth rate applied forever, not this business."
       ],
       "assumptions": [
         {
@@ -1228,7 +1529,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "operating_margin",
@@ -1239,7 +1542,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "tax_rate",
@@ -1250,7 +1555,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "da_pct",
@@ -1261,7 +1568,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "capex_terminal_pct",
@@ -1272,7 +1581,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "capex_pct",
@@ -1283,7 +1594,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "nwc_pct",
@@ -1294,62 +1607,139 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "wacc",
-          "value": 0.10828575531758919,
+          "value": 0.1156924416313618,
           "source": "derived",
-          "detail": "CAPM: 4.18% + 1.52x4.41% = 10.87% equity; debt 5.12% (4.07% after tax); weights 99.4%E / 0.6%D",
+          "detail": "CAPM: 4.98% + 1.5x4.41% = 11.61% equity; debt 5.12% (3.84% after tax); weights 99.5%E / 0.5%D",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "terminal_growth",
-          "value": 0.04,
+          "value": 0.042,
           "source": "derived",
-          "detail": "held at long-run US nominal growth (Fed SEP, Sep 2026: 2.0% real GDP + 2.0% PCE inflation) rather than at the 4.18% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
+          "detail": "held at long-run US nominal growth (Fed SEP, Dec 2026: 2.2% real GDP + 2.0% PCE inflation) rather than at the 4.98% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
           "is_percent": true,
           "min_value": 0.0,
-          "max_value": 0.04,
+          "max_value": 0.042,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "projection_years",
-          "value": 5.0,
+          "value": 10.0,
           "source": "default",
-          "detail": "modelling convention",
+          "detail": "10 years by default: a shorter forecast only moves value into the perpetuity, so it can be lengthened to 20 but not shortened",
+          "is_percent": false,
+          "min_value": 10.0,
+          "max_value": 20.0,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "years_two_to_five_growth",
+          "value": 0.051943257367141005,
+          "source": "derived",
+          "detail": "the 3-year rate, held for years two to five",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "year_one_growth",
+          "value": 0.0,
+          "source": "derived (clamped)",
+          "detail": "the latest financial year's own growth of -2.9%, capped at 40%",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": 0.0,
+          "raw": -0.02930699150373628
         },
         {
           "name": "fade_enabled",
           "value": 0.0,
           "source": "default",
-          "detail": "off; growth is held flat across the forecast",
+          "detail": "replaced by the three-phase growth path",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "fade_start_year",
           "value": 3.0,
           "source": "default",
-          "detail": "last year at the full starting rate before the glide",
+          "detail": "unused while the fade is off",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "marginal_tax_rate",
+          "value": 0.25,
+          "source": "default",
+          "detail": "the US marginal rate, reached by year 10; the effective 20.4% is what was paid, and the reasons it sits below the statutory rate expire",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "terminal_roic",
+          "value": 0.1156924416313618,
+          "source": "derived",
+          "detail": "halfway from the 10.5% it earns now to its 11.6% cost of capital, on the view that competition takes about half the excess",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "da_terminal_pct",
+          "value": 0.06671871716118663,
+          "source": "derived",
+          "detail": "67% of the 9.9% invested, which is what Auto & Truck companies cover out of depreciation (Damodaran); the 3.3% gap is net investment, and it does not go away",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         }
       ],
       "speculative_estimate_available": false,
@@ -1373,14 +1763,14 @@
         "company_name": "American Express Company",
         "sector": "Financial Services",
         "exchange": "NYSE",
-        "price_as_of": "2026-11-20",
-        "price_as_of_text": "close as of 20 November 2026"
+        "price_as_of": "2026-12-18",
+        "price_as_of_text": "close as of 18 December 2026"
       },
       "suitable": false,
       "intrinsic_value_per_share": null,
       "message": "A standard discounted cash flow valuation isn't suitable for American Express Company. No intrinsic value is reported, deliberately: the model would produce a figure with no economic meaning.",
       "reasons": [
-        "American Express Company is a Credit Services company with a loan book 3.1 times its annual revenue. Lending is part of how it earns that revenue rather than how it is financed, so - as for a bank - unlevered free cash flow and an enterprise-to-equity bridge are not meaningful, and a DCF would produce a figure with no economic meaning. A dividend discount model is not substituted either: it counts only dividends, and American Express Company returned $5.8bn through buybacks against $2.3bn in dividends in its 2025 financial year, so it would understate what shareholders receive. The appropriate tool is an excess-return model, which values a lender from its return on equity against its cost of equity. That model is not available yet, so no value is reported."
+        "American Express Company is a Credit Services company with a loan book 3.1 times its annual revenue. Lending is part of how it earns that revenue rather than how it is financed, so \u2014 as for a bank \u2014 unlevered free cash flow and an enterprise-to-equity bridge are not meaningful, and a DCF would produce a figure with no economic meaning. A dividend discount model is not substituted either: it counts only dividends, and American Express Company returned $5.8bn through buybacks against $2.3bn in dividends in its 2025 financial year, so it would understate what shareholders receive. The appropriate tool is an excess-return model, which values a lender from its return on equity against its cost of equity. That model is not available yet, so no value is reported."
       ],
       "assumptions": [
         {
@@ -1392,7 +1782,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "operating_margin",
@@ -1403,7 +1795,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "tax_rate",
@@ -1414,7 +1808,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "da_pct",
@@ -1425,7 +1821,9 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "capex_terminal_pct",
@@ -1436,84 +1834,337 @@
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "capex_pct",
           "value": 0.02897693672383205,
           "source": "derived",
-          "detail": "median capex / revenue over 3 years (no trailing figure reported)",
+          "detail": "median capex / revenue over 3 years (our data source has no trailing figure)",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "nwc_pct",
           "value": 0.0,
           "source": "default",
-          "detail": "no balance sheet reported current assets and liabilities; working capital assumed to stay flat",
+          "detail": "our data source has no current assets and liabilities on any balance sheet; working capital assumed to stay flat",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "wacc",
-          "value": 0.09386162171277122,
+          "value": 0.10140202472091539,
           "source": "derived",
-          "detail": "CAPM: 4.18% + 1.03x4.41% = 8.72% equity; debt 14.92% (11.72% after tax); weights 77.8%E / 22.2%D",
+          "detail": "CAPM: 4.98% + 1.1x4.41% = 9.84% equity; debt 14.92% (11.19% after tax); weights 77.8%E / 22.2%D",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "terminal_growth",
-          "value": 0.04,
+          "value": 0.042,
           "source": "derived",
-          "detail": "held at long-run US nominal growth (Fed SEP, Sep 2026: 2.0% real GDP + 2.0% PCE inflation) rather than at the 4.18% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
+          "detail": "held at long-run US nominal growth (Fed SEP, Dec 2026: 2.2% real GDP + 2.0% PCE inflation) rather than at the 4.98% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
           "is_percent": true,
           "min_value": 0.0,
-          "max_value": 0.04,
+          "max_value": 0.042,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "projection_years",
-          "value": 5.0,
+          "value": 10.0,
           "source": "default",
-          "detail": "modelling convention",
+          "detail": "10 years by default: a shorter forecast only moves value into the perpetuity, so it can be lengthened to 20 but not shortened",
+          "is_percent": false,
+          "min_value": 10.0,
+          "max_value": 20.0,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "years_two_to_five_growth",
+          "value": 0.10966360326420155,
+          "source": "derived",
+          "detail": "the 3-year rate, held for years two to five",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "year_one_growth",
+          "value": 0.095240261414123,
+          "source": "derived",
+          "detail": "the latest financial year's own growth",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "fade_enabled",
           "value": 0.0,
           "source": "default",
-          "detail": "off; growth is held flat across the forecast",
+          "detail": "replaced by the three-phase growth path",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         },
         {
           "name": "fade_start_year",
           "value": 3.0,
           "source": "default",
-          "detail": "last year at the full starting rate before the glide",
+          "detail": "unused while the fade is off",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
-          "is_stale": false
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "marginal_tax_rate",
+          "value": 0.25,
+          "source": "default",
+          "detail": "the US marginal rate, reached by year 10; the effective 21.5% is what was paid, and the reasons it sits below the statutory rate expire",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "terminal_roic",
+          "value": 0.10140202472091539,
+          "source": "derived",
+          "detail": "halfway from the 6.9% it earns now to its 10.1% cost of capital, on the view that competition takes about half the excess",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "da_terminal_pct",
+          "value": 0.02798654122761792,
+          "source": "derived",
+          "detail": "95% of the 2.9% invested, which is what Financial Svcs. (Non-bank & Insurance) companies cover out of depreciation (Damodaran); the 0.1% gap is net investment, and it does not go away",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        }
+      ],
+      "speculative_estimate_available": false,
+      "hypothetical_available": false,
+      "hypothetical_placeholders": null,
+      "hypothetical_framing": null
+    }
+  },
+  "qs_speculative_refused": {
+    "status_code": 422,
+    "body": {
+      "code": "not_suitable",
+      "method": "speculative",
+      "company": {
+        "ticker": "QS",
+        "company_name": "QuantumScape Corporation",
+        "sector": "Consumer Cyclical",
+        "exchange": "NasdaqGS",
+        "price_as_of": "2026-12-18",
+        "price_as_of_text": "close as of 18 December 2026"
+      },
+      "suitable": false,
+      "intrinsic_value_per_share": null,
+      "message": "No speculative estimate is produced for QuantumScape Corporation. It was refused a standard valuation because it loses money, and even a projected path to profitability does not apply to it. No figure is reported, deliberately.",
+      "reasons": [
+        "The company reported no revenue in its 2025 financial year. The valuation projects future revenue, so without any to start from there is nothing to project.",
+        "The company is loss-making: its day-to-day business lost $473m in its 2025 financial year, and it made a loss in 4 of the last 4 years.\n    This kind of valuation assumes a business that already makes a profit and grows steadily. Applying it to a loss-making company would mean inventing the profits it then puts a value on.",
+        "QuantumScape Corporation reported no revenue in its 2025 financial year. A path to profitability grows revenue until it covers costs; with no revenue, both the revenue and the margins would have to be invented, which makes any figure fiction rather than speculation."
+      ],
+      "assumptions": [
+        {
+          "name": "speculative_revenue_growth",
+          "value": 0.025,
+          "source": "default",
+          "detail": "no usable revenue history; fell back to terminal growth",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "target_operating_margin",
+          "value": 0.1,
+          "source": "default",
+          "detail": "a generic mature-company operating margin. It is not specific to this company or its industry, and the company has never earned it",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "years_to_profitability",
+          "value": 5.0,
+          "source": "default",
+          "detail": "no operating margin to measure the distance from",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "post_profitability_growth",
+          "value": 0.025,
+          "source": "default",
+          "detail": "half the 2.5% assumed until profitability, as growth slows with scale; floored at terminal growth",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "mature_capex_pct",
+          "value": 0.0,
+          "source": "derived",
+          "detail": "investment settles at 0.0% of revenue (the company's own current rate), with depreciation rising to 0.0% - 67% of it, which is what Total Market companies cover out of depreciation (Damodaran). The 0.0% gap is the net investment the growth is paid for with.",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "mature_da_pct",
+          "value": 0.0,
+          "source": "derived",
+          "detail": "67% of the 0.0% invested, which is what Total Market companies cover out of depreciation (Damodaran). The 0.0% gap is net investment, and it does not go away",
+          "is_percent": false,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "mature_nwc_pct",
+          "value": 0.0,
+          "source": "derived",
+          "detail": "the company's working-capital investment of 0.0% of revenue growth",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "tax_rate",
+          "value": 0.21,
+          "source": "default",
+          "detail": "US statutory rate. A loss-maker's tax history says nothing about a profitable future, and accumulated tax losses that would shelter early profits are not credited, which errs low",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "wacc",
+          "value": 0.14657912821905827,
+          "source": "derived",
+          "detail": "CAPM: 4.98% + 2.31x4.41% = 15.18% equity; debt 2.30% (1.72% after tax); weights 96.1%E / 3.9%D",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "terminal_growth",
+          "value": 0.025,
+          "source": "default",
+          "detail": "conservative long-run default; adjustable",
+          "is_percent": true,
+          "min_value": null,
+          "max_value": null,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
+        },
+        {
+          "name": "projection_years",
+          "value": 10.0,
+          "source": "default",
+          "detail": "10 years of mature-company forecast after profitability, before the terminal value; can be lengthened to 20 but not shortened",
+          "is_percent": false,
+          "min_value": 10.0,
+          "max_value": 20.0,
+          "as_of": null,
+          "is_stale": false,
+          "limit": null,
+          "raw": null
         }
       ],
       "speculative_estimate_available": false,

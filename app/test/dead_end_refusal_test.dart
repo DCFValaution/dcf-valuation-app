@@ -34,6 +34,37 @@ final Map<String, dynamic> _hypotheticals = jsonDecode(
   File('test/fixtures/hypothetical_cases.json').readAsStringSync(),
 ) as Map<String, dynamic>;
 
+/// The recorded refusal for [name], as the backend sent it.
+Map<String, dynamic> refusalCase(String name) =>
+    _refusals[name]['body'] as Map<String, dynamic>;
+
+/// Every reason the backend gave is on screen, in its own words.
+///
+/// Asserted this way rather than against a quoted sentence because which
+/// reason a company earns depends on its figures that day. Tesla's changed
+/// between two captures of this fixture. Quoting one of them pinned the
+/// test to a company's results rather than to the app's behaviour, and the
+/// day the results moved the test failed without anything being wrong.
+///
+/// The reason text still has to be real, so this checks it is a sentence
+/// and not a code, and that nothing was dropped on the way to the screen.
+void expectReasonsShown(WidgetTester tester, Map<String, dynamic> refusal) {
+  final reasons = (refusal['reasons'] as List<dynamic>).cast<String>();
+  expect(reasons, isNotEmpty, reason: 'the recording has a reason to show');
+  for (final reason in reasons) {
+    expect(
+      reason.split(' ').length,
+      greaterThan(8),
+      reason: 'a reason is a sentence, not a code: "$reason"',
+    );
+    expect(
+      find.textContaining(reason),
+      findsOneWidget,
+      reason: 'the whole reason reaches the screen, unabridged: "$reason"',
+    );
+  }
+}
+
 /// A backend answering from the recordings, remembering every request.
 class Backend {
   final List<http.Request> requests = [];
@@ -109,14 +140,15 @@ void main() {
         findsOneWidget,
       );
       // The reason, in the words the backend wrote - no jargon, no code.
-      expect(
-        find.textContaining('spending more cash than it brings in'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('no positive cash flow to put a long-term value'),
-        findsOneWidget,
-      );
+      //
+      // Which reason that is depends on the company's own figures on the
+      // day it was captured, and Tesla's changed between two captures of
+      // this fixture: it was the last forecast year still burning cash,
+      // and became the share of the value sitting beyond the forecast.
+      // Both are true refusals and either may be what arrives next, so
+      // this asserts the shape rather than the sentence - that the reason
+      // on screen is the reason the backend sent, whole.
+      expectReasonsShown(tester, refusalCase('tsla_refusal'));
       // And not the loss-maker's reason, which is not true of this company.
       expect(find.textContaining('loss-making'), findsNothing);
     });
@@ -254,10 +286,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(HypotheticalScreen), findsNothing);
-      expect(
-        find.textContaining('spending more cash than it brings in'),
-        findsOneWidget,
-      );
+      expectReasonsShown(tester, refusalCase('tsla_refusal'));
     });
   });
 

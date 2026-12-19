@@ -4,6 +4,26 @@ Things found while working on something else, judged real but out of scope
 at the time. Each says what was observed and why it was left, so picking one
 up does not mean rediscovering it.
 
+## The parity fixture's NVO cases are frozen, and must be re-captured
+
+`app/test/fixtures/parity_cases.json` carries four NVO cases that are no
+longer regenerated. The currency gate refuses every non-USD filer, so no
+converted company can be valued today, and NVO's are the only cases that
+exercise the Dart note's exchange-rate sentence — the branch that was
+missing from the app for as long as it had existed, because every recorded
+case was a US filer with no such sentence to lose.
+
+They were recorded on 16 November 2026 and are carried forward byte for
+byte, flagged `"frozen": true` in the file and skipped by the generator.
+Two of them still carry the September wording and a 4.00% perpetuity,
+which is correct: frozen means frozen, and nothing fresh carries it.
+
+**Re-capture them when the ADR share-basis problem is solved** and the
+currency gate can be lifted for converted filers (item 6 below). Until
+then, do not edit the numbers in place to make a failing test pass — a
+frozen case that no longer reproduces is telling you the engine moved,
+which is the whole reason it is kept.
+
 ## The web security headers have never applied
 
 `render.yaml` declares them, but the static site is not Blueprint-managed,

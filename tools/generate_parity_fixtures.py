@@ -33,7 +33,30 @@ BASE_URL = "http://127.0.0.1:8000"
 # figure rests on - and the Dart copy of the note simply dropped that
 # sentence the moment a slider moved, for as long as the app had existed,
 # because no recorded case had one to drop.
-TICKERS = ["AAPL", "NVO"]
+#: Captured fresh on every run.
+LIVE_TICKERS = ["AAPL"]
+
+#: Carried forward from the recorded fixture, never re-requested.
+#:
+#: The currency gate refuses every listing that reports in anything but US
+#: dollars, so NVO - and any other converted filer - now answers 422
+#: unsupported_listing. There is no company left to capture for the
+#: exchange-rate sentence, and dropping these cases would take the only
+#: coverage the branch has. They are frozen instead: real responses, from
+#: 16 November 2026, kept exactly as they were recorded.
+#:
+#: Frozen is not the same as current. These will drift from the engine if
+#: the arithmetic changes, and when they do, the right answer is to solve
+#: the ADR share-basis problem and capture them again - not to edit the
+#: numbers here. See PARKED.md.
+FROZEN_TICKERS = ["NVO"]
+
+FROZEN_WHY = ("recorded 16 November 2026 and carried forward unchanged: the "
+              "currency gate refuses every non-USD filer, so no converted "
+              "company can be captured today, and this is the only coverage "
+              "the exchange-rate sentence has")
+
+TICKERS = LIVE_TICKERS + FROZEN_TICKERS
 OUT = pathlib.Path(__file__).resolve().parents[1] / "app" / "test" / "fixtures" / "parity_cases.json"
 
 # Combinations chosen to move each lever independently and then together,
@@ -57,18 +80,18 @@ CASES: list[tuple[str, dict]] = [
     ("capex flat by coincidence", {"capex_pct": 0.12, "capex_terminal_pct": 0.12}),
     ("capex above revenue, as Oracle's is",
      {"capex_pct": 1.05, "capex_terminal_pct": 0.40}),
-    ("capex fade over one year", {"capex_pct": 0.30, "capex_terminal_pct": 0.10,
-                                  "projection_years": 1}),
+    ("capex fade over the shortest horizon",
+     {"capex_pct": 0.30, "capex_terminal_pct": 0.10, "projection_years": 10}),
     ("no D&A", {"da_pct": 0.0}),
     ("negative NWC swing", {"nwc_pct": -0.10}),
     ("high tax", {"tax_rate": 0.34}),
-    ("short horizon", {"projection_years": 1}),
+    ("shortest horizon allowed", {"projection_years": 10}),
     ("long horizon", {"projection_years": 15}),
     ("everything moved", {
         "revenue_growth": 0.09, "operating_margin": 0.28, "tax_rate": 0.22,
         "da_pct": 0.05, "capex_pct": 0.07, "capex_terminal_pct": 0.03,
         "nwc_pct": 0.04,
-        "wacc": 0.11, "terminal_growth": 0.02, "projection_years": 7,
+        "wacc": 0.11, "terminal_growth": 0.02, "projection_years": 20,
     }),
 ]
 
@@ -91,6 +114,27 @@ def get(ticker: str) -> dict:
         return json.loads(response.read().decode())
 
 
+def _frozen_cases() -> list[dict]:
+    """The recorded cases for FROZEN_TICKERS, read back and marked as such.
+
+    Read from the fixture rather than re-requested, because the companies
+    they cover can no longer be valued. Each one is flagged in the file it
+    is written to, so nobody reads a two-year-old figure as today's.
+    """
+    if not OUT.exists():
+        return []
+    recorded = json.loads(OUT.read_text(encoding="utf-8"))
+    out = []
+    for case in recorded.get("cases", []):
+        if case.get("ticker") not in FROZEN_TICKERS:
+            continue
+        case = dict(case)
+        case["frozen"] = True
+        case["frozen_why"] = FROZEN_WHY
+        out.append(case)
+    return out
+
+
 def main() -> int:
     try:
         urllib.request.urlopen(f"{BASE_URL}/health", timeout=10).read()
@@ -99,15 +143,19 @@ def main() -> int:
         print("Start it with:  python -m uvicorn api:app --port 8000")
         return 1
 
+    frozen = _frozen_cases()
+    if not frozen:
+        print(f"No frozen cases for {', '.join(FROZEN_TICKERS)} in the "
+              f"recorded fixture. They cannot be re-captured while the "
+              f"currency gate is on, so writing without them would quietly "
+              f"drop the exchange-rate sentence's only coverage.")
+        return 1
+    print(f"  carried forward {len(frozen)} frozen case(s) for "
+          f"{', '.join(sorted({c['ticker'] for c in frozen}))}")
+
     cases = []
-    for ticker in TICKERS:
-        # The whole grid for the first company; a handful for the second.
-        # The arithmetic is already covered by the grid, and what the second
-        # company is here to cover is the one sentence that only it has.
-        wanted = CASES if ticker == TICKERS[0] else [
-            c for c in CASES
-            if c[0] in ("derived (no overrides)", "low WACC", "high WACC",
-                        "everything moved")]
+    for ticker in LIVE_TICKERS:
+        wanted = CASES
         for label, overrides in wanted:
             label = f"{ticker}: {label}"
             try:
@@ -163,15 +211,25 @@ def main() -> int:
         print("No cases captured.")
         return 1
 
+    cases += frozen
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
     converted = sum(1 for c in cases if c["fx_clause"])
     if not converted:
-        print("No converted company captured. The Dart note's exchange-rate "
-              "branch would go untested, which is how it came to be missing.")
+        print("No converted company in the set. The Dart note's "
+              "exchange-rate branch would go untested, which is how it came "
+              "to be missing.")
         return 1
-    OUT.write_text(json.dumps({"tickers": TICKERS, "cases": cases}, indent=2))
+    OUT.write_text(json.dumps({
+        "tickers": TICKERS,
+        "live_tickers": LIVE_TICKERS,
+        "frozen_tickers": FROZEN_TICKERS,
+        "frozen_why": FROZEN_WHY,
+        "cases": cases,
+    }, indent=2))
     print(f"  {converted} of them exercise the exchange-rate sentence")
-    print(f"\nWrote {len(cases)} cases to {OUT}")
+    print(f"\nWrote {len(cases)} cases to {OUT} "
+          f"({len(cases) - len(frozen)} fresh, {len(frozen)} frozen)")
     return 0
 
 
