@@ -242,3 +242,89 @@ class TestTheIdentitiesThemselves:
             {"trailingGrossProfit": GROSS_PROFIT,
              "trailingCostOfRevenue": 0.0}.get, "trailing")
         assert got == pytest.approx(GROSS_PROFIT)
+
+
+class TestACompanyWithNoRevenueAtAll:
+    """QuantumScape's shape: a complete quarterly income statement, and
+    nothing sold.
+
+    With no sales, total expenses and the operating loss cancel exactly, so
+    the identity rebuilds a top line of 0.0 - which is correct, and is also
+    not a figure anything downstream can divide by. Before the guard, the
+    trailing base was handed on and `_ttm_base_year_from` refused it with
+    DataUnavailableError, which the API served as
+
+        502 "The trailing revenue for 'QS' did not convert to a usable
+             figure."
+
+    That reports a company's own plain state as a fault in our data. The
+    annual path says the same thing and reaches a refusal that names the
+    company, so the trailing base declines and lets it.
+    """
+
+    #: Expenses and the operating loss, as a pre-revenue filer reports them.
+    EXPENSES = 500.0
+    OPERATING_LOSS = -500.0
+
+    def _rows(self, extra: dict):
+        base = {
+            "quarterlyCurrentDebt": ts_row(10.0),
+            "quarterlyLongTermDebt": ts_row(40.0),
+            "quarterlyCashCashEquivalentsAndShortTermInvestments": ts_row(30.0),
+            "quarterlyOrdinarySharesNumber": ts_row(1000.0),
+        }
+        base.update(extra)
+        return base
+
+    def _base(self, monkeypatch, extra):
+        monkeypatch.setattr(M, "_ttm_rows", lambda ticker: self._rows(extra))
+        return M.fetch_ttm_base("QSLIKE")
+
+    def test_the_identity_really_does_rebuild_to_zero(self):
+        """The premise, stated on its own: without it the test below could
+        pass because the rebuild never ran."""
+        got, how = M._rebuilt_revenue(
+            {"trailingTotalExpenses": self.EXPENSES,
+             "trailingOperatingIncome": self.OPERATING_LOSS}.get, "trailing")
+        assert got == pytest.approx(0.0)
+        assert how is not None
+
+    def test_the_trailing_base_is_declined(self, monkeypatch):
+        base = self._base(monkeypatch, {
+            "trailingTotalExpenses": ts_row(self.EXPENSES),
+            "trailingOperatingIncome": ts_row(self.OPERATING_LOSS)})
+        assert base is None
+
+    def test_and_says_so_without_blaming_the_source(self, monkeypatch):
+        """The reason is read back to a maintainer, and in one case to a
+        reader. "The data source reported no trailing revenue figure" would
+        be false here - it reported figures, and they come to nothing."""
+        self._base(monkeypatch, {
+            "trailingTotalExpenses": ts_row(self.EXPENSES),
+            "trailingOperatingIncome": ts_row(self.OPERATING_LOSS)})
+        why = M.ttm_declined_reason("QSLIKE")
+        assert why == "the trailing figures show no revenue"
+
+    def test_a_reported_zero_is_declined_the_same_way(self, monkeypatch):
+        """Not only the rebuilt case. A provider that reports a flat zero
+        says the same thing about the same company, and used to reach the
+        same 502."""
+        base = self._base(monkeypatch, {
+            "trailingTotalRevenue": ts_row(0.0)})
+        assert base is None
+
+    def test_a_negative_top_line_is_declined_too(self, monkeypatch):
+        """Revenue below zero is not a company; it is a figure to refuse
+        rather than divide by."""
+        base = self._base(monkeypatch, {
+            "trailingTotalRevenue": ts_row(-10.0)})
+        assert base is None
+
+    def test_a_company_that_does_sell_something_is_untouched(self, monkeypatch):
+        """The guard is about nothing sold, not about a thin margin: a
+        rebuilt top line of any positive size keeps its trailing base."""
+        base = self._base(monkeypatch, {
+            "trailingTotalExpenses": ts_row(self.EXPENSES),
+            "trailingOperatingIncome": ts_row(self.OPERATING_LOSS + 1.0)})
+        assert base is not None, M.ttm_declined_reason("QSLIKE")
+        assert base.values["revenue"] == pytest.approx(1.0)

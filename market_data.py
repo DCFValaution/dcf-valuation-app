@@ -3190,9 +3190,28 @@ def fetch_ttm_base(ticker: str) -> TTMBase | None:
                 "longer reports a trailing total revenue")
             break
 
-    if values.get("revenue") is None:
+    revenue = values.get("revenue")
+    if revenue is None:
         _ttm_declined[ticker] = ("the data source reported no "
                                  "trailing revenue figure")
+        return None
+    if revenue <= 0:
+        # A rebuilt top line of zero is not a damaged figure. It is a
+        # pre-revenue company, and the identity above is reporting that
+        # correctly: with no sales, total expenses and the operating loss
+        # cancel exactly.
+        #
+        # Handing it on was the fault. _ttm_base_year_from refuses a
+        # non-positive revenue with DataUnavailableError, which the API
+        # serves as a 502 saying the figure "did not convert to a usable
+        # figure" - a company's own plain state reported as a fault in our
+        # data, which is the honesty rule exactly backwards. QuantumScape
+        # went from a refusal naming the company to an upstream error the
+        # moment the rebuild landed in 847405d.
+        #
+        # Declining here puts it back on the annual statements, which say
+        # the same thing and reach the refusal that names it.
+        _ttm_declined[ticker] = ("the trailing figures show no revenue")
         return None
 
     # --- One balance sheet, not several ------------------------------------
