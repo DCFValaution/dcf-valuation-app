@@ -15,6 +15,9 @@ Run with:  python -m pytest test_speculative_api.py -v
 
 import json
 
+import pathlib
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -592,3 +595,123 @@ def test_the_derivation_is_wired_to_the_ticker_s_own_industry():
     unknown = derive(grower("ZZZZ", capex_share=0.10))
     assert unknown.diagnostics["mature_cover"] == pytest.approx(market)
     assert unknown.diagnostics["mature_cover_industry"] == Rv.FALLBACK_INDUSTRY
+
+
+# ---------------------------------------------------------------------------
+# No row on the speculative screen is derived from another row
+# ---------------------------------------------------------------------------
+#
+# The speculative screen's `_recalculate` updates the figure and leaves the
+# assumption rows where they were, which is the defect the DCF screen had
+# until 20 December 2026: a row states a number the valuation did not use.
+# Move the DCF's WACC and the backend re-derives the long-run return on
+# capital from it, and perpetual growth too once the WACC's own ceiling
+# falls below the Fed's long-run figure.
+#
+# It is latent on the speculative screen, and the reason is narrower than
+# it first looks. This model DOES derive one assumption from another:
+# `post_profitability_growth` is half the growth assumed until
+# profitability, so moving the growth lever moves it, and not slightly -
+# on production, Rivian's goes 4.20% to 20.00% when growth is set to 40%.
+# What keeps the screen honest is that it has no row: it is not a slider,
+# not in the glossary, not rendered anywhere in `app/lib`. A figure that
+# is never shown cannot be shown stale.
+#
+# So two things have to stay true, and there is a test below for each: no
+# row is derived from another row, and the hidden one stays hidden.
+#
+# See PARKED.md.
+
+# What `speculative_screen.dart` shows and can send. The discount-rate
+# inputs are deliberately absent: beta and the risk-free rate do move the
+# WACC, by design, through the DCF's own build-up - but that screen has no
+# slider for them, so no row of its own can be moved that way. The last
+# test below is what keeps that true.
+SCREEN_LEVERS = ("speculative_revenue_growth", "target_operating_margin",
+                 "years_to_profitability", "wacc", "projection_years")
+
+# The threshold the app itself uses to call a row changed. Below it the
+# row shows the same two decimal places either way, so nothing a reader
+# could see has gone stale. Float noise lives well under it: deriving the
+# same clamped value twice differs in the seventeenth decimal.
+#
+# A re-derivation smaller than this survives these tests on purpose. It
+# is not a gap: the row would show the same two decimals either way, so
+# nothing a reader could see has gone stale, and a test that failed on
+# it would be asserting a difference the app cannot display.
+VISIBLE = 0.00005
+
+
+def _nudged(name: str, value: float) -> float:
+    """A value far enough from *value* to move the figure, and still legal."""
+    if name == "years_to_profitability":
+        return float(min(int(value) + 2, 15))
+    if name == "projection_years":
+        return float(min(int(value) + 5, 20))
+    if name == "wacc":
+        return value + 0.02            # up, so it stays above terminal growth
+    if name == "target_operating_margin":
+        return value + 0.03            # up, so it stays a path to profitability
+    return value * 0.8
+
+
+@pytest.mark.parametrize("lever", SCREEN_LEVERS)
+def test_a_speculative_override_re_derives_no_other_row(lever):
+    fin = grower()
+    before = derive(fin).provenance
+    assert lever in before, f"{lever} is not an assumption of this model"
+
+    after = derive(fin, overrides={lever: _nudged(lever, before[lever].value)}).provenance
+
+    assert set(after) == set(before), "the override changed which assumptions exist"
+    moved = {name: (before[name].value, after[name].value)
+             for name in SCREEN_LEVERS
+             if name != lever
+             and abs(before[name].value - after[name].value) > VISIBLE}
+    assert not moved, (
+        f"overriding {lever} re-derived {sorted(moved)}, which the screen shows "
+        f"as rows. `_recalculate` in speculative_screen.dart does not refresh "
+        f"them, so they now show figures the valuation did not use. Fix it the "
+        f"way `_syncDerivedRows` fixed the DCF screen, then delete this test. "
+        f"See PARKED.md.")
+
+
+def test_the_one_assumption_derived_from_another_is_not_on_screen():
+    """`post_profitability_growth` is half the growth lever, and hidden.
+
+    Recorded rather than left to be rediscovered: it is the single thing
+    standing between the speculative screen and the stale-row defect, and
+    it is invisible from the screen's own code.
+    """
+    fin = grower(revenues=[5387e6, 4970e6, 4434e6, 1658e6])   # Rivian's shape
+    before = derive(fin).provenance["post_profitability_growth"].value
+    after = derive(fin, overrides={"speculative_revenue_growth": 0.40}
+                   ).provenance["post_profitability_growth"].value
+    assert after - before > VISIBLE, (
+        "post_profitability_growth no longer follows the growth lever. If it "
+        "is now independent, this test has nothing left to protect and the "
+        "note above needs rewriting.")
+
+    source = " ".join(p.read_text(encoding="utf-8")
+                      for p in pathlib.Path("app/lib").glob("*.dart"))
+    assert "post_profitability_growth" not in source, (
+        "post_profitability_growth is now referenced in app/lib, so it may be "
+        "on screen - and it is re-derived whenever the growth lever moves. "
+        "Fix `_recalculate` in speculative_screen.dart before shipping it.")
+
+
+def test_the_speculative_screen_has_not_quietly_gained_a_lever():
+    """The tests above only cover the levers that screen has today.
+
+    A new slider there is a new way to show a stale figure, and it would be
+    covered by nothing until someone remembered to add it here. The list is
+    short and changes rarely, so pinning it costs little.
+    """
+    source = pathlib.Path("app/lib/assumption_sliders.dart").read_text(encoding="utf-8")
+    block = source.split("kSpeculativeAdjustable")[1].split("];")[0]
+    named = set(re.findall(r"name: '([a-z_]+)'", block))
+    # `projection_years` is the horizon control rather than a slider, so it
+    # is sent by the screen without appearing in this list.
+    assert named == set(SCREEN_LEVERS) - {"projection_years"}, (
+        f"the speculative screen's levers are now {sorted(named)}. Add the new "
+        f"one to SCREEN_LEVERS above and check it re-derives no other row.")

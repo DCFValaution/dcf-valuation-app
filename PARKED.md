@@ -66,6 +66,50 @@ no figure on screen that the backend has not confirmed. This note exists
 so the next person does not re-port the engine and conclude it is fixed,
 which is exactly what happened on 19 December.
 
+## The speculative screen does not refresh its assumption rows
+
+Found 20 December 2026, while fixing the same thing on the DCF screen.
+
+`_recalculate` in `speculative_screen.dart` sets `_outcome` and leaves
+`_derived`, `_sources` and `_slider` where they were. It is the defect
+`_syncDerivedRows` fixed next door: a row goes on showing a figure the
+valuation above it did not use.
+
+**It is latent, and the reason is narrower than it first looks.** This
+model does derive one assumption from another. `post_profitability_growth`
+is half the growth assumed until profitability, floored at terminal
+growth, so the growth lever moves it - and not slightly. Measured on
+production, Rivian's goes from 4.20% to 20.00% when growth is set to 40%.
+
+What keeps the screen honest is that it has no row. It is not a slider,
+not in the glossary, and the string does not appear anywhere in
+`app/lib`. A figure that is never shown cannot be shown stale. Every
+assumption the screen *does* show - growth, target margin, years to
+profitability, the WACC, the horizon - is derived from the filings, so
+none of them moves when another is held.
+
+**Two things make it live, and there is a test for each** in
+`test_speculative_api.py`:
+
+- A displayed row becomes derived from another displayed row.
+- `post_profitability_growth` gains a row - a slider, a glossary entry,
+  any mention in `app/lib`.
+
+Both fail with a message naming this note and the fix.
+
+**The fix, when it is needed**, is `_syncDerivedRows`'s: on a confirmed
+response, refresh every row the backend derived, skipping the ones the
+reader is holding and the ones the app itself sent. The two maps and the
+reasoning transfer unchanged; the marker (`was 4.20% - moved with your
+changes`) needs a first-response map of its own, as the DCF screen has.
+
+**Not fixed blind.** The change is small, but it is the fix whose first
+version silently ate a reader's typed value on the screen next door, and
+that was caught by four tests the speculative screen does not have. It
+is worth doing with the same evidence - a recorded pair of real
+responses either side of one override - and there is nothing to record
+while nothing moves.
+
 ## Let the backend say which lever moved a derived row
 
 Decided 20 December 2026, after the row mark shipped. The mark reads:
