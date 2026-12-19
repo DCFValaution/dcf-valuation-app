@@ -417,36 +417,55 @@ class CapitalReturns {
   }
 }
 
-/// Whether `dcf_engine.dart` still computes what the backend computes.
+/// Whether `dcf_engine.dart` can compute what the backend will confirm.
 ///
-/// Not a feature flag: a statement of fact, and it is true as of 19
-/// December 2026. It was false for a day: the backend had grown a
-/// three-phase growth path and eight further assumptions the Dart engine
-/// had no field for, and every recorded parity case for AAPL diverged - by
-/// as much as 72%. The engine now carries all nine, and all 23 recorded
-/// cases reproduce to the ninth decimal.
+/// Not a feature flag: a statement of fact, and the fact is no. It was
+/// turned on for twenty minutes on 19 December 2026 and turned off again
+/// the same day, by the app's own correction notice on a live drag:
 ///
-/// What has to hold for this to stay true, none of which parity alone
-/// proves:
+///     The quick preview showed $304.22, but the full calculation gives
+///     $307.24. Showing the full calculation.
 ///
-///   - `parity_cases.json` is a current recording. A fixture captured
-///     before a model change cannot fail on it, which is how this went
-///     wrong the first time. `parity_keys_test.dart` pins the keys.
-///   - Every assumption the backend sends is read. Same file.
-///   - Every field the engine reads is supplied by the app, including the
-///     two patterns that travel outside the assumptions array because they
-///     are words. `assumption_wiring_test.dart` reads the call site.
-///   - `copyWith` keeps what `toMap` cannot carry, or the second figure of
-///     a drag differs from the first for no reason the reader caused.
-///     `dcf_engine_test.dart`.
+/// The engine's arithmetic is not the problem - that part was fixed, and
+/// all 23 recorded parity cases reproduce to the ninth decimal. The
+/// problem is one level up, and no amount of engine work closes it.
+///
+/// **Some assumptions are derived from others.** `terminal_roic` is
+/// halfway from the return the company earns now to its cost of capital,
+/// so dragging WACC from 9.52% to 11.50% moves it from 18.37% to 19.36%
+/// at the backend. The preview holds every other assumption at the value
+/// the last response carried and changes only the one that was dragged,
+/// because the last response is all it has. It cannot re-derive
+/// `terminal_roic`, which needs the company's financials, so it computes
+/// a real valuation of an assumption set the backend would never build.
+///
+/// WACC is not the only one. `terminal_roic` is also a function of the
+/// tax rate, and the terminal growth ceiling is a function of WACC, so
+/// the same gap opens on more than one slider.
+///
+/// **Why no test caught it.** The parity fixtures send an override to the
+/// backend, record the assumption set that comes back, and feed that same
+/// set to this engine. Both sides therefore start from the backend's own
+/// derived values and agree exactly. What a slider actually does - apply
+/// an override to the *previous* response's assumptions - is the one path
+/// the fixtures do not exercise. A fixture that records the response
+/// before the override as well as the one after is what would catch it,
+/// and it is the thing to build before this is ever set true again. It
+/// exists now, as `override_parity_test.dart`, and it fails if this is set
+/// true while a recorded drag diverges.
+///
+/// Staying off until after the Play Store launch, and to be reconsidered
+/// then per slider rather than all at once: most levers preview exactly,
+/// and only the two that feed `terminal_roic` cannot. See PARKED.md for
+/// what that would cost, which is mostly a sentence nobody can write.
 ///
 /// Public because more than one thing depends on it. The preview itself is
 /// the obvious one; the first-run guide is the other, since it describes to
 /// a new reader what happens when a slider moves, and that description is
 /// only true while this is true. `result_guide_test.dart` holds the two
-/// together, so turning the preview off again without revisiting the words
-/// is a failing test rather than a stale promise on the first screen.
-const bool kLocalEngineMatchesBackend = true;
+/// together, so turning the preview back on without revisiting the words is
+/// a failing test rather than a false promise on the first screen.
+const bool kLocalEngineMatchesBackend = false;
 
 class ValuationSuccess extends ValuationResult {
   final String ticker;

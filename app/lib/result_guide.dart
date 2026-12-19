@@ -111,16 +111,17 @@ const resultGuidePoints = <(IconData, String, String)>[
   (
     Icons.tune_rounded,
     'Change anything you disagree with',
-    // Written three times in two days, which is the point of the test
-    // that holds it to kLocalEngineMatchesBackend. It promised motion
-    // during the drag; the preview was turned off and the promise became
-    // false; the engine was brought back into step and the promise is true
-    // again. The second sentence is what keeps it honest either way: the
-    // figure that moves under your finger is this device's, and the
-    // server has the last word on it.
-    'Drag a slider and the valuation moves with it. When you let go it is '
-        'confirmed by the full calculation, and what you changed stays '
-        'shown against what it was.',
+    // Written four times in two days, which is the point of the test that
+    // holds it to kLocalEngineMatchesBackend. It promised motion during
+    // the drag; the preview went off and the promise became false; the
+    // engine's arithmetic caught up and it went back on; a live drag
+    // showed the preview correcting itself, because the backend re-derives
+    // assumptions the device cannot, and it went off again. This is the
+    // wording for the off state, and the only one a reader has actually
+    // been shown for more than twenty minutes.
+    'Drag a slider, and when you let it go the valuation is worked out '
+        'again from your figures. What you changed stays shown against '
+        'what it was.',
   ),
   (
     Icons.timelapse_rounded,

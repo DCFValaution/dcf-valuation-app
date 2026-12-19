@@ -4,6 +4,112 @@ Things found while working on something else, judged real but out of scope
 at the time. Each says what was observed and why it was left, so picking one
 up does not mean rediscovering it.
 
+## The local preview cannot re-derive what the backend derives
+
+Found 19 December 2026, twenty minutes after the local DCF preview was
+turned back on, by the app's own correction notice on a live drag of
+MSFT's WACC:
+
+> The quick preview showed $304.22, but the full calculation gives
+> $307.24. Showing the full calculation.
+
+The engine's arithmetic was not at fault. It had just been brought back
+into step with the backend - the three-phase growth path, the staged tax
+and margin paths, the terminal reinvestment formula, all nine missing
+fields - and all 23 recorded parity cases reproduce to the ninth
+decimal.
+
+**The gap is one level up.** Some assumptions are derived from others.
+`terminal_roic` is halfway from the return the company earns now to its
+cost of capital, so moving WACC from 9.52% to 11.50% moves it from
+18.37% to 19.36% at the backend. The preview holds every assumption at
+the value the last response carried and changes only the one that was
+dragged, because a response is all it has: re-deriving `terminal_roic`
+needs the company's financials. So it computes an honest valuation of an
+assumption set the backend would never build.
+
+Measured on production, recorded in `override_parity_cases.json`:
+
+| Dragged | Also moves | Previewable |
+|---|---|---|
+| WACC | `terminal_roic` | No |
+| Tax rate | `terminal_roic` | No |
+| Operating margin | nothing | Yes |
+| Terminal growth | nothing | Yes |
+| Capital expenditure | nothing | Yes |
+
+Most sliders are previewable, which is why this was easy to miss.
+
+**Why no test caught it.** The parity fixtures send an override to the
+backend, record the assumption set that comes back, and feed that same
+set to the Dart engine. Both sides start from the backend's own derived
+values, so they agree by construction. What a slider actually does -
+apply an override to the *previous* response's assumptions - was the one
+path no fixture exercised. `override_parity_test.dart` exercises it now,
+and fails if `kLocalEngineMatchesBackend` is set true while any recorded
+case diverges.
+
+**What picking this up would mean.** Two routes, neither small:
+
+1. **Port the derivations.** The app would need `_current_roic` and the
+   rest, which need the financial statements the response does not
+   carry. Sending them is a much larger response for a feature that
+   saves a few seconds.
+2. **Let the backend pre-derive.** On a drag, ask it for the derived set
+   that *would* follow a candidate override, without a full valuation.
+   Cheaper to send, but it is a round trip - which is what the preview
+   exists to avoid.
+
+Neither is worth doing for a preview whose absence costs a reader about
+three seconds of "Updating...". The honest default is the current one:
+no figure on screen that the backend has not confirmed. This note exists
+so the next person does not re-port the engine and conclude it is fixed,
+which is exactly what happened on 19 December.
+
+## Per-slider previews, after the Play Store launch
+
+Decided 20 December 2026. The local preview stays off until the app has
+shipped. Revisit it then, and revisit it as a **per-slider** decision
+rather than the all-or-nothing one it is today.
+
+The note above is the mechanism; this is the shape of the fix it points
+at. Dragging a lever the backend derives nothing else from previews
+exactly - that is measured, not assumed, and
+`override_parity_cases.json` records which levers are which:
+
+| Previewable today | Not previewable today |
+|---|---|
+| Operating margin | WACC |
+| Terminal growth | Tax rate |
+| Capital expenditure | |
+
+So the honest version of this feature is not "preview" or "no preview".
+It is: preview the levers whose arithmetic the device can finish, and
+round-trip the two that feed `terminal_roic`. A reader dragging the
+operating margin would see it move; a reader dragging WACC would see
+"Updating..." for about three seconds, which is what everyone sees now.
+
+**What that costs, and why it is not free.** `kLocalEngineMatchesBackend`
+is one global constant and `supportsLocalPreview` is one flag on a
+result. A per-slider design moves the decision to the lever, which means:
+
+- a list of which levers are previewable, derived from something real
+  rather than hand-maintained, or it rots the way the parity fixture did;
+- `override_parity_test.dart`'s gate reworked from "is any case
+  diverging" to "is this lever's case diverging";
+- the first-run guide and the slider subtitle rewritten a fifth time, to
+  describe a thing that is true of some sliders and not others - which is
+  harder to say in one sentence than either state was.
+
+The last of those is the real cost. "Drag a slider and the valuation
+moves with it, unless it is one of two particular sliders" is not a
+sentence worth putting on a first screen. It may be that the right answer
+is to keep the preview off permanently and spend the effort on making
+"Updating..." feel quick instead.
+
+Not before the launch either way: it touches the figure on screen, and
+the week before a release is the wrong week to do that.
+
 ## The parity fixture's NVO cases are frozen, and must be re-captured
 
 `app/test/fixtures/parity_cases.json` carries four NVO cases that are no
