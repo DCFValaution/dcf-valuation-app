@@ -30,6 +30,8 @@ import 'package:http/testing.dart';
 
 import 'narrow_width_test.dart' show valueTicker;
 
+import 'json_response.dart';
+
 final _cases =
     jsonDecode(File('test/fixtures/relative_cases.json').readAsStringSync())
         as Map<String, dynamic>;
@@ -58,10 +60,9 @@ ValuationApi _api(Map<String, dynamic> body) => ValuationApi(
   baseUrl: 'http://test',
   client: MockClient((request) async {
     if (request.url.path.startsWith('/valuation/')) {
-      return http.Response(
-        jsonEncode(body),
+      return jsonResponse(
+        body,
         200,
-        headers: const {'content-type': 'application/json'},
       );
     }
     return http.Response('{"status":"ok"}', 200);

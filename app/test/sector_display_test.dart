@@ -16,6 +16,8 @@ import 'package:http/testing.dart';
 import 'package:dcf_app/main.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 /// A real recorded valuation for [ticker], with its sector replaced.
 Map<String, dynamic> recordedWithSector(String ticker, Object? sector) {
   final cases = jsonDecode(
@@ -48,7 +50,7 @@ Future<void> valueOnScreen(
         baseUrl: 'http://test',
         client: MockClient(
           (r) async => r.url.path == '/valuation/$ticker'
-              ? http.Response(jsonEncode(body), 200)
+              ? jsonResponse(body, 200)
               : http.Response('{"status":"ok","query":"","results":[]}', 200),
         ),
       ),

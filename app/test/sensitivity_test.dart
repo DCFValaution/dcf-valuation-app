@@ -23,6 +23,8 @@ import 'package:dcf_app/speculative_screen.dart';
 import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 Map<String, dynamic> methodCase(String ticker) =>
     (jsonDecode(File('test/fixtures/method_cases.json').readAsStringSync())
                 as List<dynamic>)
@@ -58,7 +60,7 @@ ValuationApi backendFor(Map<String, Map<String, dynamic>> byPath) =>
       baseUrl: 'http://test',
       client: MockClient((request) async {
         final body = byPath[request.url.path];
-        if (body != null) return http.Response(jsonEncode(body), 200);
+        if (body != null) return jsonResponse(body, 200);
         if (request.url.path == '/search') {
           return http.Response('{"query":"","results":[]}', 200);
         }

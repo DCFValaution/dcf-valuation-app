@@ -18,6 +18,8 @@ import 'package:http/testing.dart';
 import 'package:dcf_app/main.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 void main() {
   testWidgets(
     'closing the disclaimer after a valuation leaves the keyboard down',
@@ -32,7 +34,7 @@ void main() {
         baseUrl: 'http://test',
         client: MockClient(
           (r) async => r.url.path == '/valuation/AAPL'
-              ? http.Response(jsonEncode(aapl), 200)
+              ? jsonResponse(aapl, 200)
               : http.Response('{"status":"ok","query":"","results":[]}', 200),
         ),
       );

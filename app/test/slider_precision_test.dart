@@ -19,6 +19,8 @@ import 'package:dcf_app/speculative_screen.dart';
 import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 AdjustableAssumption spec(List<AdjustableAssumption> specs, String name) =>
     specs.firstWhere((s) => s.name == name);
 
@@ -287,7 +289,7 @@ void main() {
         requests.add(request);
         final path = request.url.path;
         http.Response ok(Map<String, dynamic> b) =>
-            http.Response(jsonEncode(b), 200);
+            jsonResponse(b, 200);
         if (path == '/valuation/AAPL') return ok(methodCase('AAPL'));
         if (path == '/valuation/JPM') return ok(methodCase('JPM'));
         if (path == '/valuation') {

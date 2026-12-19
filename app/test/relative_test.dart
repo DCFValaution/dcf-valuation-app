@@ -23,6 +23,8 @@ import 'package:dcf_app/sensitivity_table.dart';
 import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 final Map<String, dynamic> _cases = jsonDecode(
   File('test/fixtures/relative_cases.json').readAsStringSync(),
 ) as Map<String, dynamic>;
@@ -68,14 +70,14 @@ class Backend {
           }
           final name = _relativeCase[ticker]!;
           if (relativeDelay > Duration.zero) await Future.delayed(relativeDelay);
-          return http.Response(jsonEncode(body(name)), statusOf(name));
+          return jsonResponse(body(name), statusOf(name));
         }
         final name = 'valuation_$ticker';
-        return http.Response(jsonEncode(body(name)), statusOf(name));
+        return jsonResponse(body(name), statusOf(name));
       }
       if (path == '/valuation') {
         final ticker = (jsonDecode(request.body) as Map)['ticker'];
-        return http.Response(jsonEncode(body('valuation_$ticker')), 200);
+        return jsonResponse(body('valuation_$ticker'), 200);
       }
       if (path == '/search') {
         return http.Response('{"query":"","results":[]}', 200);

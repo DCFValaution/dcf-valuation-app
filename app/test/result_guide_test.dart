@@ -25,6 +25,8 @@ import 'package:dcf_app/main.dart';
 import 'package:dcf_app/result_guide.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 Map<String, dynamic> _case(String ticker) {
   final cases = (jsonDecode(
     File('test/fixtures/method_cases.json').readAsStringSync(),
@@ -38,7 +40,7 @@ ValuationApi _api(Map<String, dynamic> body, {String ticker = 'AAPL'}) {
     baseUrl: 'http://test',
     client: MockClient(
       (r) async => r.url.path == '/valuation/$ticker'
-          ? http.Response(jsonEncode(body), 200)
+          ? jsonResponse(body, 200)
           : http.Response('{"status":"ok","query":"","results":[]}', 200),
     ),
   );
@@ -121,7 +123,7 @@ void main() {
       api: ValuationApi(
         baseUrl: 'http://test',
         client: MockClient((r) async => r.url.path == '/valuation/XYZ'
-            ? http.Response(jsonEncode(refusal), 200)
+            ? jsonResponse(refusal, 200)
             : http.Response('{"status":"ok","query":"","results":[]}', 200)),
       ),
       resultGuide: guide,
@@ -169,7 +171,7 @@ void main() {
         client: MockClient((r) async {
           if (r.url.path.startsWith('/valuation/')) valuations++;
           return r.url.path.startsWith('/valuation/')
-              ? http.Response(jsonEncode(_case('AAPL')), 200)
+              ? jsonResponse(_case('AAPL'), 200)
               : http.Response('{"status":"ok","query":"","results":[]}', 200);
         }),
       ),

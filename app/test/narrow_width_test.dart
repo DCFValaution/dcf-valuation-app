@@ -36,6 +36,8 @@ import 'package:dcf_app/valuation_api.dart';
 
 import 'narrow_width.dart';
 
+import 'json_response.dart';
+
 // --- the recordings -------------------------------------------------------
 
 Map<String, dynamic> _load(String file) =>
@@ -47,10 +49,9 @@ final _speculative = _load('speculative_cases.json');
 final _hypothetical = _load('hypothetical_cases.json');
 
 http.Response _recorded(Map<String, dynamic> cases, String name) =>
-    http.Response(
-      jsonEncode(cases[name]['body']),
+    jsonResponse(
+      cases[name]['body'],
       cases[name]['status_code'] as int,
-      headers: const {'content-type': 'application/json'},
     );
 
 /// One backend answering for every screen, so a single harness can walk the
@@ -63,8 +64,8 @@ class Backend {
 
       if (path == '/search') {
         // A realistic dropdown: the longest names are the ones that overflow.
-        return http.Response(
-          jsonEncode({
+        return jsonResponse(
+          {
             'query': 'a',
             'results': [
               {
@@ -83,7 +84,7 @@ class Backend {
                 'exchange': 'NYSE',
               },
             ],
-          }),
+          },
           200,
         );
       }

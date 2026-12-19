@@ -6,7 +6,6 @@
 // accurate for both of the cases that produce one, and that a listing which
 // cannot be valued is not mistaken for a bad request.
 
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +14,8 @@ import 'package:http/testing.dart';
 
 import 'package:dcf_app/main.dart';
 import 'package:dcf_app/valuation_api.dart';
+
+import 'json_response.dart';
 
 final _engineSpeak = RegExp(
   r'backend|HTTP|Exception|FormatException|SocketException|upstream|null|'
@@ -41,11 +42,11 @@ void main() {
       'when the provider was reached but returned incomplete data',
       () async {
         final api = apiAnswering(
-          (_) => http.Response(
-            jsonEncode({
+          (_) => jsonResponse(
+            {
               'code': 'upstream_error',
               'message': "Yahoo Finance returned no financial statements for 'AAPL' just now.",
-            }),
+            },
             502,
           ),
         );
@@ -63,12 +64,12 @@ void main() {
 
     test('when the provider genuinely could not be reached', () async {
       final api = apiAnswering(
-        (_) => http.Response(
-          jsonEncode({
+        (_) => jsonResponse(
+          {
             'code': 'upstream_error',
             'message':
                 "Could not reach Yahoo Finance to look up 'AAPL' just now.",
-          }),
+          },
           502,
         ),
       );
@@ -94,8 +95,8 @@ void main() {
 
     test('is its own kind of failure, not a bad request', () async {
       final api = apiAnswering(
-        (_) => http.Response(
-          jsonEncode({'code': 'unsupported_listing', 'message': message}),
+        (_) => jsonResponse(
+          {'code': 'unsupported_listing', 'message': message},
           422,
         ),
       );
@@ -111,11 +112,11 @@ void main() {
         DcfApp(
           api: apiAnswering(
             (r) => r.url.path == '/valuation/TSM'
-                ? http.Response(
-                    jsonEncode({
+                ? jsonResponse(
+                    {
                       'code': 'unsupported_listing',
                       'message': message,
-                    }),
+                    },
                     422,
                   )
                 : http.Response('{"status":"ok","query":"","results":[]}', 200),

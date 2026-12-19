@@ -35,6 +35,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'json_response.dart';
+
 /// What a metered guest's response carries.
 const Map<String, String> _allowanceHeaders = {
   'content-type': 'application/json',
@@ -82,10 +84,10 @@ class FakeServer {
         if (path.startsWith('/valuation/') && !path.endsWith('/relative')) {
           final name = 'valuation_${path.split('/')[2]}';
           if (_cases.containsKey(name)) {
-            return http.Response(
-              jsonEncode(_cases[name]['body']),
+            return jsonResponse(
+              _cases[name]['body'],
               _cases[name]['status_code'] as int,
-              headers: headers,
+              headers,
             );
           }
         }

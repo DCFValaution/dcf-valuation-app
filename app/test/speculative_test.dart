@@ -20,6 +20,8 @@ import 'package:dcf_app/speculative_screen.dart';
 import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 final Map<String, dynamic> _cases = jsonDecode(
   File('test/fixtures/speculative_cases.json').readAsStringSync(),
 ) as Map<String, dynamic>;
@@ -50,7 +52,7 @@ class Backend {
     client: MockClient((request) async {
       requests.add(request);
       http.Response recorded(String name) =>
-          http.Response(jsonEncode(body(name)), statusOf(name));
+          jsonResponse(body(name), statusOf(name));
 
       switch (request.url.path) {
         case '/valuation/RIVN':
@@ -60,7 +62,7 @@ class Backend {
         case '/valuation/AXP':
           return recorded('axp_refusal');
         case '/valuation/AAPL':
-          return http.Response(jsonEncode(aaplValuation()), 200);
+          return jsonResponse(aaplValuation(), 200);
         case '/valuation/RIVN/speculative':
           return recorded('rivn_speculative');
         case '/valuation/QS/speculative':

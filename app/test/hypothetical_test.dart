@@ -21,6 +21,8 @@ import 'package:dcf_app/speculative_screen.dart';
 import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 final Map<String, dynamic> _cases = jsonDecode(
   File('test/fixtures/hypothetical_cases.json').readAsStringSync(),
 ) as Map<String, dynamic>;
@@ -59,17 +61,15 @@ class Backend {
             ) ??
             0;
         final key = margin <= 0 ? 'intc_neutral' : assumed;
-        return http.Response(
-          jsonEncode(body(key)),
+        return jsonResponse(
+          body(key),
           statusOf(key),
-          headers: const {'content-type': 'application/json'},
         );
       }
       if (path.endsWith('/speculative')) {
-        return http.Response(
-          jsonEncode(body('intc_speculative_refused')),
+        return jsonResponse(
+          body('intc_speculative_refused'),
           statusOf('intc_speculative_refused'),
-          headers: const {'content-type': 'application/json'},
         );
       }
       return http.Response('{"status":"ok","query":"","results":[]}', 200);

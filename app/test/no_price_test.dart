@@ -7,15 +7,15 @@
 /// "+0.0%", or a green badge on nothing, would read as a measurement.
 library;
 
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:dcf_app/main.dart';
 import 'package:dcf_app/valuation_api.dart';
+
+import 'json_response.dart';
 
 Map<String, dynamic> response({
   num? price,
@@ -46,11 +46,11 @@ ValuationApi apiServing(Map<String, dynamic> body) => ValuationApi(
   baseUrl: 'http://test',
   client: MockClient((request) async {
     if (request.url.path == '/health') {
-      return http.Response(jsonEncode({'status': 'ok'}), 200);
+      return jsonResponse({'status': 'ok'}, 200);
     }
     if (request.url.path == '/search') {
-      return http.Response(
-        jsonEncode({
+      return jsonResponse(
+        {
           'status': 'ok',
           'results': [
             {
@@ -60,11 +60,11 @@ ValuationApi apiServing(Map<String, dynamic> body) => ValuationApi(
               'region': 'US',
             },
           ],
-        }),
+        },
         200,
       );
     }
-    return http.Response(jsonEncode(body), 200);
+    return jsonResponse(body, 200);
   }),
 );
 

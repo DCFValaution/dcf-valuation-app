@@ -25,6 +25,8 @@ import 'package:dcf_app/main.dart';
 import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 final _cases = jsonDecode(
   File('test/fixtures/relative_cases.json').readAsStringSync(),
 ) as Map<String, dynamic>;
@@ -41,10 +43,9 @@ ValuationApi recordingApi(List<String> sent) => ValuationApi(
               : path.split('/')[2];
           final name = 'valuation_$ticker';
           if (_cases.containsKey(name)) {
-            return http.Response(
-              jsonEncode(_cases[name]['body']),
+            return jsonResponse(
+              _cases[name]['body'],
               _cases[name]['status_code'] as int,
-              headers: const {'content-type': 'application/json'},
             );
           }
         }

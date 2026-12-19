@@ -32,6 +32,8 @@ import 'package:dcf_app/user_data_store.dart';
 import 'package:dcf_app/valuation_api.dart';
 import 'package:dcf_app/watchlist_screen.dart';
 
+import 'json_response.dart';
+
 final _cases = jsonDecode(
   File('test/fixtures/relative_cases.json').readAsStringSync(),
 ) as Map<String, dynamic>;
@@ -46,10 +48,9 @@ ValuationApi fakeApi({
         final path = request.url.path;
         recordTo?.add('${request.url}|${request.body}');
         if (path == '/watchlist') {
-          return http.Response(
-            jsonEncode({'rows': watchlistRows ?? const [], 'max_tickers': 50}),
+          return jsonResponse(
+            {'rows': watchlistRows ?? const [], 'max_tickers': 50},
             200,
-            headers: const {'content-type': 'application/json'},
           );
         }
         if (path == '/valuation' ||
@@ -59,10 +60,9 @@ ValuationApi fakeApi({
               : path.split('/')[2];
           final name = 'valuation_$ticker';
           if (_cases.containsKey(name)) {
-            return http.Response(
-              jsonEncode(_cases[name]['body']),
+            return jsonResponse(
+              _cases[name]['body'],
               _cases[name]['status_code'] as int,
-              headers: const {'content-type': 'application/json'},
             );
           }
         }

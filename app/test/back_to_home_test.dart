@@ -17,6 +17,8 @@ import 'package:http/testing.dart';
 import 'package:dcf_app/main.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 final Map<String, dynamic> _cases =
     jsonDecode(File('test/fixtures/method_fit_cases.json').readAsStringSync())
         as Map<String, dynamic>;
@@ -38,8 +40,7 @@ Future<void> _valueAaplOnScreen(WidgetTester tester) async {
         baseUrl: 'http://test',
         client: MockClient(
           (r) async => r.url.path == '/valuation/$ticker'
-              ? http.Response(jsonEncode(body), 200,
-                  headers: const {'content-type': 'application/json'})
+              ? jsonResponse(body, 200,)
               : http.Response('{"status":"ok","query":"","results":[]}', 200),
         ),
       ),

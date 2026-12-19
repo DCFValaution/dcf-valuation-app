@@ -27,6 +27,8 @@ import 'package:dcf_app/main.dart';
 import 'package:dcf_app/valuation_api.dart';
 import 'package:dcf_app/theme.dart';
 
+import 'json_response.dart';
+
 final _cases = jsonDecode(
   File('test/fixtures/relative_cases.json').readAsStringSync(),
 ) as Map<String, dynamic>;
@@ -65,10 +67,9 @@ ValuationApi _api(int years) => ValuationApi(
     final path = request.url.path;
     if (path == '/valuation' ||
         (path.startsWith('/valuation/') && !path.endsWith('/relative'))) {
-      return http.Response(
-        jsonEncode(_bodyWithHorizon(years)),
+      return jsonResponse(
+        _bodyWithHorizon(years),
         200,
-        headers: const {'content-type': 'application/json'},
       );
     }
     return http.Response('{"status":"ok","query":"","results":[]}', 200);

@@ -23,6 +23,8 @@ import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/ticker_search.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 final Map<String, dynamic> _cases = jsonDecode(
   File('test/fixtures/relative_cases.json').readAsStringSync(),
 ) as Map<String, dynamic>;
@@ -56,8 +58,8 @@ class Backend {
     client: MockClient((request) async {
       requests.add(request);
       final path = request.url.path;
-      http.Response from(Map<String, dynamic> c) => http.Response(
-        jsonEncode(c['body']),
+      http.Response from(Map<String, dynamic> c) => jsonResponse(
+        c['body'],
         c['status_code'] as int,
       );
 
@@ -85,8 +87,8 @@ class Backend {
         }
         if (added.isEmpty) {
           excelRefusal = 'no relative valuation is produced';
-          return http.Response(
-            jsonEncode(recorded('no_peers')['body']),
+          return jsonResponse(
+            recorded('no_peers')['body'],
             422,
           );
         }

@@ -21,6 +21,8 @@ import 'package:http/testing.dart';
 import 'package:dcf_app/main.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 /// A backend that is asleep: /health never returns, and neither does a
 /// valuation. Search answers at once, as it would from a server that is up.
 class SleepingBackend {
@@ -36,8 +38,8 @@ class SleepingBackend {
       if (request.url.path == '/health') return _health.future;
       if (request.url.path == '/search') {
         return Future.value(
-          http.Response(
-            jsonEncode({
+          jsonResponse(
+            {
               'status': 'ok',
               'query': request.url.queryParameters['q'] ?? '',
               'results': [
@@ -48,9 +50,8 @@ class SleepingBackend {
                   'type': 'Equity',
                 },
               ],
-            }),
+            },
             200,
-            headers: const {'content-type': 'application/json'},
           ),
         );
       }
@@ -112,10 +113,9 @@ class WakesUpBackend {
   void holdTheNextOne() => _holdNext = true;
 
   void answerNow() => _valuation.complete(
-        http.Response(
-          jsonEncode(body),
+        jsonResponse(
+          body,
           200,
-          headers: const {'content-type': 'application/json'},
         ),
       );
 

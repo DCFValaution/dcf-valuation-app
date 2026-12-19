@@ -16,6 +16,8 @@ import 'package:dcf_app/main.dart';
 import 'package:dcf_app/ticker_search.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 const _apple = CompanySearchResult(
   ticker: 'AAPL',
   name: 'Apple Inc.',
@@ -350,8 +352,8 @@ void main() {
       late Uri seen;
       final outcome = await searchWith((r) {
         seen = r.url;
-        return http.Response(
-          jsonEncode({
+        return jsonResponse(
+          {
             'query': 'bank of am',
             'results': [
               {
@@ -361,7 +363,7 @@ void main() {
                 'type': 'Equity',
               },
             ],
-          }),
+          },
           200,
         );
       });
@@ -443,13 +445,13 @@ void main() {
                   'exchange': 'NYSE',
                 },
             ];
-            return http.Response(
-              jsonEncode({'query': q, 'results': results}),
+            return jsonResponse(
+              {'query': q, 'results': results},
               200,
             );
           }
           if (request.url.path == '/valuation/AAPL') {
-            return http.Response(jsonEncode(aapl), 200);
+            return jsonResponse(aapl, 200);
           }
           return http.Response('{"status":"ok"}', 200);
         }),

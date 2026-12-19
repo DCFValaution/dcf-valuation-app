@@ -32,8 +32,9 @@ import 'package:dcf_app/ticker_search.dart';
 import 'package:dcf_app/valuation_api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import 'json_response.dart';
 
 final Map<String, dynamic> _cases = jsonDecode(
   File('test/fixtures/relative_cases.json').readAsStringSync(),
@@ -60,9 +61,7 @@ Map<String, dynamic> _withNote(String? note) {
 ValuationApi _serving(Map<String, dynamic> body) => ValuationApi(
   baseUrl: 'http://test',
   client: MockClient((request) async =>
-      http.Response(jsonEncode(body), 200, headers: const {
-        'content-type': 'application/json; charset=utf-8',
-      })),
+      jsonResponse(body)),
 );
 
 const smaller = 'Compared with companies much smaller than Microsoft '

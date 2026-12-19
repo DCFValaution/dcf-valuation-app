@@ -35,10 +35,11 @@ import 'package:dcf_app/theme.dart';
 import 'package:dcf_app/valuation_api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'narrow_width_test.dart' show Backend, openRelative, valueTicker;
+
+import 'json_response.dart';
 
 final Map<String, dynamic> _cases = jsonDecode(
   File('test/fixtures/relative_cases.json').readAsStringSync(),
@@ -78,10 +79,9 @@ ValuationApi _terminalValueApi() {
   };
   return ValuationApi(
     baseUrl: 'http://test',
-    client: MockClient((request) async => http.Response(
-          jsonEncode(body),
+    client: MockClient((request) async => jsonResponse(
+          body,
           200,
-          headers: const {'content-type': 'application/json'},
         )),
   );
 }

@@ -12,6 +12,8 @@ import 'package:http/testing.dart';
 
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 const _xlsx =
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -86,14 +88,13 @@ void main() {
       'a not-suitable company is its own outcome, not a generic error',
       () async {
         final api = apiReturning(
-          (_) => http.Response(
-            jsonEncode({
+          (_) => jsonResponse(
+            {
               'code': 'not_suitable',
               'message': 'A standard DCF is not suitable for Rivian.',
               'reasons': ['The company is loss-making.'],
-            }),
+            },
             422,
-            headers: {'content-type': 'application/json'},
           ),
         );
 
@@ -105,12 +106,12 @@ void main() {
 
     test('a listing that cannot be valued is not called a bad request', () async {
       final api = apiReturning(
-        (_) => http.Response(
-          jsonEncode({
+        (_) => jsonResponse(
+          {
             'code': 'unsupported_listing',
             'message':
                 'TSM reports its results in TWD, but its shares trade in USD.',
-          }),
+          },
           422,
         ),
       );
@@ -129,7 +130,7 @@ void main() {
         // The old paid-plan gate cannot occur now. Should a 402 ever arrive, it
         // must read as unexpected, never as an invitation to upgrade.
         final api = apiReturning(
-          (_) => http.Response(jsonEncode({'code': 'plan_limited'}), 402),
+          (_) => jsonResponse({'code': 'plan_limited'}, 402),
         );
 
         final result = await api.downloadExcel('BRK-B');
@@ -140,7 +141,7 @@ void main() {
 
     test('an unknown ticker says there is nothing to export', () async {
       final api = apiReturning(
-        (_) => http.Response(jsonEncode({'code': 'ticker_not_found'}), 404),
+        (_) => jsonResponse({'code': 'ticker_not_found'}, 404),
       );
 
       final result = await api.downloadExcel('ZZZZ');
@@ -159,8 +160,8 @@ void main() {
 
     test('an upstream failure surfaces the backend message', () async {
       final api = apiReturning(
-        (_) => http.Response(
-          jsonEncode({'code': 'upstream_error', 'message': 'provider down'}),
+        (_) => jsonResponse(
+          {'code': 'upstream_error', 'message': 'provider down'},
           502,
         ),
       );
@@ -177,10 +178,9 @@ void main() {
         // Writing this to a .xlsx file would produce a download that fails to
         // open with no explanation, so it is caught before it reaches disk.
         final api = apiReturning(
-          (_) => http.Response(
-            jsonEncode({'detail': 'oops'}),
+          (_) => jsonResponse(
+            {'detail': 'oops'},
             200,
-            headers: {'content-type': 'application/json'},
           ),
         );
 

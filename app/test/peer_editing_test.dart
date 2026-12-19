@@ -21,6 +21,8 @@ import 'package:dcf_app/relative_controller.dart';
 import 'package:dcf_app/relative_view.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 final Map<String, dynamic> _cases = jsonDecode(
   File('test/fixtures/relative_cases.json').readAsStringSync(),
 ) as Map<String, dynamic>;
@@ -76,7 +78,7 @@ class Backend {
       requests.add(request);
       final path = request.url.path;
       http.Response from(Map<String, dynamic> c) =>
-          http.Response(jsonEncode(c['body']), c['status_code'] as int);
+          jsonResponse(c['body'], c['status_code'] as int);
 
       if (path == '/valuation/relative') {
         if (failRelativePosts) {
@@ -110,7 +112,7 @@ class Backend {
                 'type': 'Equity',
               },
         ];
-        return http.Response(jsonEncode({'query': q, 'results': results}), 200);
+        return jsonResponse({'query': q, 'results': results}, 200);
       }
       return http.Response('{"status":"ok"}', 200);
     }),

@@ -24,6 +24,8 @@ import 'package:dcf_app/main.dart';
 import 'package:dcf_app/speculative_screen.dart';
 import 'package:dcf_app/valuation_api.dart';
 
+import 'json_response.dart';
+
 final Map<String, dynamic> _refusals = jsonDecode(
   File('test/fixtures/speculative_cases.json').readAsStringSync(),
 ) as Map<String, dynamic>;
@@ -46,8 +48,8 @@ class Backend {
     client: MockClient((request) async {
       requests.add(request);
       http.Response from(Map<String, dynamic> cases, String name) =>
-          http.Response(
-            jsonEncode(cases[name]['body']),
+          jsonResponse(
+            cases[name]['body'],
             cases[name]['status_code'] as int,
           );
 
