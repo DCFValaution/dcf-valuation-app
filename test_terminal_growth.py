@@ -289,3 +289,45 @@ def test_the_dividend_model_docstring_does_not_claim_the_dcf_ceiling():
     import ddm_assumptions as D
     assert "shared with the DCF" not in (D.__doc__ or "")
     assert "DEFAULT_TERMINAL_GROWTH" in (D.__doc__ or "")
+
+
+# ---------------------------------------------------------------------------
+# The reinvestment flag, stated rather than left to be inferred
+# ---------------------------------------------------------------------------
+#
+# The Dart engine previews what this one confirms. It used to work out
+# whether the perpetuity reinvests by checking the response for
+# `terminal_roic` and reading its presence as the answer - a guess that
+# happened to be right, because every DCF built here sends both. The
+# backend now says so outright, and these are the tests that keep it
+# saying so: the Dart side reads an absent flag as off, so a response that
+# quietly stopped carrying it would put every figure back on the old
+# formula with nothing failing anywhere.
+
+def test_the_response_states_whether_the_perpetuity_reinvests(
+        monkeypatch, profitable):
+    derived = derive(monkeypatch, 0.047, profitable)
+    assert "terminal_reinvestment" in derived.provenance, (
+        "the app reads an absent flag as off, so not sending it is not a "
+        "silent no-op - it changes the terminal value")
+    prov = derived.provenance["terminal_reinvestment"]
+    assert prov.value is True or prov.value == 1
+
+
+def test_the_flag_matches_the_model_that_actually_ran(
+        monkeypatch, profitable):
+    """Two sources for one fact is how they drift. This is the check."""
+    derived = derive(monkeypatch, 0.047, profitable)
+    assert bool(derived.assumptions.terminal_reinvestment) == bool(
+        derived.provenance["terminal_reinvestment"].value), (
+        "the flag published to the app and the one the valuation ran with "
+        "have to be the same flag")
+
+
+def test_it_is_structural_rather_than_a_lever(monkeypatch, profitable):
+    """No slider, no override: it describes the model, not a choice."""
+    derived = derive(monkeypatch, 0.047, profitable)
+    prov = derived.provenance["terminal_reinvestment"]
+    assert prov.source == "default"
+    assert prov.allowed_min is None and prov.allowed_max is None, (
+        "a range would make the app offer it as something to drag")

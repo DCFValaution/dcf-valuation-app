@@ -1344,7 +1344,8 @@ def _derive_wacc(fin: CompanyFinancials, tax_rate: float,
               f"of {erp:.2%}. Debt costs {cost_of_debt:.2%} before tax and "
               f"{after_tax_cost_of_debt:.2%} after it. The company is funded "
               f"{weight_equity:.1%} by equity and {weight_debt:.1%} by debt, "
-              f"so those two costs are blended in that proportion.")
+              f"so those two costs are blended in that proportion, giving "
+              f"{wacc:.2%}.")
     return wacc, detail, components
 
 
@@ -2120,6 +2121,22 @@ def derive_assumptions(fin: CompanyFinancials,
             **({"raw": halfway, "limit": capped, "why": "range"} if bit else {}))
     diagnostics["current_roic"] = roic_now
 
+    # Sent outright rather than left to be inferred.
+    #
+    # The Dart engine previews what this one confirms, and it used to decide
+    # whether the perpetuity reinvests by looking for `terminal_roic` in the
+    # response and reading its presence as the answer. That worked only
+    # because every DCF built here happens to send both. Reading one key to
+    # learn about another is a guess that holds until it doesn't, so the
+    # answer is stated. Structural rather than adjustable, like
+    # `fade_enabled`: the app shows no row for it and sends no override.
+    terminal_reinvestment = record(
+        "terminal_reinvestment", True, "default",
+        "on for every valuation: the perpetuity is built from profit after "
+        "the reinvestment that growth requires, not from the last forecast "
+        "year's cash flow, which carries whatever that one year happened "
+        "to spend")
+
     # --- Where investment and depreciation settle ---------------------------
     #
     # Capex already glided to `capex_terminal_pct`. Depreciation's end point
@@ -2189,7 +2206,7 @@ def derive_assumptions(fin: CompanyFinancials,
         years_two_to_five_growth=years_two_to_five,
         growth_decline_pattern=str(diagnostics["growth_decline_pattern"]),
         marginal_tax_rate=marginal_tax,
-        terminal_reinvestment=True,
+        terminal_reinvestment=bool(terminal_reinvestment),
         terminal_roic=terminal_roic,
         da_terminal_pct=da_terminal_pct,
         target_operating_margin=target_margin,

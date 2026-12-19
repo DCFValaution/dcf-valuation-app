@@ -30,6 +30,8 @@ known to be unreliable. Refusing says something true and stops; a wrong
 number says something false and persists.
 """
 
+import re
+
 import pytest
 
 import analysis as An
@@ -449,3 +451,48 @@ class TestTheTrailingShareCount:
         fin = self._fin_no_annual_counts(_FakeTTM())
         with pytest.raises(DataUnavailableError):
             MD._resolve_shares(fin, 100.0)
+
+
+class TestTheWaccSentenceStatesItsResult:
+    """The row shows the blend; the sentence used to show only the parts.
+
+    A reader met "equity costs 9.59%" under a row reading 9.52% and had two
+    figures and no stated relationship between them. The sentence now ends
+    on the blend, and it has to be the same number the row carries or the
+    confusion is worse than before.
+    """
+
+    def _derive(self, monkeypatch):
+        monkeypatch.setattr(Asm, "fetch_risk_free_rate",
+                            lambda tenor="year10": (0.0507, "pinned"))
+        return Asm._derive_wacc(_shaped(1_000e6, 10.0, 50e6), 0.21,
+                                lambda *a, **k: a[1])
+
+    def test_the_sentence_ends_on_the_figure_the_row_shows(self, monkeypatch):
+        wacc, detail, _ = self._derive(monkeypatch)
+        assert wacc is not None
+        # `record("wacc", wacc_value, ...)` passes this straight through
+        # with no clamp, so the row's value is this one.
+        assert detail.rstrip().endswith(f"giving {wacc:.2%}."), detail
+
+    def test_the_parts_in_the_sentence_blend_to_the_result_in_it(
+            self, monkeypatch):
+        """Internally consistent, which is the check a reader can make."""
+        _, detail, _ = self._derive(monkeypatch)
+        found = [float(x) / 100 for x in re.findall(r"([\d.]+)%", detail)]
+        # equity cost, risk-free, premium, debt before tax, debt after tax,
+        # weight equity, weight debt, the blend.
+        assert len(found) == 8, found
+        re_, _rf, _erp, _rd, rd_after, we, wd, stated = found
+        assert we * re_ + wd * rd_after == pytest.approx(stated, abs=5e-5), (
+            "the weights and costs it states do not produce the figure it "
+            "states")
+
+    def test_a_refusal_claims_no_blend(self, monkeypatch):
+        """No WACC, no sentence about one."""
+        monkeypatch.setattr(Asm, "fetch_risk_free_rate",
+                            lambda tenor="year10": (0.0507, "pinned"))
+        wacc, detail, _ = Asm._derive_wacc(_shaped(None, None, 50e6), 0.21,
+                                           lambda *a, **k: a[1])
+        assert wacc is None
+        assert "giving" not in detail, detail
