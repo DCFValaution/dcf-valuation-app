@@ -88,9 +88,80 @@ void main() {
           .data;
       expect(
         shown,
-        wacc.detail,
-        reason: 'the backend wrote it; the app does not paraphrase it',
+        capitaliseProvenance(wacc.detail),
+        reason: 'the backend wrote it; the app changes only the first letter',
       );
+      expect(
+        shown,
+        wacc.detail,
+        reason: 'and this one already opens with a capital, so nothing moved',
+      );
+    });
+
+    testWidgets('a sentence written to follow a row opens with a capital', (
+      tester,
+    ) async {
+      // Terminal growth is the case that made this worth doing: the
+      // backend writes "held at long-run US nominal growth..." to read on
+      // from the figure beside it, and under a heading of its own that
+      // opened mid-sentence.
+      final result = successFor('AAPL');
+      final g = result.assumptions
+          .firstWhere((a) => a.name == 'terminal_growth');
+      expect(
+        g.detail.isNotEmpty && g.detail[0] == g.detail[0].toLowerCase(),
+        isTrue,
+        reason: 'the recording still carries a lowercase opening, so this '
+            'test is still exercising something',
+      );
+
+      await tester.pumpWidget(
+        app(
+          scoped(
+            result,
+            child: const GlossaryLabel(
+              term: 'Terminal growth',
+              text: 'Terminal growth',
+              detailKey: 'terminal_growth',
+            ),
+          ),
+        ),
+      );
+      await tester.tap(
+        find.byKey(const Key('glossary-tap-Terminal growth')),
+      );
+      await tester.pumpAndSettle();
+
+      final shown = tester
+          .widget<Text>(find.byKey(const Key('glossary-provenance')))
+          .data!;
+      expect(shown[0], 'H', reason: 'capitalised for the heading above it');
+      expect(
+        shown.substring(1),
+        g.detail.substring(1),
+        reason: 'and nothing past the first letter was touched',
+      );
+    });
+
+    test('capitalising leaves everything but the first letter alone', () {
+      // A general-purpose sentence-caser would damage every one of these.
+      expect(capitaliseProvenance('held at 4.2%'), 'Held at 4.2%');
+      expect(
+        capitaliseProvenance('CAPM: the risk-free rate'),
+        'CAPM: the risk-free rate',
+        reason: 'an acronym must not be lowered to fix the first letter',
+      );
+      expect(
+        capitaliseProvenance('median of 3 years in USD, per Damodaran'),
+        'Median of 3 years in USD, per Damodaran',
+        reason: 'a currency code and a name keep their case',
+      );
+      expect(capitaliseProvenance('4.2% of revenue'), '4.2% of revenue',
+          reason: 'a digit has no capital, and must not be dropped');
+      expect(capitaliseProvenance(''), '');
+      expect(capitaliseProvenance('   '), '');
+      expect(capitaliseProvenance('  held at'), 'Held at',
+          reason: 'leading space would otherwise hide the first letter');
     });
 
     testWidgets('and it sits below "In this app", not above it', (
@@ -275,8 +346,16 @@ void main() {
       await tester.tap(find.byKey(const Key('glossary-tap-WACC (discount rate)')));
       await tester.pumpAndSettle();
 
-      expect(find.text('the second response says this'), findsOneWidget);
-      expect(find.text('the first response said this'), findsNothing);
+      // Through the helper, because this test is about which response the
+      // sentence came from, not about how it is capitalised.
+      expect(
+        find.text(capitaliseProvenance('the second response says this')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(capitaliseProvenance('the first response said this')),
+        findsNothing,
+      );
     });
   });
 }

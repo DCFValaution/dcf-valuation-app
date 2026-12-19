@@ -294,7 +294,7 @@ class _GlossarySheetState extends State<_GlossarySheet> {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                provenance!,
+                capitaliseProvenance(provenance!),
                 key: const Key('glossary-provenance'),
                 style: context.text.bodyMedium?.copyWith(height: 1.5),
               ),
@@ -350,6 +350,30 @@ class _GlossarySheetState extends State<_GlossarySheet> {
 /// for an explanation is reaching for the word they did not understand,
 /// and asking them to hit a small circle beside it instead is asking them
 /// to aim at the wrong thing.
+/// A provenance sentence with its first letter made a capital.
+///
+/// The backend writes these to follow on from the row they explain - the
+/// terminal growth one begins "held at long-run US nominal growth" - so
+/// under a heading of their own they start mid-sentence. Under "Where this
+/// figure comes from" they are the sentence, and a lowercase opening reads
+/// as a fragment someone forgot to finish.
+///
+/// Only the first character changes. The rest is left exactly as written,
+/// because these strings carry currency codes, tickers, a capitalised
+/// "CAPM" and people's names, and a general-purpose sentence-caser would
+/// damage all four. Text that already starts with a capital, a digit or a
+/// symbol is returned untouched.
+String capitaliseProvenance(String text) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return trimmed;
+  final first = trimmed[0];
+  final upper = first.toUpperCase();
+  // Equal for a digit, a symbol, an already-capital letter, and for one
+  // half of a surrogate pair, which must not be rebuilt from its halves.
+  if (upper == first) return trimmed;
+  return '$upper${trimmed.substring(1)}';
+}
+
 class GlossaryLabel extends StatelessWidget {
   const GlossaryLabel({
     super.key,
