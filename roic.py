@@ -31,7 +31,7 @@ decides it: Ford's latest year reads -4.5% against a median of +2.6%.
 from dataclasses import dataclass, field
 from statistics import median
 
-from assumptions import RATIO_WINDOW
+from assumptions import RATIO_WINDOW, count
 from market_data import CompanyFinancials
 
 # How far ROIC must sit from WACC before the difference is called either way.
@@ -165,7 +165,7 @@ def compute(fin: CompanyFinancials, tax_rate: float, wacc: float) -> CapitalRetu
         wacc=wacc,
         verdict=verdict_for(value, wacc),
         detail=(
-            f"median of {len(years)} year(s): operating profit after tax at "
+            f"median of {count(len(years), 'year')}: operating profit after tax at "
             f"{tax_rate:.1%}, over total assets less non-debt current "
             "liabilities and cash"
         ),

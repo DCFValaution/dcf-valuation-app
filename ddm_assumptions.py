@@ -89,7 +89,7 @@ DDM_HIGH_GROWTH_YEARS = 5
 
 from assumptions import (DEFAULT_BETA, DEFAULT_PROJECTION_YEARS,
                          DEFAULT_TERMINAL_GROWTH, Provenance, _capm_inputs,
-                         _clamp)
+                         _clamp, count)
 from ddm import DDMAssumptions
 from market_data import CompanyFinancials, num
 
@@ -452,8 +452,11 @@ def derive_ddm_assumptions(fin: CompanyFinancials, dividends: DividendRecord,
     diagnostics["capm"] = {"risk_free_rate": rf, "equity_risk_premium": erp,
                            "beta": beta, "cost_of_equity": capm_cost}
     if SANE_COST_OF_EQUITY[0] <= capm_cost <= SANE_COST_OF_EQUITY[1]:
-        cost_of_equity = record("cost_of_equity", capm_cost, "derived",
-                                f"CAPM: {rf:.2%} + {beta:.3g}x{erp:.2%}")
+        cost_of_equity = record(
+            "cost_of_equity", capm_cost, "derived",
+            f"Shareholders are assumed to want {capm_cost:.2%}: the "
+            f"risk-free rate of {rf:.2%} plus a beta of {beta:.3g} × the "
+            f"equity risk premium of {erp:.2%}.")
     else:
         cost_of_equity = record(
             "cost_of_equity", rf + DEFAULT_BETA * erp, "default",
@@ -489,8 +492,12 @@ def derive_ddm_assumptions(fin: CompanyFinancials, dividends: DividendRecord,
         notes = []
         why = "range" if was_clamped else None
         if was_clamped:
-            notes.append(f"raw {raw_growth:.1%} clamped to "
-                         f"[{CLAMP_DIVIDEND_GROWTH[0]:.0%}, {CLAMP_DIVIDEND_GROWTH[1]:.0%}]")
+            # "[3%, 12%]" is interval notation, which is a developer
+            # writing down a tuple. The same fact in a sentence.
+            notes.append(f"the measured {raw_growth:.1%} is outside the "
+                         f"{CLAMP_DIVIDEND_GROWTH[0]:.0%} to "
+                         f"{CLAMP_DIVIDEND_GROWTH[1]:.0%} this model will "
+                         f"assume, so it was held inside that range")
 
         sustainable = ratios["sustainable_growth"]
         if sustainable is not None:
@@ -516,9 +523,12 @@ def derive_ddm_assumptions(fin: CompanyFinancials, dividends: DividendRecord,
     # --- Global defaults ---------------------------------------------------
     terminal_growth = record("terminal_growth", DEFAULT_TERMINAL_GROWTH, "default",
                              "conservative long-run default; adjustable")
-    high_growth_years = record("high_growth_years", DDM_HIGH_GROWTH_YEARS, "default",
-                               "modelling convention; this model's own, not "
-                               "the DCF's - see DDM_HIGH_GROWTH_YEARS")
+    high_growth_years = record(
+        "high_growth_years", DDM_HIGH_GROWTH_YEARS, "default",
+        f"Dividends are assumed to grow at the rate above for "
+        f"{count(DDM_HIGH_GROWTH_YEARS, 'year')} before settling to the "
+        f"long-run rate — a convention of this dividend model, and not "
+        f"the forecast length the cash flow model uses.")
 
     return DerivedDDMAssumptions(
         assumptions=DDMAssumptions(

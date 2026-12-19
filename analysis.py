@@ -27,7 +27,7 @@ from assumptions import (DAMODARAN_ERP_AS_OF, DAMODARAN_IMPLIED_ERP,
                          DEFAULT_PROJECTION_YEARS, LONG_RUN_GROWTH_AS_OF,
                          LONG_RUN_NOMINAL_GROWTH, MARGIN_TREND_DISCLOSE,
                          MAX_PROJECTION_YEARS, MIN_EQUITY_WEIGHT,
-                         DerivedAssumptions, capital_values,
+                         DerivedAssumptions, capital_values, count,
                          derive_assumptions, erp_age_days, erp_is_stale,
                          risk_free_as_of_text, risk_free_is_stale,
                          sep_age_days, sep_is_stale)
@@ -1949,7 +1949,7 @@ def assess_speculative_suitability(fin: CompanyFinancials,
     if fin.years_available < MIN_HISTORY_YEARS:
         codes.append("short_history")
         reasons.append(
-            f"Only {fin.years_available} year(s) of financial history are available, too few "
+            f"Only {count(fin.years_available, 'year')} of financial history is available, too few "
             f"to show which way {name} is heading. A path to profitability extends a "
             "trajectory, and there is none to extend.")
 

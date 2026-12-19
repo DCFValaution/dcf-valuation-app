@@ -97,7 +97,11 @@ class TestTheWindowIsFixed:
         assert with_trough.value == pytest.approx(without.value)
         # And the figure is a decline, clamped to the floor, not a rise.
         assert with_trough.value == pytest.approx(A.CLAMP_REVENUE_GROWTH[0])
-        assert "raw -7" in with_trough.detail
+        # The measured figure is still named, in the sentence that now
+        # says what happened to it rather than "raw -7.0% clamped to
+        # [0%, 25%]", which was notation.
+        assert "-7.0%" in with_trough.detail
+        assert "held at" in with_trough.detail
 
     def test_the_window_is_the_newest_years_not_the_oldest(self):
         """FY-3 to the LATEST, so recent growth is what is measured.

@@ -187,8 +187,14 @@ def test_the_dcf_records_the_facts_a_clamp_warning_needs():
     assert nwc.raw < CLAMP_NWC_PCT[0]
     assert nwc.limit == CLAMP_NWC_PCT[0] == nwc.value
     assert nwc.why == "range"
-    # The technical record the workbook carries is unchanged in form.
-    assert "clamped to [" in nwc.detail
+    # The record the workbook carries still names the measured figure
+    # and the limit it was held to. It says so in a sentence now - these
+    # strings are on the phone as well as in the workbook - so this
+    # asserts the facts rather than the interval notation they used to
+    # be written in.
+    assert f"{nwc.raw:.1%}" in nwc.detail
+    assert f"{nwc.limit:.1%}" in nwc.detail
+    assert "held at" in nwc.detail
 
     for prov in derived.provenance.values():
         if prov.source != "derived (clamped)":

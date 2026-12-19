@@ -6,7 +6,7 @@ The difference was one silent zero: Yahoo serves a datacentre IP a thinner
 income statement than it serves a laptop, `num` reads an absent field as
 0.0, and three profitable years with no reported tax provision became three
 years of paying no tax. Nothing in the output said so - the provenance read
-"median effective rate over 3 profitable year(s)", which was true about the
+"median effective rate over 3 profitable years", which was true about the
 years and false about the rate.
 
 Probing for the shape of it found two more companies whose rate was wrong
@@ -124,7 +124,7 @@ class TestTheReportedProvision:
         fin.income[1]["incomeTaxExpense"] = -1_200e6
         rate, p = tax(fin)
         assert rate == pytest.approx(0.25)
-        assert "2 profitable year(s)" in p.detail
+        assert "2 profitable years" in p.detail
 
 
 # --- The Amazon bug: a missing line is not a zero --------------------
@@ -136,7 +136,8 @@ class TestAMissingTaxLine:
 
     def test_the_provenance_does_not_claim_the_years_it_skipped(self):
         _, p = tax(make_fin([OMITTED, OMITTED, 0.20]))
-        assert "1 profitable year(s)" in p.detail
+        assert "1 profitable year;" in p.detail
+        assert "year(s)" not in p.detail
         assert "our data source has no tax figure for 2 more" in p.detail
         assert "reported no tax" not in p.detail, \
             "a tax provision is in every income statement filed"
@@ -146,7 +147,7 @@ class TestAMissingTaxLine:
         assert rate == pytest.approx(0.19)
         assert "normalized effective rate" in p.detail
         assert ("our data source has no tax figure for 3 profitable "
-                "year(s)") in p.detail
+                "years") in p.detail
         assert "no tax figure reported in" not in p.detail
 
     def test_with_no_tax_data_at_all_it_says_so_and_uses_statutory(self):

@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from assumptions import (CLAMP_REVENUE_GROWTH, DEFAULT_PROJECTION_YEARS,
                          MAX_PROJECTION_YEARS,
                          DEFAULT_TERMINAL_GROWTH, FALLBACK_TAX_RATE, Provenance,
-                         _clamp, derive_assumptions)
+                         _clamp, count, derive_assumptions)
 from dcf import BaseYearData
 from industry_betas import industry_capex_for
 from market_data import CompanyFinancials, num
@@ -171,8 +171,10 @@ def derive_speculative_assumptions(fin: CompanyFinancials, base: BaseYearData,
                   "base is not extrapolated")
         growth, bit = _clamp(raw, SPECULATIVE_GROWTH_CLAMP)
         if bit:
-            detail += (f"; raw {raw:.1%} clamped to [{SPECULATIVE_GROWTH_CLAMP[0]:.0%}, "
-                       f"{SPECULATIVE_GROWTH_CLAMP[1]:.0%}]")
+            detail += (f"; the measured {raw:.1%} is outside the "
+                       f"{SPECULATIVE_GROWTH_CLAMP[0]:.0%} to "
+                       f"{SPECULATIVE_GROWTH_CLAMP[1]:.0%} this model will "
+                       f"assume, so it was held at {growth:.1%}")
         growth = record("speculative_revenue_growth", growth,
                         "derived (clamped)" if bit else "derived", detail,
                         **({"raw": raw, "limit": growth, "why": "range"} if bit else {}))
@@ -194,8 +196,10 @@ def derive_speculative_assumptions(fin: CompanyFinancials, base: BaseYearData,
                   f"{target:.0%} target, closed at {MARGIN_IMPROVEMENT_PACE * 100:.0f} "
                   "percentage points a year — a fast pace to sustain")
         if bit:
-            detail += (f"; {raw_years} year(s) clamped to "
-                       f"[{YEARS_TO_PROFITABILITY_BOUNDS[0]}, {YEARS_TO_PROFITABILITY_BOUNDS[1]}]")
+            detail += (f"; {count(raw_years, 'year')} is outside the "
+                       f"{YEARS_TO_PROFITABILITY_BOUNDS[0]} to "
+                       f"{YEARS_TO_PROFITABILITY_BOUNDS[1]} years this model "
+                       f"will assume, so it was held at {count(years, 'year')}")
         years = record("years_to_profitability", years,
                        "derived (clamped)" if bit else "derived", detail,
                        **({"raw": raw_years, "limit": years, "why": "range"} if bit else {}))
@@ -260,7 +264,8 @@ def derive_speculative_assumptions(fin: CompanyFinancials, base: BaseYearData,
     mature_nwc = record(
         "mature_nwc_pct", nwc, "derived (clamped)" if bit else "derived",
         f"the company's working-capital investment of {current_nwc:.1%} of revenue growth"
-        + (f", limited to [{MATURE_NWC_CLAMP[0]:.0%}, {MATURE_NWC_CLAMP[1]:.0%}] once mature" if bit else ""),
+        + (f", held between {MATURE_NWC_CLAMP[0]:.0%} and "
+           f"{MATURE_NWC_CLAMP[1]:.0%} once mature" if bit else ""),
         **({"raw": current_nwc, "limit": nwc, "why": "range"} if bit else {}))
 
     tax = record(

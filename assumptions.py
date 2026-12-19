@@ -212,6 +212,19 @@ TERMINAL_GROWTH_SAFETY_MARGIN = 0.030
 _RANGE_TOLERANCE = 1e-4
 
 
+def count(n: int, noun: str, plural: str | None = None) -> str:
+    """`n` of `noun`, pluralised, for a sentence a person reads.
+
+    These strings reach the screen now, not only the workbook and the
+    API, and "1 year(s)" is the mark of a string that was written for a
+    log. The parenthesised form was never correct for a reader; it was
+    correct for a developer who did not want to write this function.
+    """
+    if plural is None:
+        plural = noun + "s"
+    return f"{n} {noun if n == 1 else plural}"
+
+
 def terminal_growth_ceiling(risk_free_rate: float, wacc: float) -> float:
     """The highest long-run growth this company can be given, and why.
 
@@ -265,7 +278,7 @@ def long_run_growth_source(today: date | None = None) -> str:
     the arithmetic and finds it wrong has no way to tell which of the
     three numbers to believe.
     """
-    text = (f"long-run US nominal growth (Fed SEP, "
+    text = (f"long-run US nominal growth (the Fed's long-run projections, "
             f"{LONG_RUN_GROWTH_AS_OF:%b %Y}: 2.2% real GDP + 2.0% PCE "
             f"inflation)")
     if sep_is_stale(today):
@@ -1326,9 +1339,12 @@ def _derive_wacc(fin: CompanyFinancials, tax_rate: float,
     if not (SANE_WACC[0] <= wacc <= SANE_WACC[1]):
         return None, f"computed WACC of {wacc:.1%} is outside the plausible range", components
 
-    detail = (f"CAPM: {rf:.2%} + {beta:.3g}x{erp:.2%} = {cost_of_equity:.2%} equity; "
-              f"debt {cost_of_debt:.2%} ({after_tax_cost_of_debt:.2%} after tax); "
-              f"weights {weight_equity:.1%}E / {weight_debt:.1%}D")
+    detail = (f"Equity costs {cost_of_equity:.2%}, from the risk-free rate of "
+              f"{rf:.2%} plus a beta of {beta:.3g} × the equity risk premium "
+              f"of {erp:.2%}. Debt costs {cost_of_debt:.2%} before tax and "
+              f"{after_tax_cost_of_debt:.2%} after it. The company is funded "
+              f"{weight_equity:.1%} by equity and {weight_debt:.1%} by debt, "
+              f"so those two costs are blended in that proportion.")
     return wacc, detail, components
 
 
@@ -1450,7 +1466,9 @@ def derive_assumptions(fin: CompanyFinancials,
         clamped, was_clamped = _clamp(value, bounds)
         if was_clamped:
             return record(name, clamped, "derived (clamped)",
-                          f"{detail}; raw {value:.1%} clamped to [{bounds[0]:.0%}, {bounds[1]:.0%}]",
+                          f"{detail}; the measured {value:.1%} is outside "
+                          f"the {bounds[0]:.0%} to {bounds[1]:.0%} this model "
+                          f"will assume, so it was held at {clamped:.1%}",
                           raw=value, limit=clamped, why="range")
         return record(name, clamped, "derived", detail)
 
@@ -1616,8 +1634,8 @@ def derive_assumptions(fin: CompanyFinancials,
         # "no profitable year" IS a fact about the company, drawn
         # from figures we have. A missing tax provision is not: it
         # is in every income statement ever filed.
-        rejected = (f"our data source has no tax figure for "
-                    f"{profitable_years} profitable year(s)"
+        rejected = ("our data source has no tax figure for "
+                    + count(profitable_years, "profitable year")
                     if profitable_years
                     else "no profitable year in the window")
     elif reported_rate <= 0:
@@ -1640,8 +1658,8 @@ def derive_assumptions(fin: CompanyFinancials,
 
     if not rejected:
         tax_value = reported_rate
-        tax_detail = (f"median effective rate over {len(tax_ratios)} "
-                      f"profitable year(s)")
+        tax_detail = ("median effective rate over "
+                      + count(len(tax_ratios), "profitable year"))
         if unreported_years:
             # Said out loud, because a rate drawn from one year of three is
             # a weaker number than the same rate drawn from three.
@@ -1650,7 +1668,7 @@ def derive_assumptions(fin: CompanyFinancials,
     elif normalized_rate is not None:
         tax_value = normalized_rate
         tax_detail = (f"normalized effective rate as published, median over "
-                      f"{len(normalized)} year(s), because {rejected}")
+                      f"{count(len(normalized), 'year')}, because {rejected}")
     else:
         tax_value = None
         tax_detail = ""
@@ -1718,7 +1736,7 @@ def derive_assumptions(fin: CompanyFinancials,
             capex_assumed = da_value
             capex_missing_detail = (
                 f"our data source has no capital spending for "
-                f"{capex_skipped} year(s); assumed equal to "
+                f"{count(capex_skipped, 'year')}; assumed equal to "
                 f"depreciation at {da_value:.1%} of revenue")
         else:
             capex_missing_detail = (

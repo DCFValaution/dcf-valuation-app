@@ -126,7 +126,10 @@ class TestItSaysWhichLimitBound:
         prov, diag = self._prov(2.5)
         assert diag["terminal_growth_binding"] == "long_run_growth"
         assert "outgrows its own economy" in prov.detail
-        assert "Fed SEP" in prov.detail
+        # Named as the Fed names it, not by the acronym of the report
+        # it appears in, which meant nothing to a reader.
+        assert "the Fed's long-run projections" in prov.detail
+        assert "SEP" not in prov.detail
 
     def test_a_low_beta_company_is_held_by_its_discount_rate(self):
         prov, diag = self._prov(0.15)
