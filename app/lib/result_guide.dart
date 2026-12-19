@@ -111,14 +111,16 @@ const resultGuidePoints = <(IconData, String, String)>[
   (
     Icons.tune_rounded,
     'Change anything you disagree with',
-    // This used to say the valuation moved with the slider and that
-    // nothing was hidden behind a recalculation. Both were true while the
-    // device computed a preview as you dragged; neither is true now that
-    // it does not, and a first screen that promises the wrong thing is
-    // worse than one that promises less.
-    'Drag a slider, and when you let it go the valuation is worked out '
-        'again from your figures. What you changed stays shown against '
-        'what it was.',
+    // Written three times in two days, which is the point of the test
+    // that holds it to kLocalEngineMatchesBackend. It promised motion
+    // during the drag; the preview was turned off and the promise became
+    // false; the engine was brought back into step and the promise is true
+    // again. The second sentence is what keeps it honest either way: the
+    // figure that moves under your finger is this device's, and the
+    // server has the last word on it.
+    'Drag a slider and the valuation moves with it. When you let go it is '
+        'confirmed by the full calculation, and what you changed stays '
+        'shown against what it was.',
   ),
   (
     Icons.timelapse_rounded,

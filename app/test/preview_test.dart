@@ -1,15 +1,20 @@
-// The local DCF preview is off, and the sliders still behave.
+// What a slider does, in whichever state the local engine is in.
 //
-// `dcf_engine.dart` stopped matching the backend: it grows revenue at one
-// flat rate where the backend runs a three-phase path, and reads none of the
-// eight further assumptions the backend now takes. Every recorded parity case
-// for AAPL diverges, by as much as 72%. A preview wrong by that much, visibly
-// corrected a second later, is worse than waiting for the real figure.
+// `dcf_engine.dart` had stopped matching the backend: it grew revenue at one
+// flat rate where the backend ran a three-phase path, and read none of the
+// eight further assumptions the backend had taken on. Every recorded parity
+// case for AAPL diverged, by as much as 72%. A preview wrong by that much,
+// visibly corrected a second later, is worse than waiting for the real
+// figure, so the preview was switched off for a day. The engine has since
+// been brought back into step and it is on again.
 //
-// So these tests pin the behaviour that replaced it: nothing is computed on
-// the device, the figure on screen is always one the backend sent, the screen
-// says so while a request is out, and a reader working the sliders hard
-// cannot outrun the backend's thirty-per-minute limit.
+// This file was written for the off state and had to be rewritten for the
+// on one, which is how a test file ends up asserting what an app used to
+// do. So the figure tests now branch on `kLocalEngineMatchesBackend`, the
+// same constant the app reads, and assert whichever is true. The rest holds
+// either way: at most one request is in flight, a release queued behind one
+// is dropped when the company changes, and a reader working the sliders
+// hard cannot outrun the backend's thirty-per-minute limit.
 
 import 'dart:async';
 import 'dart:convert';
@@ -21,6 +26,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:dcf_app/main.dart';
+import 'package:dcf_app/dcf_engine.dart';
 import 'package:dcf_app/valuation_api.dart';
 
 import 'json_response.dart';
@@ -94,10 +100,14 @@ void main() {
 
   int postCount() => requests.where((r) => r.method == 'POST').length;
 
-  group('nothing is computed on the device', () {
-    testWidgets('a moved slider leaves the figure where the backend put it', (
-      tester,
-    ) async {
+  // Both states are asserted here, chosen by the same constant the app
+  // reads, because this file has now been right about both of them. The
+  // preview was switched off when the engine had fallen behind the model
+  // and back on when it caught up, and a test file that only knew one of
+  // those had to be rewritten each time - which is how a test ends up
+  // asserting what the app used to do.
+  group('what a mid-drag figure is', () {
+    testWidgets('it moves under the finger, or it does not', (tester) async {
       await tester.pumpWidget(DcfApp(api: backend()));
       await value(tester, 'AAPL');
 
@@ -112,22 +122,48 @@ void main() {
 
       final s = sliderFor('wacc');
       await tester.ensureVisible(s);
+      // Well away from the derived WACC, so the figure has to move if
+      // anything is computing it.
       tester.widget<Slider>(s).onChanged!(0.123);
       await tester.pump();
 
-      expect(
-        find.textContaining(headline),
-        findsWidgets,
-        reason: 'mid-drag the figure is still the backend one, unmoved',
-      );
-      expect(
-        find.textContaining('Live preview'),
-        findsNothing,
-        reason: 'nothing on screen claims a figure this app worked out',
-      );
+      if (kLocalEngineMatchesBackend) {
+        // Asserting the backend's figure is *gone* would be wrong, and
+        // quietly so: the same number is a cell in the recorded
+        // sensitivity grid, which does not move during a drag. What the
+        // headline became is the thing to check, so it is computed here
+        // from the same engine the app uses.
+        final body = methodCase('AAPL');
+        final parsed = ValuationSuccess.fromJson(body);
+        final previewed = runDcf(
+          parsed.baseYear!,
+          DcfAssumptions.fromMap({
+            for (final a in parsed.assumptions) a.name: a.value,
+            'wacc': 0.123,
+          }),
+        ).intrinsicValuePerShare;
+        expect(
+          previewed,
+          isNot(closeTo(shown, 0.005)),
+          reason: 'the drag has to move the figure or this test proves '
+              'nothing about previewing',
+        );
+        expect(
+          find.textContaining(previewed.toStringAsFixed(2)),
+          findsWidgets,
+          reason: 'the device recomputed as the slider moved, and that is '
+              'the figure the reader is looking at',
+        );
+      } else {
+        expect(
+          find.textContaining(headline),
+          findsWidgets,
+          reason: 'mid-drag the figure is still the backend one, unmoved',
+        );
+      }
     });
 
-    testWidgets('and says the figure has not caught up', (tester) async {
+    testWidgets('and what the app says about it', (tester) async {
       await tester.pumpWidget(DcfApp(api: backend()));
       await value(tester, 'AAPL');
 
@@ -136,14 +172,37 @@ void main() {
       tester.widget<Slider>(s).onChanged!(0.123);
       await tester.pump();
 
-      expect(find.textContaining('not yet updated'), findsOneWidget);
+      if (kLocalEngineMatchesBackend) {
+        expect(
+          find.textContaining('not yet updated'),
+          findsNothing,
+          reason: 'it has updated; saying otherwise would be the false '
+              'half of the old copy, back again',
+        );
+      } else {
+        expect(find.textContaining('not yet updated'), findsOneWidget);
+      }
     });
 
-    testWidgets('a parsed DCF reports no local preview', (tester) async {
+    testWidgets('a parsed DCF agrees with the constant', (tester) async {
       final parsed = ValuationSuccess.fromJson(methodCase('AAPL'));
       expect(parsed.method, ValuationMethod.dcf);
       expect(parsed.baseYear, isNotNull,
-          reason: 'the base year is still carried; it is just not used here');
+          reason: 'the base year is what the local engine works from');
+      expect(parsed.supportsLocalPreview, kLocalEngineMatchesBackend);
+    });
+
+    testWidgets('the dividend model never previews, either way', (
+      tester,
+    ) async {
+      // Unconditional: there is no Dart dividend engine at all, so this
+      // one does not move with the constant. It is here because the two
+      // were conflated once - the DCF being switched off was described as
+      // "like the DDM", and when the DCF came back it would have been
+      // easy to bring this with it.
+      final ddm = methodCase('JPM');
+      final parsed = ValuationSuccess.fromJson(ddm);
+      expect(parsed.method, ValuationMethod.ddm);
       expect(parsed.supportsLocalPreview, isFalse);
     });
   });

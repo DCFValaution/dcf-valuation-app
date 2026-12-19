@@ -153,16 +153,23 @@ void main() {
   });
 
   group('the local preview', () {
-    test('is off, because the engine no longer matches the backend', () {
-      // Not a preference. dcf_engine.dart grows revenue at one flat rate
-      // where the backend runs a three-phase path, and reads none of the
-      // eight further assumptions the backend now takes; every recorded
-      // parity case for AAPL diverges, by as much as 72%. A preview that
-      // the release then corrects by that much is worse than no preview.
-      expect(parseSuccess('AAPL').supportsLocalPreview, isFalse);
+    test('follows whether the engine matches the backend', () {
+      // Not a preference either way. The engine had fallen behind the
+      // model - a flat growth rate against the backend's three-phase path,
+      // and eight assumptions it had no field for - and every recorded
+      // parity case for AAPL diverged by as much as 72%. A preview the
+      // release then corrects by that much is worse than no preview, so it
+      // was switched off; it is on again now the engine carries all nine
+      // and the recorded cases reproduce.
+      expect(
+        parseSuccess('AAPL').supportsLocalPreview,
+        kLocalEngineMatchesBackend,
+      );
     });
 
-    test('is off for a dividend company too, as it always was', () {
+    test('is off for a dividend company whatever the DCF engine does', () {
+      // There is no Dart dividend engine to be in step with, so this one
+      // does not move with the constant.
       expect(parseSuccess('JPM').supportsLocalPreview, isFalse);
     });
 
