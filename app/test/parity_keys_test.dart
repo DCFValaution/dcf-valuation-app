@@ -22,10 +22,12 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dcf_app/dcf_engine.dart';
+import 'package:dcf_app/valuation_api.dart';
 
 /// Every assumption name in the recorded parity cases.
 Set<String> recordedAssumptionNames() {
@@ -65,6 +67,7 @@ void main() {
       marginalTaxRate: 0.25,
       daTerminalPct: 0.02,
       terminalRoic: 0.15,
+      terminalReinvestment: true,
     ).toMap().keys.toSet();
 
     /// Sent by the backend, and deliberately not read by the engine.
@@ -127,12 +130,13 @@ void main() {
       expect(names, contains('terminal_roic'));
     });
 
-    test('and the reinvestment signal the engine infers from', () {
-      // terminal_reinvestment is not sent as a lever - every DCF the
-      // backend builds has it on - so the engine infers it from the
-      // presence of terminal_roic. If that key stops arriving, the
-      // inference silently turns the perpetuity back into the old formula
-      // and every figure moves. Better to fail here.
+    test('and the reinvestment flag, stated rather than inferred', () {
+      // This used to check for `terminal_roic`, because the engine read
+      // that key's presence as the answer to a different question. The
+      // backend now records `terminal_reinvestment` itself, so the thing
+      // to pin is the flag. If it stops arriving, the engine reads absent
+      // as off, turns the perpetuity back into the old formula, and every
+      // figure moves. Better to fail here.
       final fixture =
           jsonDecode(
                 File('test/fixtures/parity_cases.json').readAsStringSync(),
@@ -143,10 +147,88 @@ void main() {
           .where((c) => c['frozen'] != true);
       expect(fresh, isNotEmpty, reason: 'something was captured fresh');
       for (final c in fresh) {
+        final a = c['assumptions'] as Map<String, dynamic>;
+        expect(
+          a.keys,
+          contains('terminal_reinvestment'),
+          reason: '${c['label']} states whether the perpetuity reinvests',
+        );
+        expect(
+          (a['terminal_reinvestment'] as num) != 0,
+          isTrue,
+          reason:
+              '${c['label']}: every DCF the backend builds reinvests, so a '
+              'fresh recording saying otherwise means the model changed',
+        );
+      }
+    });
+
+    test('the widget fixture reproduces too, not just the parity one', () {
+      // Two fixtures record a backend response, and only one of them was
+      // being checked. `method_cases.json` is what nearly every widget
+      // test renders, and the preview runs the engine over it - so when it
+      // went stale by one key the app previewed 220.10 against a recorded
+      // 197.78 and no parity test could see it, because parity reads the
+      // other file.
+      //
+      // Reproducing the recorded figure from the recorded assumptions is
+      // the whole check: it fails if either the fixture or the engine
+      // falls behind the model.
+      final cases =
+          jsonDecode(File('test/fixtures/method_cases.json').readAsStringSync())
+              as List<dynamic>;
+      // A refusal carries method "dcf" as well - it is a DCF that was
+      // declined - so the discriminator is whether there is a valuation to
+      // reproduce, not which model was chosen.
+      final dcf = cases.cast<Map<String, dynamic>>().where((c) {
+        final body = c['body'] as Map<String, dynamic>;
+        return body['method'] == 'dcf' &&
+            body['code'] == null &&
+            body['base_year'] != null;
+      });
+      expect(dcf, isNotEmpty, reason: 'a DCF case is recorded');
+      for (final c in dcf) {
+        final body = c['body'] as Map<String, dynamic>;
+        final parsed = ValuationSuccess.fromJson(body);
+        expect(parsed.baseYear, isNotNull);
+        final m = {
+          for (final a in parsed.assumptions) a.name: a.value,
+        };
+        final ours = runDcf(parsed.baseYear!, DcfAssumptions.fromMap(m));
+        final want = parsed.intrinsicValuePerShare;
+        final scale = math.max(1.0, want.abs());
+        expect(
+          (ours.intrinsicValuePerShare - want).abs() / scale,
+          lessThan(1e-9),
+          reason:
+              '${c['ticker']}: the engine makes ${ours.intrinsicValuePerShare} '
+              'of the assumptions this fixture records, and the fixture '
+              'records $want. Re-run tools/generate_method_fixtures.py.',
+        );
+      }
+    });
+
+    test('the frozen cases predate the flag, and must stay that way', () {
+      // The November recordings carry neither key. That is not a gap to
+      // fill: a backend that sent no flag built the perpetuity from the
+      // last forecast year's cash flow, and the engine reads absence as
+      // exactly that. Writing the flag into them by hand would change
+      // which formula they are a recording of, and they would stop
+      // reproducing - or worse, reproduce the wrong thing.
+      final fixture =
+          jsonDecode(
+                File('test/fixtures/parity_cases.json').readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final frozen = (fixture['cases'] as List<dynamic>)
+          .cast<Map<String, dynamic>>()
+          .where((c) => c['frozen'] == true);
+      expect(frozen, isNotEmpty, reason: 'the old branch is still covered');
+      for (final c in frozen) {
         expect(
           (c['assumptions'] as Map<String, dynamic>).keys,
-          contains('terminal_roic'),
-          reason: '${c['label']} carries the signal the engine reads',
+          isNot(contains('terminal_reinvestment')),
+          reason: '${c['label']} is a recording of the older formula',
         );
       }
     });

@@ -6,13 +6,13 @@
       "company_name": "Apple Inc.",
       "sector": "Technology",
       "exchange": "NasdaqGS",
-      "price_as_of": "2026-12-11",
-      "price_as_of_text": "close as of 11 December 2026"
+      "price_as_of": "2026-12-18",
+      "price_as_of_text": "close as of 18 December 2026"
     },
     "suitable": true,
     "intrinsic_value_per_share": 375.284691036877,
-    "current_price": 338.65,
-    "upside_downside": 0.10817862405692318,
+    "current_price": 337.76,
+    "upside_downside": 0.1110986826056283,
     "note": "$375.28 is the output of these assumptions, not a fact about Apple Inc. It assumes a WACC of 6.00%, an equity risk premium of 4.41%, and 3.00% growth in perpetuity. The equity risk premium is Damodaran's implied premium, computed from what the S&P 500 costs today against the cash flows it is expected to produce (November 2026); a different but defensible premium moves the figure materially, and the sensitivity table shows by how much. The growth in perpetuity defaults to the lowest of the risk-free rate, long-run US nominal growth and the discount rate less three points, and that is as high as it can be set: it can be moved down but not up.",
     "fx_clause": null,
     "reporting_currency": "USD",
@@ -22,18 +22,19 @@
       "total_debt": 80111.0,
       "cash": 136935.0,
       "shares": 14532.259,
-      "current_price": 338.65,
+      "current_price": 337.76,
       "fiscal_year": "2026",
       "base_label": "TTM as of 2026-09-30",
       "base_period": "ttm",
       "period_end": "2026-09-30",
       "base_capex": 9041.0,
-      "shares_crosscheck": {
-        "used_millions": 14532.259,
-        "edgar_millions": 14720.306,
-        "edgar_as_of": "2026-09-26",
-        "divergence": 0.012939970310190623,
-        "agrees": false
+      "shares_crosscheck": null,
+      "operating_income_crosscheck": {
+        "used": 158063000000.0,
+        "period_end": "2026-09-30",
+        "fiscal_year": "2026",
+        "edgar": null,
+        "why": "no SEC contact address is configured, so EDGAR was not asked"
       },
       "base_notes": [
         "the trailing revenue figure was rebuilt from the income statement (gross profit plus cost of revenue), because the data source no longer reports a trailing total revenue"
@@ -79,7 +80,7 @@
         "name": "tax_rate",
         "value": 0.169947939235228,
         "source": "derived",
-        "detail": "median effective rate over 3 profitable year(s)",
+        "detail": "median effective rate over 3 profitable years",
         "is_percent": true,
         "min_value": null,
         "max_value": null,
@@ -144,7 +145,7 @@
         "name": "wacc",
         "value": 0.06,
         "source": "override",
-        "detail": "supplied by caller (would have been 0.09438 from derived)",
+        "detail": "supplied by caller (would have been 0.09545 from derived)",
         "is_percent": true,
         "min_value": null,
         "max_value": null,
@@ -258,6 +259,19 @@
         "raw": 0.37676287249831364
       },
       {
+        "name": "terminal_reinvestment",
+        "value": 1.0,
+        "source": "default",
+        "detail": "on for every valuation: the perpetuity is built from profit after the reinvestment that growth requires, not from the last forecast year's cash flow, which carries whatever that one year happened to spend",
+        "is_percent": false,
+        "min_value": null,
+        "max_value": null,
+        "as_of": null,
+        "is_stale": false,
+        "limit": null,
+        "raw": null
+      },
+      {
         "name": "da_terminal_pct",
         "value": 0.020469285475988048,
         "source": "derived",
@@ -274,9 +288,9 @@
     "global_levers": [
       {
         "name": "risk_free_rate",
-        "value": 0.048799999999999996,
+        "value": 0.049800000000000004,
         "source": "derived",
-        "detail": "US Treasury 10-year par yield as of 11 December 2026 (Daily Treasury Par Yield Curve Rates)",
+        "detail": "US Treasury 10-year par yield as of 18 December 2026 (Daily Treasury Par Yield Curve Rates)",
         "is_percent": true,
         "min_value": null,
         "max_value": null,
@@ -323,26 +337,26 @@
       "profile_market_cap_present": true,
       "profile_price_present": true,
       "share_count_present": false,
-      "risk_free_rate": 0.048799999999999996,
+      "risk_free_rate": 0.049800000000000004,
       "equity_risk_premium": 0.0441,
-      "beta": 1.0586944781371028,
-      "cost_of_equity": 0.09548842648584624,
+      "beta": 1.0607138802277534,
+      "cost_of_equity": 0.09657748211804393,
       "cost_of_debt": 0.035404364107734405,
       "after_tax_cost_of_debt": 0.026553273080800806,
       "tax_rate": 0.25,
       "effective_tax_rate": 0.169947939235228,
-      "equity_value": 4921323159552.0,
+      "equity_value": 4908390023168.0,
       "debt_value": 80111000000.0,
-      "weight_equity": 0.9839823943604257,
-      "weight_debt": 0.016017605639574366,
-      "wacc": 0.09438425038390066
+      "weight_equity": 0.9839408672809844,
+      "weight_debt": 0.016059132719015594,
+      "wacc": 0.09545295405157075
     },
     "wacc_inputs": [
       {
         "name": "risk_free_rate",
-        "value": 0.048799999999999996,
+        "value": 0.049800000000000004,
         "source": "derived",
-        "detail": "US Treasury 10-year par yield as of 11 December 2026 (Daily Treasury Par Yield Curve Rates)",
+        "detail": "US Treasury 10-year par yield as of 18 December 2026 (Daily Treasury Par Yield Curve Rates)",
         "is_percent": true,
         "min_value": null,
         "max_value": null,
@@ -366,7 +380,7 @@
       },
       {
         "name": "beta",
-        "value": 1.0586944781371028,
+        "value": 1.0607138802277534,
         "source": "derived",
         "detail": "Blume-adjusted from raw 1.09; computed from 59 monthly returns against the S&P 500 over five years, the convention market data providers use",
         "is_percent": false,
@@ -597,14 +611,14 @@
       "spread": 0.6335257449966272,
       "verdict": "above",
       "reads_as": "earns more on the capital in the business than that capital costs",
-      "detail": "median of 3 year(s): operating profit after tax at 17.0%, over total assets less non-debt current liabilities and cash"
+      "detail": "median of 3 years: operating profit after tax at 17.0%, over total assets less non-debt current liabilities and cash"
     },
     "snapshot": {
       "currency": "USD",
-      "market_cap": 4921323159552.0,
-      "pe_ratio": 37.23358812445621,
-      "pb_ratio": 43.90392941175631,
-      "dividend_yield": 0.003194466099932182,
+      "market_cap": 4908390023168.0,
+      "pe_ratio": 37.13573519833554,
+      "pb_ratio": 43.78855078522299,
+      "dividend_yield": 0.0032028832113576147,
       "revenue_ttm": 478834000000.0,
       "net_margin": 0.27603511864236874,
       "eps": 9.095282433378046,
@@ -665,12 +679,12 @@
       "company_name": "Rivian Automotive, Inc.",
       "sector": "Consumer Cyclical",
       "exchange": "NasdaqGS",
-      "price_as_of": "2026-12-11",
-      "price_as_of_text": "close as of 11 December 2026"
+      "price_as_of": "2026-12-18",
+      "price_as_of_text": "close as of 18 December 2026"
     },
     "speculative_value_per_share": -5.011383884819451,
-    "current_price": 11.98,
-    "estimate_vs_price": -1.4183125112537105,
+    "current_price": 12.57,
+    "estimate_vs_price": -1.3986781133507917,
     "why_standard_valuation_refused": [
       "The company is loss-making: its day-to-day business lost $3.6bn in its 2025 financial year, and it made a loss in 4 of the last 4 years.\n    This kind of valuation assumes a business that already makes a profit and grows steadily. Applying it to a loss-making company would mean inventing the profits it then puts a value on."
     ],
@@ -860,7 +874,7 @@
         "name": "mature_nwc_pct",
         "value": 0.0,
         "source": "derived (clamped)",
-        "detail": "the company's working-capital investment of -2.6% of revenue growth, limited to [0%, 10%] once mature",
+        "detail": "the company's working-capital investment of -2.6% of revenue growth, held between 0% and 10% once mature",
         "is_percent": true,
         "min_value": null,
         "max_value": null,
@@ -886,14 +900,14 @@
         "name": "wacc",
         "value": 0.1,
         "source": "derived (clamped)",
-        "detail": "CAPM: 4.88% + 1.34x4.41% = 10.78% equity; debt 6.84% (5.13% after tax); weights 79.6%E / 20.4%D; that gave 9.63%, raised to a 10% floor for a company that has never been profitable",
+        "detail": "Equity costs 10.93%, from the risk-free rate of 4.98% plus a beta of 1.35 \u00d7 the equity risk premium of 4.41%. Debt costs 6.84% before tax and 5.13% after it. The company is funded 80.3% by equity and 19.7% by debt, so those two costs are blended in that proportion, giving 9.79%.; that gave 9.79%, raised to a 10% floor for a company that has never been profitable",
         "is_percent": true,
         "min_value": null,
         "max_value": null,
         "as_of": null,
         "is_stale": false,
         "limit": 0.1,
-        "raw": 0.0962672643888615
+        "raw": 0.09789790939338679
       },
       {
         "name": "terminal_growth",
@@ -925,9 +939,9 @@
     "wacc_inputs": [
       {
         "name": "risk_free_rate",
-        "value": 0.048799999999999996,
+        "value": 0.049800000000000004,
         "source": "derived",
-        "detail": "US Treasury 10-year par yield as of 11 December 2026 (Daily Treasury Par Yield Curve Rates)",
+        "detail": "US Treasury 10-year par yield as of 18 December 2026 (Daily Treasury Par Yield Curve Rates)",
         "is_percent": true,
         "min_value": null,
         "max_value": null,
@@ -951,9 +965,9 @@
       },
       {
         "name": "beta",
-        "value": 1.3380842720918755,
+        "value": 1.349143929704828,
         "source": "derived",
-        "detail": "Blume-adjusted from raw 1.5; computed from 59 monthly returns against the S&P 500 over five years, the convention market data providers use",
+        "detail": "Blume-adjusted from raw 1.52; computed from 59 monthly returns against the S&P 500 over five years, the convention market data providers use",
         "is_percent": false,
         "min_value": null,
         "max_value": null,
@@ -1036,7 +1050,7 @@
       "Rivian Automotive, Inc.'s gross margin was 3% in its 2025 financial year, below the 10% operating margin assumed. Reaching it needs gross margin to rise well above today's level before operating costs are even covered.",
       "Even on these assumptions, the losses on the way and the debt outweigh the value of the profitable business at the end, so the estimate is negative.",
       "Rivian Automotive, Inc. currently frees up cash from stock, customer payments and supplier bills as it grows, which a maturing business rarely keeps doing. The estimate assumes this stops once the business matures.",
-      "Rivian Automotive, Inc.'s calculated discount rate was 9.6%. For a company that has never made a profit, the estimate uses at least 10%, to reflect the extra risk of it never getting there."
+      "Rivian Automotive, Inc.'s calculated discount rate was 9.8%. For a company that has never made a profit, the estimate uses at least 10%, to reflect the extra risk of it never getting there."
     ]
   }
 }

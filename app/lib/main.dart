@@ -1273,10 +1273,15 @@ class _ValuationScreenState extends State<ValuationScreen>
         return;
       }
 
-      final assumptions = DcfAssumptions.fromMap({
-        ..._fullAssumptions,
-        ..._slider,
-      });
+      // Both patterns come from this screen's own state, not from the
+      // response: neither is in the assumptions array, because neither is
+      // a number. The engine reads both, so leaving them out previewed a
+      // straight line for a reader who had asked for a curve.
+      final assumptions = DcfAssumptions.fromMap(
+        {..._fullAssumptions, ..._slider},
+        growthDeclinePattern: _fadePattern,
+        fadePattern: _fadePattern,
+      );
       try {
         _preview = runDcf(success.baseYear!, assumptions);
         _status = ValueStatus.preview;

@@ -532,6 +532,145 @@ void minorityInterestTests() {
     });
   });
 
+  group('the reinvestment flag is read, not inferred', () {
+    // The engine used to answer "does the perpetuity reinvest?" by looking
+    // for `terminal_roic` and reading its presence as yes. That agreed
+    // with the truth for every case the backend sends, which is why the
+    // parity suite cannot tell the two apart: fresh responses carry both
+    // keys and frozen ones carry neither. These are the maps where they
+    // disagree, and they are the only thing standing between here and a
+    // quiet revert to the guess.
+    Map<String, double> m(Map<String, double> extra) => {
+      'revenue_growth': 0.05,
+      'operating_margin': 0.20,
+      'tax_rate': 0.21,
+      'da_pct': 0.03,
+      'capex_pct': 0.03,
+      'nwc_pct': 0.01,
+      'wacc': 0.09,
+      'terminal_growth': 0.02,
+      ...extra,
+    };
+
+    test('a return on capital with no flag beside it is not a yes', () {
+      expect(
+        DcfAssumptions.fromMap(m({'terminal_roic': 0.15}))
+            .terminalReinvestment,
+        isFalse,
+        reason: 'the old inference read this as on; the flag says nothing, '
+            'so it is off',
+      );
+    });
+
+    test('and a flag with no return on capital beside it is', () {
+      expect(
+        DcfAssumptions.fromMap(m({'terminal_reinvestment': 1}))
+            .terminalReinvestment,
+        isTrue,
+        reason: 'the old inference read this as off; the flag says on',
+      );
+    });
+
+    test('the backend sending it off is off, not merely unstated', () {
+      expect(
+        DcfAssumptions.fromMap(
+          m({'terminal_reinvestment': 0, 'terminal_roic': 0.15}),
+        ).terminalReinvestment,
+        isFalse,
+      );
+    });
+  });
+
+  group('a slider move keeps what the map cannot carry', () {
+    // copyWith rebuilds from toMap, and anything toMap leaves out is a
+    // field a drag quietly resets. The preview runs this on every slider
+    // release, so a dropped field is a figure that moves for no reason the
+    // reader did any part of.
+    const full = DcfAssumptions(
+      revenueGrowth: 0.05,
+      operatingMargin: 0.20,
+      taxRate: 0.21,
+      daPct: 0.03,
+      capexPct: 0.03,
+      nwcPct: 0.01,
+      wacc: 0.09,
+      terminalGrowth: 0.02,
+      projectionYears: 10,
+      terminalRoic: 0.15,
+      terminalReinvestment: true,
+      growthDeclinePattern: fadeExponential,
+      targetOperatingMargin: 0.26,
+      marginConvergenceYear: 6,
+    );
+
+    test('the reinvestment flag survives', () {
+      // This is the one that was live: toMap omitted the flag, so the
+      // first drag turned the perpetuity back into the old formula and
+      // moved the terminal value by itself.
+      expect(full.copyWith(const {'wacc': 0.10}).terminalReinvestment, isTrue);
+      expect(
+        full.copyWith(const {}).terminalReinvestment,
+        isTrue,
+        reason: 'an empty override is still a round trip through the map',
+      );
+    });
+
+    test('and so does off, which is a different claim from absent', () {
+      const off = DcfAssumptions(
+        revenueGrowth: 0.05,
+        operatingMargin: 0.20,
+        taxRate: 0.21,
+        daPct: 0.03,
+        capexPct: 0.03,
+        nwcPct: 0.01,
+        wacc: 0.09,
+        terminalGrowth: 0.02,
+      );
+      expect(off.copyWith(const {'wacc': 0.10}).terminalReinvestment, isFalse);
+    });
+
+    test('the growth shape, the margin target and the year it is reached', () {
+      // None of the three is sent by the backend today, so nothing on
+      // screen depends on them yet. They are read by the engine, which
+      // means the day they do arrive a drag would have dropped them -
+      // silently, and only on the second figure.
+      final moved = full.copyWith(const {'wacc': 0.10});
+      expect(moved.growthDeclinePattern, fadeExponential);
+      expect(moved.targetOperatingMargin, 0.26);
+      expect(moved.marginConvergenceYear, 6);
+    });
+
+    test('and the override still lands', () {
+      // The guard on the guard: preserving everything by ignoring the
+      // overrides would pass every test above.
+      expect(full.copyWith(const {'wacc': 0.10}).wacc, 0.10);
+      expect(full.copyWith(const {'terminal_growth': 0.01}).terminalGrowth,
+          0.01);
+    });
+
+    test('a drag changes the figure by the drag alone', () {
+      final year = BaseYearData.fromJson(const {
+        'revenue': 100000.0,
+        'operating_income': 20000.0,
+        'da': 3000.0,
+        'capex': 3000.0,
+        'nwc': 1000.0,
+        'cash': 5000.0,
+        'total_debt': 10000.0,
+        'minority_interest': 0.0,
+        'shares': 1000.0,
+        'current_price': 100.0,
+      });
+      // Overriding a lever with the value it already holds must produce
+      // the identical figure. With the flag dropped it did not: the same
+      // WACC came back with a different terminal value.
+      final before = runDcf(year, full);
+      final after = runDcf(year, full.copyWith({'wacc': full.wacc}));
+      expectClose(after.intrinsicValuePerShare, before.intrinsicValuePerShare);
+      expectClose(after.terminalValue, before.terminalValue);
+    });
+  });
+
   group('the terminal perpetuity', () {
     DcfAssumptions base({double? roic, bool reinvest = true}) =>
         DcfAssumptions(

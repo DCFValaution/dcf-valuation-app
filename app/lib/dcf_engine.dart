@@ -171,7 +171,24 @@ class DcfAssumptions {
 
   /// Build from the backend's flat name/value map, which is how the app holds
   /// the assumption set between requests.
-  factory DcfAssumptions.fromMap(Map<String, double> m) => DcfAssumptions(
+  ///
+  /// The two patterns and the margin target are named parameters rather
+  /// than map keys because the map holds doubles and the patterns are
+  /// words. They are not optional detail: both patterns are settable in
+  /// the Advanced panel and both are read by this engine, so a caller that
+  /// leaves them out previews a straight line while the backend confirms a
+  /// curve. `assumption_wiring_test.dart` checks that the app passes them.
+  factory DcfAssumptions.fromMap(
+    Map<String, double> m, {
+    String growthDeclinePattern = fadeLinear,
+    String fadePattern = fadeLinear,
+    double? targetOperatingMargin,
+    int? marginConvergenceYear,
+  }) => DcfAssumptions(
+    growthDeclinePattern: growthDeclinePattern,
+    fadePattern: fadePattern,
+    targetOperatingMargin: targetOperatingMargin,
+    marginConvergenceYear: marginConvergenceYear,
     revenueGrowth: m['revenue_growth'] ?? 0,
     operatingMargin: m['operating_margin'] ?? 0,
     taxRate: m['tax_rate'] ?? 0,
@@ -187,17 +204,16 @@ class DcfAssumptions {
     marginalTaxRate: m['marginal_tax_rate'],
     daTerminalPct: m['da_terminal_pct'],
     terminalRoic: m['terminal_roic'],
-    // The backend does not send this as a lever, because it is not one:
-    // every DCF it builds has it on. What it does send, alongside it, is
-    // `terminal_roic`, so the key's presence is the signal that this is a
-    // deployment that reinvests. An older one sends neither and gets the
-    // old formula, which is what it computed.
+    // Stated by the backend, not inferred. This used to read the presence
+    // of `terminal_roic` as the answer, which held only because every DCF
+    // sends both; `assumptions.py` now records the flag itself.
     //
-    // Inferred rather than told, which is worth fixing at the source: a
-    // response that carried the flag outright would not need reading
-    // between the lines. `parity_keys_test.dart` fails if the key stops
-    // arriving, so the inference cannot rot silently.
-    terminalReinvestment: m.containsKey('terminal_roic'),
+    // Absent still means off, and that is not a fallback but a fact about
+    // older responses: a backend that sends no flag is one that built the
+    // perpetuity from the last forecast year's cash flow. The frozen
+    // November cases in `parity_cases.json` are exactly that, and they
+    // reproduce because absence is read this way.
+    terminalReinvestment: (m['terminal_reinvestment'] ?? 0) != 0,
     nwcPct: m['nwc_pct'] ?? 0,
     wacc: m['wacc'] ?? 0,
     terminalGrowth: m['terminal_growth'] ?? 0,
@@ -208,7 +224,13 @@ class DcfAssumptions {
   );
 
   DcfAssumptions copyWith(Map<String, double> overrides) =>
-      DcfAssumptions.fromMap({...toMap(), ...overrides});
+      DcfAssumptions.fromMap(
+        {...toMap(), ...overrides},
+        growthDeclinePattern: growthDeclinePattern,
+        fadePattern: fadePattern,
+        targetOperatingMargin: targetOperatingMargin,
+        marginConvergenceYear: marginConvergenceYear,
+      );
 
   Map<String, double> toMap() => {
     'revenue_growth': revenueGrowth,
@@ -224,6 +246,11 @@ class DcfAssumptions {
     'marginal_tax_rate': ?marginalTaxRate,
     'da_terminal_pct': ?daTerminalPct,
     'terminal_roic': ?terminalRoic,
+    // Emitted for the same reason `fade_enabled` is: `copyWith` rebuilds
+    // from this map, so a flag left out of it is a flag a slider move
+    // switches off. Leaving this one out moved the terminal value on the
+    // first drag.
+    'terminal_reinvestment': terminalReinvestment ? 1 : 0,
     'nwc_pct': nwcPct,
     'wacc': wacc,
     'terminal_growth': terminalGrowth,
