@@ -632,9 +632,13 @@ class AssumptionSliders extends StatelessWidget {
     required this.onReset,
     required this.statusLine,
     this.specs = kAdjustable,
+    // "the valuation updates as you go" was true while the device
+    // previewed each drag frame. It is not now: the figure changes when
+    // the slider is released and the backend answers. See
+    // kLocalEngineMatchesBackend.
     this.subtitle =
-        'Derived from the filings. Drag to explore — the valuation '
-        'updates as you go.',
+        'Derived from the filings. Drag to explore — the valuation is '
+        'worked out again each time you let go.',
     this.noteFor,
     this.footerFor,
     this.finalYear = kDefaultProjectionYears,

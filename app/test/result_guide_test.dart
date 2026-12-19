@@ -191,6 +191,57 @@ void main() {
         .firstWhere((p) => p.$2.contains('Change anything'))
         .$3;
 
+    test('and no other screen promises it either', () {
+      // Three places told a reader what a slider does, and fixing one of
+      // them is how two were left behind: the first-run guide, the empty
+      // state's feature row, and the subtitle above the sliders. So this
+      // reads the source rather than any one widget - a fourth place
+      // written tomorrow is caught by the same test.
+      if (kLocalEngineMatchesBackend) return;
+      // Only phrases that are unambiguously about timing. "moves with
+      // it" is not one: the disclaimer uses it for sensitivity - "Move a
+      // slider and the answer moves with it - often a great deal" - which
+      // is still true and should not be churned. The guide's own use of
+      // it is caught by the test below, which reads that card alone.
+      const promises = [
+        'updates as you go',
+        'as you drag',
+        'Nothing is hidden behind a recalculation',
+      ];
+      final offenders = <String>[];
+      for (final file in Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))) {
+        final text = file.readAsStringSync();
+        for (final promise in promises) {
+          // Skip the comments that explain why the promise was dropped,
+          // which necessarily quote it.
+          for (final line in text.split('\n')) {
+            if (!line.trimLeft().startsWith('//') &&
+                line.contains(promise)) {
+              offenders.add('${file.path}: $promise');
+            }
+          }
+        }
+      }
+      expect(
+        offenders,
+        isEmpty,
+        reason: 'nothing is computed on the device, so no screen may say '
+            'the figure keeps up with the drag. Found: $offenders',
+      );
+    });
+
+    test('the scan would catch a promise if one were there', () {
+      // The positive control. A scan that matches nothing passes whether
+      // the code is clean or the pattern is broken, and only one of those
+      // is worth knowing.
+      const sample = "  detail: 'the valuation updates as you go.',";
+      expect(sample.trimLeft().startsWith('//'), isFalse);
+      expect(sample.contains('updates as you go'), isTrue);
+    });
+
     test('matches what the app actually does when one moves', () {
       // The guide used to say "the valuation moves with it. Nothing is
       // hidden behind a recalculation". That was true while the device

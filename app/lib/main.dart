@@ -2297,7 +2297,11 @@ class _EmptyState extends StatelessWidget {
           const _FeatureRow(
             icon: Icons.tune_rounded,
             title: 'Adjust and see it move',
-            detail: 'Drag any assumption and the valuation updates as you go.',
+            // It does still move - on release, not during the drag. The
+            // earlier wording promised the drag itself. See
+            // kLocalEngineMatchesBackend.
+            detail: 'Drag any assumption and let go, and the valuation is '
+                'worked out again.',
           ),
           const _FeatureRow(
             icon: Icons.grid_on_rounded,
