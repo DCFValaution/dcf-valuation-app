@@ -1179,6 +1179,11 @@ class _SliderRow extends StatelessWidget {
                 child: GlossaryLabel(
                   term: spec.term,
                   text: spec.label,
+                  // The row is the only place that knows both the
+                  // glossary's key for this label and the backend's key
+                  // for its figure, so it is the only place that can
+                  // join them.
+                  detailKey: spec.name,
                   style: context.text.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),

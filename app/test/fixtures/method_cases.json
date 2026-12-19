@@ -15,9 +15,9 @@
         "price_as_of_text": "close as of 18 December 2026"
       },
       "suitable": true,
-      "intrinsic_value_per_share": 125.93574345142167,
+      "intrinsic_value_per_share": 126.25668845675551,
       "current_price": 304.23,
-      "upside_downside": -0.5860508712111834,
+      "upside_downside": -0.5849959292089685,
       "snapshot": {
         "currency": "USD",
         "market_cap": 807916142592.0,
@@ -33,7 +33,7 @@
           "pe_ratio"
         ]
       },
-      "note": "$125.94 is the output of these assumptions, not a fact about JPMorgan Chase & Co. It assumes a cost of equity of 9.57% (with an equity risk premium of 4.41%) and dividends growing 9.04% a year for 5 years, then 2.50% a year in perpetuity. The equity risk premium is Damodaran's implied premium for November 2026, not a survey average, and a different but defensible one moves the figure. It values only the dividends paid, so cash returned through share buybacks is not counted. Move any of them and the figure moves materially \u2014 the sensitivity table shows by how much.",
+      "note": "$126.26 is the output of these assumptions, not a fact about JPMorgan Chase & Co. It assumes a cost of equity of 9.55% (with an equity risk premium of 4.41%) and dividends growing 9.04% a year for 5 years, then 2.50% a year in perpetuity. The equity risk premium is Damodaran's implied premium for November 2026, not a survey average, and a different but defensible one moves the figure. It values only the dividends paid, so cash returned through share buybacks is not counted. Move any of them and the figure moves materially \u2014 the sensitivity table shows by how much.",
       "why_not_dcf": "JPMorgan Chase & Co. is in the Financial Services sector. For banks and insurers, borrowing is an input to operations rather than financing, so unlevered free cash flow and an enterprise-to-equity bridge are not meaningful. A dividend discount or excess-return model is the appropriate tool.",
       "dividend_base": {
         "current_annual_dividend": 6.6,
@@ -91,17 +91,17 @@
         "variable_dividends_included": []
       },
       "valuation": {
-        "pv_dividends_sum": 32.52702448340661,
-        "terminal_value": 147.5176727349627,
-        "pv_terminal_value": 93.40871896801507,
-        "tv_pct_of_value": 0.7417172949318114
+        "pv_dividends_sum": 32.54250775653329,
+        "terminal_value": 147.88236569429478,
+        "pv_terminal_value": 93.71418070022222,
+        "tv_pct_of_value": 0.7422512173073547
       },
       "assumptions": [
         {
           "name": "cost_of_equity",
-          "value": 0.09569915628846659,
+          "value": 0.09552480497613756,
           "source": "derived",
-          "detail": "CAPM: 4.98% + 1.04x4.41%",
+          "detail": "Shareholders are assumed to want 9.55%: the risk-free rate of 4.98% plus a beta of 1.04 \u00d7 the equity risk premium of 4.41%.",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
@@ -140,7 +140,7 @@
           "name": "high_growth_years",
           "value": 5.0,
           "source": "default",
-          "detail": "modelling convention; this model's own, not the DCF's - see DDM_HIGH_GROWTH_YEARS",
+          "detail": "Dividends are assumed to grow at the rate above for 5 years before settling to the long-run rate \u2014 a convention of this dividend model, and not the forecast length the cash flow model uses.",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
@@ -194,8 +194,8 @@
       "cost_of_equity_build_up": {
         "risk_free_rate": 0.049800000000000004,
         "equity_risk_premium": 0.0441,
-        "beta": 1.0407971947498094,
-        "cost_of_equity": 0.09569915628846659
+        "beta": 1.0368436502525524,
+        "cost_of_equity": 0.09552480497613756
       },
       "cost_of_equity_inputs": [
         {
@@ -226,9 +226,9 @@
         },
         {
           "name": "beta",
-          "value": 1.0407971947498094,
+          "value": 1.0368436502525524,
           "source": "derived",
-          "detail": "Blume-adjusted from raw 1.06; computed from 59 monthly returns against the S&P 500 over five years, the convention market data providers use",
+          "detail": "Blume-adjusted from raw 1.05; computed from 59 monthly returns against the S&P 500 over five years, the convention market data providers use",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
@@ -240,11 +240,11 @@
       ],
       "sensitivity": {
         "costs_of_equity": [
-          0.0856991563,
-          0.0906991563,
-          0.09569915628846659,
-          0.1006991563,
-          0.1056991563
+          0.085524805,
+          0.090524805,
+          0.09552480497613756,
+          0.100524805,
+          0.105524805
         ],
         "growth_rates": [
           0.015,
@@ -255,42 +255,42 @@
         ],
         "grid": [
           [
-            130.27038987456174,
-            138.15340568032516,
-            147.3351241841627,
-            158.1652910871796,
-            171.13162113242552
+            130.60393293514272,
+            138.53255622241647,
+            147.77115866406723,
+            158.67363051357108,
+            171.73394777178135
           ],
           [
-            121.36186163959108,
-            128.07892188080945,
-            135.81837884970366,
-            144.83288763820514,
-            155.4658246736173
+            121.65256191121973,
+            128.4060901752593,
+            136.1903011348123,
+            145.26063122511727,
+            155.96452492547087
           ],
           [
-            113.56243373915862,
-            119.34045426173458,
-            125.93574345142167,
-            133.5348947243187,
-            142.38598288358403
+            113.8180174567213,
+            119.62561170815246,
+            126.25668845675551,
+            133.89976009050443,
+            142.80563160221448
           ],
           [
-            106.67786356837661,
-            111.68955527156538,
-            117.36330081368033,
-            123.83956591034826,
-            131.30157655709536
+            106.90430572644817,
+            111.94027770718196,
+            117.64304677275871,
+            124.15443474420513,
+            131.65955142212326
           ],
           [
-            100.55674404339058,
-            104.93576189711466,
-            109.8574146499503,
-            115.42922692812212,
-            121.7891408711184
+            100.75873790671531,
+            105.15790811834069,
+            110.10339076271589,
+            115.70368908577777,
+            122.09807656981803
           ]
         ],
-        "centre_cost_of_equity": 0.09569915628846659,
+        "centre_cost_of_equity": 0.09552480497613756,
         "centre_terminal_growth": 0.025,
         "centre_row": 2,
         "centre_col": 2,
@@ -300,32 +300,32 @@
         {
           "period": 1,
           "dividend": 7.1968430564873165,
-          "discount_factor": 0.9126592771937193,
-          "pv_dividend": 6.568265582010352
+          "discount_factor": 0.9128045257010696,
+          "pv_dividend": 6.569310912721941
         },
         {
           "period": 2,
           "dividend": 7.847659087834803,
-          "discount_factor": 0.8329469562477622,
-          "pv_dividend": 6.536683750882088
+          "discount_factor": 0.8332121021403547,
+          "pv_dividend": 6.5387645254556945
         },
         {
           "period": 3,
           "dividend": 8.55732891150962,
-          "discount_factor": 0.7601967670297912,
-          "pv_dividend": 6.505253772940176
+          "discount_factor": 0.7605597777026177,
+          "pv_dividend": 6.50836017466594
         },
         {
           "period": 4,
           "dividend": 9.331174721041844,
-          "discount_factor": 0.6938006319224115,
-          "pv_dividend": 6.473974918037263
+          "discount_factor": 0.694242407153149,
+          "pv_dividend": 6.478097199902703
         },
         {
           "period": 5,
           "dividend": 10.174999999999995,
-          "discount_factor": 0.6332035832468537,
-          "pv_dividend": 6.442846459536733
+          "discount_factor": 0.633707611182999,
+          "pv_dividend": 6.447974943787012
         }
       ],
       "warnings": [
@@ -361,9 +361,9 @@
         "price_as_of_text": "close as of 18 December 2026"
       },
       "suitable": true,
-      "intrinsic_value_per_share": 111.25783377667264,
+      "intrinsic_value_per_share": 111.8041249512091,
       "current_price": 380.27,
-      "upside_downside": -0.7074241097728649,
+      "upside_downside": -0.705987522152131,
       "snapshot": {
         "currency": "USD",
         "market_cap": 77934944256.0,
@@ -379,7 +379,7 @@
           "pe_ratio"
         ]
       },
-      "note": "$111.26 is the output of these assumptions, not a fact about The Travelers Companies, Inc. It assumes a cost of equity of 7.69% (with an equity risk premium of 4.41%) and dividends growing 5.24% a year for 5 years, then 2.50% a year in perpetuity. The equity risk premium is Damodaran's implied premium for November 2026, not a survey average, and a different but defensible one moves the figure. It values only the dividends paid, so cash returned through share buybacks is not counted. Move any of them and the figure moves materially \u2014 the sensitivity table shows by how much.",
+      "note": "$111.80 is the output of these assumptions, not a fact about The Travelers Companies, Inc. It assumes a cost of equity of 7.67% (with an equity risk premium of 4.41%) and dividends growing 5.24% a year for 5 years, then 2.50% a year in perpetuity. The equity risk premium is Damodaran's implied premium for November 2026, not a survey average, and a different but defensible one moves the figure. It values only the dividends paid, so cash returned through share buybacks is not counted. Move any of them and the figure moves materially \u2014 the sensitivity table shows by how much.",
       "why_not_dcf": "The Travelers Companies, Inc. is in the Financial Services sector. For banks and insurers, borrowing is an input to operations rather than financing, so unlevered free cash flow and an enterprise-to-equity bridge are not meaningful. A dividend discount or excess-return model is the appropriate tool.",
       "dividend_base": {
         "current_annual_dividend": 5.0,
@@ -437,17 +437,17 @@
         "variable_dividends_included": []
       },
       "valuation": {
-        "pv_dividends_sum": 23.340493363620176,
-        "terminal_value": 127.36080980191754,
-        "pv_terminal_value": 87.91734041305247,
-        "tv_pct_of_value": 0.7902125848461922
+        "pv_dividends_sum": 23.356579076899163,
+        "terminal_value": 127.97956748058087,
+        "pv_terminal_value": 88.44754587430994,
+        "tv_pct_of_value": 0.7910937625325373
       },
       "assumptions": [
         {
           "name": "cost_of_equity",
-          "value": 0.07694185003514678,
+          "value": 0.07669072074016692,
           "source": "derived",
-          "detail": "CAPM: 4.98% + 0.615x4.41%",
+          "detail": "Shareholders are assumed to want 7.67%: the risk-free rate of 4.98% plus a beta of 0.61 \u00d7 the equity risk premium of 4.41%.",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
@@ -486,7 +486,7 @@
           "name": "high_growth_years",
           "value": 5.0,
           "source": "default",
-          "detail": "modelling convention; this model's own, not the DCF's - see DDM_HIGH_GROWTH_YEARS",
+          "detail": "Dividends are assumed to grow at the rate above for 5 years before settling to the long-run rate \u2014 a convention of this dividend model, and not the forecast length the cash flow model uses.",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
@@ -540,8 +540,8 @@
       "cost_of_equity_build_up": {
         "risk_free_rate": 0.049800000000000004,
         "equity_risk_premium": 0.0441,
-        "beta": 0.6154614520441447,
-        "cost_of_equity": 0.07694185003514678
+        "beta": 0.6097669102078664,
+        "cost_of_equity": 0.07669072074016692
       },
       "cost_of_equity_inputs": [
         {
@@ -572,9 +572,9 @@
         },
         {
           "name": "beta",
-          "value": 0.6154614520441447,
+          "value": 0.6097669102078664,
           "source": "derived",
-          "detail": "Blume-adjusted from raw 0.426; computed from 59 monthly returns against the S&P 500 over five years, the convention market data providers use",
+          "detail": "Blume-adjusted from raw 0.418; computed from 59 monthly returns against the S&P 500 over five years, the convention market data providers use",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
@@ -586,11 +586,11 @@
       ],
       "sensitivity": {
         "costs_of_equity": [
-          0.06694185,
-          0.07194185,
-          0.07694185003514678,
-          0.08194185,
-          0.08694185
+          0.0666907207,
+          0.0716907207,
+          0.07669072074016692,
+          0.0816907207,
+          0.0866907207
         ],
         "growth_rates": [
           0.015,
@@ -601,42 +601,42 @@
         ],
         "grid": [
           [
-            115.21137931830472,
-            125.42450669304834,
-            138.07270247196192,
-            154.14471047980112,
-            175.2483644342086
+            115.77928229792036,
+            126.10694703913688,
+            138.9118212331553,
+            155.20664437059105,
+            176.6432953925014
           ],
           [
-            104.94855292377696,
-            113.21208032233793,
-            123.23598303600917,
-            135.6498381990052,
-            151.424070593514
+            105.42076817188092,
+            113.76904646059077,
+            123.90531991483888,
+            136.47289541521553,
+            152.46574446176604
           ],
           [
-            96.34504872992969,
-            103.14670378702908,
-            111.25783377667264,
-            121.09687393252622,
-            133.28179061686114
+            96.74384490046567,
+            103.60984272345785,
+            111.8041249512091,
+            121.75342018750919,
+            134.08916858644656
           ],
           [
-            89.02899907142711,
-            94.70839051703948,
-            101.38518395180608,
-            109.34741358777974,
-            119.00583321966826
+            89.37023582086485,
+            95.0995375373879,
+            101.8394635052486,
+            109.88328422957393,
+            119.64989282346522
           ],
           [
-            82.73191756019513,
-            87.53250971213659,
-            93.10811781079927,
-            99.66290169996802,
-            107.47963214844657
+            83.02719560484275,
+            87.86721579454964,
+            93.49179809259105,
+            100.10853258566382,
+            108.00532941941755
           ]
         ],
-        "centre_cost_of_equity": 0.07694185003514678,
+        "centre_cost_of_equity": 0.07669072074016692,
         "centre_terminal_growth": 0.025,
         "centre_row": 2,
         "centre_col": 2,
@@ -646,32 +646,32 @@
         {
           "period": 1,
           "dividend": 5.261891340628608,
-          "discount_factor": 0.9285552418334975,
-          "pv_dividend": 4.8859567862989834
+          "discount_factor": 0.928771819740913,
+          "pv_dividend": 4.887096395714585
         },
         {
           "period": 2,
           "dividend": 5.537500096116466,
-          "discount_factor": 0.862214837136465,
-          "pv_dividend": 4.774514743516218
+          "discount_factor": 0.8626170931448471,
+          "pv_dividend": 4.776742236201298
         },
         {
           "period": 3,
           "dividend": 5.827544760897064,
-          "discount_factor": 0.8006141066096799,
-          "pv_dividend": 4.665614542473524
+          "discount_factor": 0.8011744473397564,
+          "pv_dividend": 4.668879953159398
         },
         {
           "period": 4,
           "dividend": 6.132781462897975,
-          "discount_factor": 0.7434144253782609,
-          "pv_dividend": 4.5591982072107475
+          "discount_factor": 0.7441082493856659,
+          "pv_dividend": 4.563453278221875
         },
         {
           "period": 5,
           "dividend": 6.454005934718101,
-          "discount_factor": 0.6903013615396216,
-          "pv_dividend": 4.455209084120703
+          "discount_factor": 0.6911067728661502,
+          "pv_dividend": 4.460407213602008
         }
       ],
       "warnings": [
@@ -707,10 +707,10 @@
         "price_as_of_text": "close as of 18 December 2026"
       },
       "suitable": true,
-      "intrinsic_value_per_share": 196.9891795791142,
+      "intrinsic_value_per_share": 197.77633172589157,
       "current_price": 337.76,
-      "upside_downside": -0.41677765401730754,
-      "note": "$196.99 is the output of these assumptions, not a fact about Apple Inc. It assumes a WACC of 9.57%, an equity risk premium of 4.41%, and 4.20% growth in perpetuity. The equity risk premium is Damodaran's implied premium, computed from what the S&P 500 costs today against the cash flows it is expected to produce (November 2026); a different but defensible premium moves the figure materially, and the sensitivity table shows by how much. The growth in perpetuity defaults to the lowest of the risk-free rate, long-run US nominal growth and the discount rate less three points, and that is as high as it can be set: it can be moved down but not up.",
+      "upside_downside": -0.4144471467139638,
+      "note": "$197.78 is the output of these assumptions, not a fact about Apple Inc. It assumes a WACC of 9.55%, an equity risk premium of 4.41%, and 4.20% growth in perpetuity. The equity risk premium is Damodaran's implied premium, computed from what the S&P 500 costs today against the cash flows it is expected to produce (November 2026); a different but defensible premium moves the figure materially, and the sensitivity table shows by how much. The growth in perpetuity defaults to the lowest of the risk-free rate, long-run US nominal growth and the discount rate less three points, and that is as high as it can be set: it can be moved down but not up.",
       "fx_clause": null,
       "reporting_currency": "USD",
       "reporting_currency_source": "the data provider's financialCurrency field",
@@ -739,12 +739,12 @@
         "minority_interest": 0.0
       },
       "valuation": {
-        "pv_ufcf_sum": 1245539.434090654,
-        "terminal_value": 3891114.648378724,
-        "pv_terminal_value": 1560334.3437505446,
-        "enterprise_value": 2805873.7778411983,
-        "equity_value": 2862697.7778411983,
-        "tv_pct_of_ev": 0.556095700409961
+        "pv_ufcf_sum": 1246891.1535163233,
+        "terminal_value": 3907991.527180565,
+        "pv_terminal_value": 1570421.7231942501,
+        "enterprise_value": 2817312.876710573,
+        "equity_value": 2874136.876710573,
+        "tv_pct_of_ev": 0.5574182889576101
       },
       "assumptions": [
         {
@@ -777,7 +777,7 @@
           "name": "tax_rate",
           "value": 0.169947939235228,
           "source": "derived",
-          "detail": "median effective rate over 3 profitable year(s)",
+          "detail": "median effective rate over 3 profitable years",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
@@ -840,9 +840,9 @@
         },
         {
           "name": "wacc",
-          "value": 0.09568479760522286,
+          "value": 0.09545295682041482,
           "source": "derived",
-          "detail": "CAPM: 4.98% + 1.07x4.41% = 9.68% equity; debt 3.54% (2.66% after tax); weights 98.4%E / 1.6%D",
+          "detail": "Equity costs 9.66%, from the risk-free rate of 4.98% plus a beta of 1.06 \u00d7 the equity risk premium of 4.41%. Debt costs 3.54% before tax and 2.66% after it. The company is funded 98.4% by equity and 1.6% by debt, so those two costs are blended in that proportion.",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
@@ -855,7 +855,7 @@
           "name": "terminal_growth",
           "value": 0.042,
           "source": "derived",
-          "detail": "held at long-run US nominal growth (Fed SEP, Dec 2026: 2.2% real GDP + 2.0% PCE inflation) rather than at the 4.98% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
+          "detail": "held at long-run US nominal growth (the Fed's long-run projections, Dec 2026: 2.2% real GDP + 2.0% PCE inflation) rather than at the 4.98% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
           "is_percent": true,
           "min_value": 0.0,
           "max_value": 0.042,
@@ -946,14 +946,14 @@
           "name": "terminal_roic",
           "value": 0.25,
           "source": "derived (clamped)",
-          "detail": "halfway from the 69.4% it earns now to its 9.6% cost of capital, capped at 25%: a perpetual return far above the cost of capital is a claim that an advantage never erodes",
+          "detail": "halfway from the 69.4% it earns now to its 9.5% cost of capital, capped at 25%: a perpetual return far above the cost of capital is a claim that an advantage never erodes",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
           "as_of": null,
           "is_stale": false,
           "limit": 0.25,
-          "raw": 0.39460527130092504
+          "raw": 0.394489350908521
         },
         {
           "name": "da_terminal_pct",
@@ -1000,7 +1000,7 @@
           "name": "terminal_growth",
           "value": 0.042,
           "source": "derived",
-          "detail": "held at long-run US nominal growth (Fed SEP, Dec 2026: 2.2% real GDP + 2.0% PCE inflation) rather than at the 4.98% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
+          "detail": "held at long-run US nominal growth (the Fed's long-run projections, Dec 2026: 2.2% real GDP + 2.0% PCE inflation) rather than at the 4.98% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
           "is_percent": true,
           "min_value": 0.0,
           "max_value": 0.042,
@@ -1023,8 +1023,8 @@
         "share_count_present": false,
         "risk_free_rate": 0.049800000000000004,
         "equity_risk_premium": 0.0441,
-        "beta": 1.0660569080596505,
-        "cost_of_equity": 0.09681310964543059,
+        "beta": 1.0607139440380715,
+        "cost_of_equity": 0.09657748493207896,
         "cost_of_debt": 0.035404364107734405,
         "after_tax_cost_of_debt": 0.026553273080800806,
         "tax_rate": 0.25,
@@ -1033,7 +1033,7 @@
         "debt_value": 80111000000.0,
         "weight_equity": 0.9839408672809844,
         "weight_debt": 0.016059132719015594,
-        "wacc": 0.09568479760522286
+        "wacc": 0.09545295682041482
       },
       "wacc_inputs": [
         {
@@ -1064,9 +1064,9 @@
         },
         {
           "name": "beta",
-          "value": 1.0660569080596505,
+          "value": 1.0607139440380715,
           "source": "derived",
-          "detail": "Blume-adjusted from raw 1.1; computed from 59 monthly returns against the S&P 500 over five years, the convention market data providers use",
+          "detail": "Blume-adjusted from raw 1.09; computed from 59 monthly returns against the S&P 500 over five years, the convention market data providers use",
           "is_percent": false,
           "min_value": null,
           "max_value": null,
@@ -1091,11 +1091,11 @@
       ],
       "sensitivity": {
         "waccs": [
-          0.0856847976,
-          0.0906847976,
-          0.09568479760522286,
-          0.1006847976,
-          0.1056847976
+          0.0854529568,
+          0.0904529568,
+          0.09545295682041482,
+          0.1004529568,
+          0.1054529568
         ],
         "growth_rates": [
           0.032,
@@ -1106,42 +1106,42 @@
         ],
         "grid": [
           [
-            211.8639935694898,
-            223.83527058563163,
-            238.3911899596975,
-            256.5302061159924,
-            279.84353123680245
+            212.73241854849954,
+            224.8383962388527,
+            239.5734750794398,
+            257.9594641509162,
+            281.62900086005806
           ],
           [
-            194.78437134904652,
-            204.2822082447207,
-            215.59738883167543,
-            229.350770129741,
-            246.484138177997
+            195.51257057829883,
+            205.1091166009495,
+            216.55179221851063,
+            230.47469716257586,
+            247.84168276377181
           ],
           [
-            180.35205678965204,
-            188.01481497309854,
-            196.9891795791142,
-            207.67655150610412,
-            220.6620579034406
+            180.9717088615391,
+            188.70856328473576,
+            197.77633172589157,
+            208.58430718920738,
+            221.73012157736588
           ],
           [
-            167.99070511855388,
-            174.26153106356372,
-            181.4996800737111,
-            189.97308157054803,
-            200.05969321148032
+            168.52460009883484,
+            174.85218556181817,
+            182.1604294632469,
+            190.72216052385187,
+            200.92278437937668
           ],
           [
-            157.28030889354628,
-            162.47533866722577,
-            168.3969019953439,
-            175.22864906601416,
-            183.22261444148788
+            157.74526146451322,
+            162.98453005578241,
+            168.95977316376738,
+            175.85778777034153,
+            183.93522917018507
           ]
         ],
-        "centre_wacc": 0.09568479760522286,
+        "centre_wacc": 0.09545295682041482,
         "centre_terminal_growth": 0.042,
         "centre_row": 2,
         "centre_col": 2,
@@ -1159,8 +1159,8 @@
           "capex_pct": 0.01888128244861476,
           "delta_nwc": -8976.255216924097,
           "ufcf": 165019.44681970376,
-          "discount_factor": 0.9126712373719561,
-          "pv_ufcf": 150608.50271937475
+          "discount_factor": 0.9128643943803211,
+          "pv_ufcf": 150640.37738204448
         },
         {
           "period": 2,
@@ -1173,8 +1173,8 @@
           "capex_pct": 0.019509040858703756,
           "delta_nwc": -5281.59656595496,
           "ufcf": 170723.74804901908,
-          "discount_factor": 0.8329687875260573,
-          "pv_ufcf": 142207.55341429551
+          "discount_factor": 0.8333214025273504,
+          "pv_ufcf": 142267.75316893458
         },
         {
           "period": 3,
@@ -1187,8 +1187,8 @@
           "capex_pct": 0.020136799268792752,
           "delta_nwc": -5688.349562071567,
           "ufcf": 181051.65122416875,
-          "discount_factor": 0.7602266540036248,
-          "pv_ufcf": 137640.29101198108
+          "discount_factor": 0.7607094374422896,
+          "pv_ufcf": 137727.69975073502
         },
         {
           "period": 4,
@@ -1201,8 +1201,8 @@
           "capex_pct": 0.020764557678881752,
           "delta_nwc": -6126.42793447993,
           "ufcf": 191957.75559898923,
-          "discount_factor": 0.6938370009926301,
-          "pv_ufcf": 133187.39346207894
+          "discount_factor": 0.6944245599101505,
+          "pv_ufcf": 133300.17995316832
         },
         {
           "period": 5,
@@ -1215,8 +1215,8 @@
           "capex_pct": 0.02139231608897075,
           "delta_nwc": -6598.244152686596,
           "ufcf": 203469.86426020798,
-          "discount_factor": 0.6332450742303909,
-          "pv_ufcf": 128846.28929710297
+          "discount_factor": 0.6339154553252005,
+          "pv_ufcf": 128982.69164746649
         },
         {
           "period": 6,
@@ -1229,8 +1229,8 @@
           "capex_pct": 0.022020074499059746,
           "delta_nwc": -6460.226904295142,
           "ufcf": 213614.74712733674,
-          "discount_factor": 0.577944565457547,
-          "pv_ufcf": 123457.48220383242
+          "discount_factor": 0.5786788482137647,
+          "pv_ufcf": 123614.33582912183
         },
         {
           "period": 7,
@@ -1243,8 +1243,8 @@
           "capex_pct": 0.022647832909148742,
           "delta_nwc": -6221.103042272415,
           "ufcf": 222707.26367197544,
-          "discount_factor": 0.5274733816885369,
-          "pv_ufcf": 117472.15349565752
+          "discount_factor": 0.52825531631536,
+          "pv_ufcf": 117646.29601676768
         },
         {
           "period": 8,
@@ -1257,8 +1257,8 @@
           "capex_pct": 0.02327559131923774,
           "delta_nwc": -5878.10952048011,
           "ufcf": 230559.51935296832,
-          "discount_factor": 0.481409783946447,
-          "pv_ufcf": 110993.60839850914
+          "discount_factor": 0.4822254694064061,
+          "pv_ufcf": 111181.67244610052
         },
         {
           "period": 9,
@@ -1271,8 +1271,8 @@
           "capex_pct": 0.02390334972932674,
           "delta_nwc": -5431.1799543163315,
           "ufcf": 237000.91295601783,
-          "discount_factor": 0.43936886319736984,
-          "pv_ufcf": 104130.82170222435
+          "discount_factor": 0.440206461084445,
+          "pv_ufcf": 104329.33316615119
         },
         {
           "period": 10,
@@ -1285,17 +1285,17 @@
           "capex_pct": 0.024531108139415735,
           "delta_nwc": -4883.154623766791,
           "ufcf": 241884.04461408654,
-          "discount_factor": 0.40099932403705324,
-          "pv_ufcf": 96995.33838559713
+          "discount_factor": 0.4018488045001563,
+          "pv_ufcf": 97200.81415583316
         }
       ],
       "capital_returns": {
         "roic": 0.6935257449966272,
-        "wacc": 0.09568479760522286,
-        "spread": 0.5978409473914044,
+        "wacc": 0.09545295682041482,
+        "spread": 0.5980727881762125,
         "verdict": "above",
         "reads_as": "earns more on the capital in the business than that capital costs",
-        "detail": "median of 3 year(s): operating profit after tax at 17.0%, over total assets less non-debt current liabilities and cash"
+        "detail": "median of 3 years: operating profit after tax at 17.0%, over total assets less non-debt current liabilities and cash"
       },
       "snapshot": {
         "currency": "USD",
@@ -1327,7 +1327,7 @@
       ],
       "reference": {
         "current_roic": 0.6935257449966272,
-        "wacc": 0.09568479760522286,
+        "wacc": 0.09545295682041482,
         "terminal_net_investment": 0.04159257279140579,
         "growth_decline_pattern": "linear",
         "growth_decline_fell_back": false
@@ -1381,7 +1381,7 @@
           "name": "revenue_growth",
           "value": 0.25,
           "source": "derived (clamped)",
-          "detail": "3-year revenue CAGR, FY2022-FY2025 (1.7bn -> 5.4bn); raw 48.1% clamped to [0%, 25%]",
+          "detail": "3-year revenue CAGR, FY2022-FY2025 (1.7bn -> 5.4bn); the measured 48.1% is outside the 0% to 25% this model will assume, so it was held at 25.0%",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
@@ -1407,7 +1407,7 @@
           "name": "tax_rate",
           "value": 0.2563,
           "source": "derived",
-          "detail": "normalized effective rate as published, median over 3 year(s), because no profitable year in the window",
+          "detail": "normalized effective rate as published, median over 3 years, because no profitable year in the window",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
@@ -1470,9 +1470,9 @@
         },
         {
           "name": "wacc",
-          "value": 0.0979628373734515,
+          "value": 0.09789790939338679,
           "source": "derived",
-          "detail": "CAPM: 4.98% + 1.35x4.41% = 10.94% equity; debt 6.84% (5.13% after tax); weights 80.3%E / 19.7%D",
+          "detail": "Equity costs 10.93%, from the risk-free rate of 4.98% plus a beta of 1.35 \u00d7 the equity risk premium of 4.41%. Debt costs 6.84% before tax and 5.13% after it. The company is funded 80.3% by equity and 19.7% by debt, so those two costs are blended in that proportion.",
           "is_percent": true,
           "min_value": null,
           "max_value": null,
@@ -1485,7 +1485,7 @@
           "name": "terminal_growth",
           "value": 0.042,
           "source": "derived",
-          "detail": "held at long-run US nominal growth (Fed SEP, Dec 2026: 2.2% real GDP + 2.0% PCE inflation) rather than at the 4.98% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
+          "detail": "held at long-run US nominal growth (the Fed's long-run projections, Dec 2026: 2.2% real GDP + 2.0% PCE inflation) rather than at the 4.98% risk-free rate, because no company outgrows its own economy in perpetuity; adjustable downward to 0%",
           "is_percent": true,
           "min_value": 0.0,
           "max_value": 0.042,
@@ -1574,7 +1574,7 @@
         },
         {
           "name": "terminal_roic",
-          "value": 0.0979628373734515,
+          "value": 0.09789790939338679,
           "source": "derived",
           "detail": "halfway from the -62.8% it earns now to its 9.8% cost of capital, on the view that competition takes about half the excess",
           "is_percent": false,

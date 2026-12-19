@@ -35,10 +35,23 @@ class GlossaryValues extends InheritedWidget {
   const GlossaryValues({
     super.key,
     required this.values,
+    this.details = const {},
     required super.child,
   });
 
   final Map<String, String> values;
+
+  /// Each assumption's `detail` from the backend, by assumption name.
+  ///
+  /// Carried here rather than passed to the sheet separately so that the
+  /// figures and the sentence explaining them cannot come from different
+  /// responses. One scope is built per result; a sheet opened under it
+  /// reads both halves from that one object, so "9.52%, because the
+  /// company is funded 98.8% by equity" is always one valuation talking.
+  /// Pass them apart and nothing stops a stale detail sitting under a
+  /// fresh number after a slider moves, which is the exact failure the
+  /// preview was turned off to prevent.
+  final Map<String, String> details;
 
   static Map<String, String> of(BuildContext context) =>
       context
@@ -46,8 +59,23 @@ class GlossaryValues extends InheritedWidget {
           ?.values ??
       const {};
 
+  static Map<String, String> detailsOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<GlossaryValues>()
+          ?.details ??
+      const {};
+
+  // EQUIVALENT MUTANT, recorded rather than covered: replacing this with
+  // a flat `true` survives the suite, and correctly. Over-notifying costs
+  // rebuilds and never shows a wrong figure, so the only test that could
+  // fail it would be asserting that something did NOT rebuild - a
+  // performance claim dressed as a correctness one, and the kind of test
+  // that gets deleted the first time it flakes. Both halves ARE covered
+  // against under-notifying, which is the direction that puts last
+  // response's sentence under this response's number.
   @override
-  bool updateShouldNotify(GlossaryValues old) => old.values != values;
+  bool updateShouldNotify(GlossaryValues old) =>
+      old.values != values || old.details != details;
 }
 
 /// Show the entry for [term], with its tokens filled.
@@ -59,6 +87,7 @@ Future<void> showGlossarySheet(
   BuildContext context,
   String term, {
   Map<String, String> values = const {},
+  String? provenance,
 }) {
   final entry = glossaryFor(term);
   if (entry == null) return Future<void>.value();
@@ -74,7 +103,8 @@ Future<void> showGlossarySheet(
     // to fix was never clipping: it was the fold, and the entry below it
     // was always reachable. See the fade below for what was actually
     // missing.
-    builder: (context) => _GlossarySheet(entry: entry, values: values),
+    builder: (context) =>
+        _GlossarySheet(entry: entry, values: values, provenance: provenance),
   );
 }
 
@@ -91,10 +121,18 @@ Future<void> showGlossarySheet(
 /// below, is the smallest honest signal - it makes the last line look
 /// cut off, which it is, instead of finished.
 class _GlossarySheet extends StatefulWidget {
-  const _GlossarySheet({required this.entry, required this.values});
+  const _GlossarySheet({
+    required this.entry,
+    required this.values,
+    this.provenance,
+  });
 
   final GlossaryEntry entry;
   final Map<String, String> values;
+
+  /// The backend's own sentence for this figure, or null when the term
+  /// is not one of this valuation's assumptions.
+  final String? provenance;
 
   @override
   State<_GlossarySheet> createState() => _GlossarySheetState();
@@ -114,6 +152,7 @@ class _GlossarySheetState extends State<_GlossarySheet> {
 
   GlossaryEntry get entry => widget.entry;
   Map<String, String> get values => widget.values;
+  String? get provenance => widget.provenance;
 
   @override
   void initState() {
@@ -234,6 +273,32 @@ class _GlossarySheetState extends State<_GlossarySheet> {
               key: const Key('glossary-in-this-app'),
               style: context.text.bodyMedium?.copyWith(height: 1.5),
             ),
+            // Below "In this app" rather than above it, because the two
+            // answer different questions and the general one comes
+            // first: what this model does with the term, and then where
+            // THIS company's figure came from. A reader who already
+            // knows the term skips the first and finds the second.
+            //
+            // Null when the term is not one of the valuation's own
+            // assumptions - the sections above are written and always
+            // true, this one is a particular company's working and does
+            // not exist for a term nobody derived.
+            if (provenance != null && provenance!.trim().isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Where this figure comes from',
+                style: context.text.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                provenance!,
+                key: const Key('glossary-provenance'),
+                style: context.text.bodyMedium?.copyWith(height: 1.5),
+              ),
+            ],
             if (entry.maths != null) ...[
               const SizedBox(height: AppSpacing.lg),
               Container(
@@ -292,6 +357,7 @@ class GlossaryLabel extends StatelessWidget {
     this.text,
     this.style,
     this.values = const {},
+    this.detailKey,
   });
 
   /// The glossary key. Also the visible text unless [text] overrides it -
@@ -301,6 +367,19 @@ class GlossaryLabel extends StatelessWidget {
   final String? text;
   final TextStyle? style;
   final Map<String, String> values;
+
+  /// Which assumption's sentence this label stands for, if any.
+  ///
+  /// A KEY, NOT THE TEXT. The glossary is keyed by the label a screen
+  /// shows ("WACC (discount rate)"); the backend's details are keyed by
+  /// the assumption's name ("wacc"), and only the row that renders the
+  /// slider knows both. So the row names the key and the sheet reads the
+  /// sentence from the scope - which keeps the figures and the sentence
+  /// one response's, where handing the text in would not.
+  ///
+  /// Null for a heading or a term nobody derived, and those show no
+  /// provenance section at all.
+  final String? detailKey;
 
   @override
   Widget build(BuildContext context) {
@@ -320,6 +399,13 @@ class GlossaryLabel extends StatelessWidget {
           term,
           // What the caller gave, else what the screen is showing.
           values: values.isNotEmpty ? values : GlossaryValues.of(context),
+          // Always from the scope, never from the caller, so the
+          // sentence and the figures above it are one response's. A
+          // label that could be handed its own detail could be handed
+          // last valuation's.
+          provenance: detailKey == null
+              ? null
+              : GlossaryValues.detailsOf(context)[detailKey],
         ),
         borderRadius: BorderRadius.circular(AppRadius.chip),
         child: Padding(

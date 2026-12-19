@@ -1955,6 +1955,7 @@ class _ValuationScreenState extends State<ValuationScreen>
           // values existed; they were in different subtrees.
           ValuationSuccess() => GlossaryValues(
             values: _glossaryValues(result),
+            details: _glossaryDetails(result),
             child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2558,6 +2559,21 @@ class _StatusLine extends StatelessWidget {
 /// that says 9.56% beside a figure reading 9.6% invites the reader to
 /// wonder which is right - so the formatting lives in one place that
 /// every screen showing these marks shares.
+/// Each assumption's own sentence, by name, from the same response.
+///
+/// From the assumption rows only. The WACC build-up renders its own four
+/// - beta, the risk-free rate, the equity risk premium, the cost of debt
+/// - in `wacc_build_up.dart`, and showing them twice in two registers
+/// would be two answers to one question.
+///
+/// Built from `result` beside `_glossaryValues(result)` and handed to
+/// the same scope, so a figure and the sentence under it are always the
+/// same valuation's. Anything that reads one reads the other.
+Map<String, String> _glossaryDetails(ValuationSuccess result) => {
+  for (final a in result.assumptions)
+    if (a.detail.trim().isNotEmpty) a.name: a.detail,
+};
+
 Map<String, String> _glossaryValues(ValuationSuccess result) =>
     glossaryValuesFor(
       // From the assumptions the response actually carries, by name, so a

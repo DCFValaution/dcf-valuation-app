@@ -69,6 +69,7 @@ Future<void> openSheet(
   required Size size,
   required double textScale,
   bool dark = false,
+  String? provenance,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -85,8 +86,12 @@ Future<void> openSheet(
       body: Builder(
         builder: (context) => Center(
           child: ElevatedButton(
-            onPressed: () =>
-                showGlossarySheet(context, term, values: _values),
+            onPressed: () => showGlossarySheet(
+              context,
+              term,
+              values: _values,
+              provenance: provenance,
+            ),
             child: const Text('open'),
           ),
         ),
@@ -252,6 +257,85 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('glossary-maths')), findsOneWidget);
+    });
+  });
+
+  group('with the provenance section, which makes every sheet longer', () {
+    // The real one, as the backend writes it: the longest detail any
+    // assumption carries, measured from the recordings. A sheet that
+    // fits the short ones proves nothing about this.
+    const longest =
+        'Equity costs 9.68%, from the risk-free rate of 4.98% plus a beta '
+        'of 1.07 × the equity risk premium of 4.41%. Debt costs 3.54% '
+        'before tax and 2.66% after it. The company is funded 98.4% by '
+        'equity and 1.6% by debt, so those two costs are blended in that '
+        'proportion.';
+
+    for (final (label, size, scale) in [
+      ('a 320px phone', const Size(320, 640), 1.0),
+      ('a 320px phone at 200% text', const Size(320, 640), 2.0),
+      ('a tall phone at 200% text', const Size(390, 844), 2.0),
+    ]) {
+      testWidgets('the sentence is reachable on $label', (tester) async {
+        final entry = longestEntry();
+        await openSheet(
+          tester,
+          entry.term,
+          size: size,
+          textScale: scale,
+          provenance: longest,
+        );
+
+        await tester.dragUntilVisible(
+          find.byKey(const Key('glossary-provenance')),
+          find.byType(SingleChildScrollView),
+          const Offset(0, -80),
+        );
+        expect(
+          find.byKey(const Key('glossary-provenance')),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('and nothing overflows on $label', (tester) async {
+        await openSheet(
+          tester,
+          longestEntry().term,
+          size: size,
+          textScale: scale,
+          provenance: longest,
+        );
+        // A RenderFlex overflow is reported through the error handler
+        // rather than thrown, so a sheet can look fine in a passing test
+        // while showing a black-and-yellow bar on a real phone.
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the longest entry still ends where it ends', (tester) async {
+      // The section is added, not substituted. The last line of the
+      // entry itself has to survive the sheet getting longer.
+      final entry = longestEntry();
+      await openSheet(
+        tester,
+        entry.term,
+        size: const Size(320, 640),
+        textScale: 2.0,
+        provenance: longest,
+      );
+      final tail = lastWordsOf(entry);
+      await tester.dragUntilVisible(
+        find.textContaining(tail, findRichText: true),
+        find.byType(SingleChildScrollView),
+        const Offset(0, -200),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(tail, findRichText: true),
+        findsOneWidget,
+        reason: 'the section is added below the entry, not in place of '
+            'its last line',
+      );
     });
   });
 }
